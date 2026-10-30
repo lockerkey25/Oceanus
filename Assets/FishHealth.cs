@@ -1,0 +1,116 @@
+using System;
+using UnityEngine;
+
+// The fish's health. HP slowly drains over time (hunger), food heals, trash hurts.
+// Put this on the player fish. The HPBar UI listens to OnHealthChanged to update,
+// and DamageFlash listens to OnDamaged to flash the fish red.
+public class FishHealth : MonoBehaviour
+{
+    [Header("Health")]
+    [Tooltip("Maximum and starting HP.")]
+    public float maxHealth = 100f;
+
+    [Tooltip("Current HP. Set at runtime; starts at maxHealth.")]
+    [SerializeField] private float currentHealth;
+
+    [Header("Decay Over Time")]
+    [Tooltip("Lose HP automatically as time passes (hunger).")]
+    public bool decayOverTime = true;
+
+    [Tooltip("How much HP is lost each interval.")]
+    public float decayAmount = 5f;
+
+    [Tooltip("Seconds between each automatic HP loss.")]
+    public float decayInterval = 5f;
+
+    [Header("Death")]
+    [Tooltip("Log a message when HP hits zero. Hook your own game-over here later.")]
+    public bool logOnDeath = true;
+
+    // Fired whenever HP changes, passing (current, max). The HP bar subscribes to this.
+    public event Action<float, float> OnHealthChanged;
+
+    // Fired when HP goes down, passing (amount lost, whether it came from time decay).
+    public event Action<float, bool> OnDamaged;
+
+    // Fired when HP goes up, passing the amount gained.
+    public event Action<float> OnHealed;
+
+    // Fired once when HP reaches zero.
+    public event Action OnDied;
+
+    private float decayTimer;
+    private bool dead;
+
+    public float Current => currentHealth;
+    public float Max => maxHealth;
+    public float Fraction => maxHealth > 0f ? currentHealth / maxHealth : 0f;
+
+    void Awake()
+    {
+        // Set HP in Awake (not Start) so other scripts reading it in their own
+        // Start, like the HP bar, always see a full bar instead of 0.
+        currentHealth = maxHealth;
+        decayTimer = decayInterval;
+    }
+
+    void Start()
+    {
+        // Announce the starting value so any UI shows a full bar immediately.
+        OnHealthChanged?.Invoke(currentHealth, maxHealth);
+    }
+
+    void Update()
+    {
+        if (dead || !decayOverTime) return;
+
+        decayTimer -= Time.deltaTime;
+        if (decayTimer <= 0f)
+        {
+            decayTimer += decayInterval;   // += (not =) keeps timing steady across frames
+            ApplyDamage(decayAmount, true);
+        }
+    }
+
+    // Restore HP (from eating food). Clamped to maxHealth.
+    public void Heal(float amount)
+    {
+        if (dead || amount <= 0f) return;
+
+        float before = currentHealth;
+        SetHealth(currentHealth + amount);
+
+        float gained = currentHealth - before;
+        if (gained > 0f) OnHealed?.Invoke(gained);
+    }
+
+    // Lose HP (from trash). Clamped to zero, triggers death at zero.
+    public void Damage(float amount)
+    {
+        ApplyDamage(amount, false);
+    }
+
+    private void ApplyDamage(float amount, bool fromDecay)
+    {
+        if (dead || amount <= 0f) return;
+
+        float before = currentHealth;
+        SetHealth(currentHealth - amount);
+
+        float lost = before - currentHealth;
+        if (lost > 0f) OnDamaged?.Invoke(lost, fromDecay);
+
+        if (currentHealth <= 0f && !dead)
+        {
+            dead = true;
+            if (logOnDeath) Debug.Log($"{name} has died (HP reached 0).");
+            OnDied?.Invoke();
+        }
+    }
+
+    private void SetHealth(float value)
+    {
+        currentHealth = Mathf.Clamp(value, 0f, maxHealth);
+        OnHealthChanged?.Invoke(currentHealth, maxHealth);
+    }
+}

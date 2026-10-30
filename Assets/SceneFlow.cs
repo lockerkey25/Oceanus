@@ -1,0 +1,94 @@
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+// One place for moving between scenes:
+//   Main Menu -> Intro -> Shark Chase (first level) -> Reef (later)
+//   Game Over "try again" -> same scene, "return" -> Main Menu
+// The intro is remembered with PlayerPrefs, so it only plays once per player.
+// In the editor it can be skipped with Oceanus > Dev > Skip Intro Cutscene.
+public static class SceneFlow
+{
+    public const string MainMenu = "MainMenu";
+    public const string Intro = "Intro";
+    public const string Chase = "SharkChase";  // first level: the shark chase + tutorial
+    public const string Game = "Reef";
+
+    const string IntroSeenKey = "Oceanus.IntroSeen";
+    public const string DevSkipIntroKey = "Oceanus.Dev.SkipIntro";                  // EditorPrefs, editor only
+    public const string DevSkipChaseKey = "Oceanus.Dev.SkipChase";                  // EditorPrefs, editor only
+    public const string DevSkipChaseTutorialKey = "Oceanus.Dev.SkipChaseTutorial";  // EditorPrefs, editor only
+
+    // Where the game starts after the intro: the shark chase, unless it's missing or
+    // skipped with Oceanus > Dev > Skip Shark Chase (then the Reef).
+    public static string FirstLevel => !DevSkipChase && CanLoad(Chase) ? Chase : Game;
+
+    public static bool DevSkipChase => EditorPref(DevSkipChaseKey);
+    public static bool DevSkipChaseTutorial => EditorPref(DevSkipChaseTutorialKey);
+
+    static bool EditorPref(string key)
+    {
+#if UNITY_EDITOR
+        return UnityEditor.EditorPrefs.GetBool(key, false);
+#else
+        return false;
+#endif
+    }
+
+    public static bool IntroSeen => PlayerPrefs.GetInt(IntroSeenKey, 0) == 1;
+
+    public static void MarkIntroSeen()
+    {
+        PlayerPrefs.SetInt(IntroSeenKey, 1);
+        PlayerPrefs.Save();
+    }
+
+    public static void ResetIntroSeen()
+    {
+        PlayerPrefs.DeleteKey(IntroSeenKey);
+        PlayerPrefs.Save();
+    }
+
+    // Editor-only testing switch. Always false in a built game.
+    public static bool DevSkipIntro
+    {
+        get
+        {
+#if UNITY_EDITOR
+            return UnityEditor.EditorPrefs.GetBool(DevSkipIntroKey, false);
+#else
+            return false;
+#endif
+        }
+    }
+
+    // "Start game": always plays the intro, every time. (The editor-only dev toggle
+    // Oceanus > Dev > Skip Intro Cutscene can still bypass it while testing.)
+    public static void StartGame()
+    {
+        bool playIntro = !DevSkipIntro && CanLoad(Intro);
+        ChaseDirector.ResetTutorial();  // a fresh start always gets the chase tutorial
+        Load(playIntro ? Intro : FirstLevel);
+    }
+
+    // Called when the intro ends: the chase plays its tutorial right after the cutscene.
+    public static void LoadFirstLevel()
+    {
+        ChaseDirector.ResetTutorial();
+        Load(FirstLevel);
+    }
+    public static void LoadGame() => Load(Game);
+    public static void LoadMainMenu() => Load(MainMenu);
+
+    public static bool CanLoad(string scene) => Application.CanStreamedLevelBeLoaded(scene);
+
+    static void Load(string scene)
+    {
+        Time.timeScale = 1f;
+        if (!CanLoad(scene))
+        {
+            Debug.LogError($"SceneFlow: '{scene}' isn't in Build Settings. Run Oceanus > Create Main Menu + Intro.");
+            return;
+        }
+        SceneManager.LoadScene(scene);
+    }
+}

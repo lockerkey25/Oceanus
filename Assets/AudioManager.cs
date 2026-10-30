@@ -1,0 +1,325 @@
+using UnityEngine;
+using UnityEngine.Audio;
+
+// One persistent audio hub for the whole game. It survives scene loads, routes music
+// and sound effects through an AudioMixer, and remembers the player's volume and
+// on/off choices in PlayerPrefs (same approach SceneFlow uses for the intro flag).
+//
+// Nothing in the scenes needs its own AudioSource: call the static helpers from code,
+//   AudioManager.PlayDash();      AudioManager.PlayDied();
+//   AudioManager.PlayHover();     AudioManager.PlaySelect();
+//   AudioManager.PlayAmbience();  // loops the underwater track, ignores repeat calls
+// and drive the Options menu through MusicEnabled / SfxEnabled / MusicVolume / SfxVolume.
+//
+// The AudioManager prefab (with clips and the mixer assigned) and the mixer asset are
+// created by "Oceanus > Set Up Audio". That setup also drops the prefab into the
+// MainMenu and game scenes so it exists from the first frame.
+[DisallowMultipleComponent]
+public class AudioManager : MonoBehaviour
+{
+    public static AudioManager Instance { get; private set; }
+
+    [Header("Mixer")]
+    [Tooltip("Mixer with exposed parameters 'MusicVolume' and 'SfxVolume' (in dB). " +
+             "Created by Oceanus > Set Up Audio.")]
+    public AudioMixer mixer;
+    public AudioMixerGroup musicGroup;
+    public AudioMixerGroup sfxGroup;
+
+    [Header("Music")]
+    public AudioClip underwaterAmbience;
+
+    [Header("Sound Effects")]
+    public AudioClip dash;
+    public AudioClip died;
+    public AudioClip hover;
+    public AudioClip select;
+
+    [Header("Defaults")]
+    [Range(0f, 1f)] public float defaultMusicVolume = 0.6f;
+    [Range(0f, 1f)] public float defaultSfxVolume = 1f;
+
+    [Tooltip("How many sound effects can overlap at once.")]
+    public int sfxVoices = 6;
+
+    // The exposed mixer parameter names. Must match what Oceanus > Set Up Audio exposes.
+    public const string MusicParam = "MusicVolume";
+    public const string SfxParam = "SfxVolume";
+
+    // PlayerPrefs keys.
+    const string MusicVolKey = "Oceanus.Audio.MusicVolume";
+    const string SfxVolKey = "Oceanus.Audio.SfxVolume";
+    const string MusicOnKey = "Oceanus.Audio.MusicEnabled";
+    const string SfxOnKey = "Oceanus.Audio.SfxEnabled";
+
+    // Below this slider value we treat the channel as fully off (-80 dB = silent).
+    const float MinVolume = 0.0001f;
+
+    private AudioSource musicSource;
+    private AudioSource[] sfxSources;
+    private int nextVoice;
+
+    private float musicVolume;
+    private float sfxVolume;
+    private bool musicEnabled;
+    private bool sfxEnabled;
+
+    void Awake()
+    {
+        // Classic persistent singleton: the first one lives forever, later copies
+        // (e.g. when a scene that also contains the prefab loads) delete themselves.
+        if (Instance != null && Instance != this)
+        {
+            Destroy(gameObject);
+            return;
+        }
+        Instance = this;
+        transform.SetParent(null);          // DontDestroyOnLoad needs a root object
+        DontDestroyOnLoad(gameObject);
+
+        BuildSources();
+        LoadSettings();
+        ApplyToMixer();
+        Preload();
+    }
+
+    void BuildSources()
+    {
+        // One looping source for music.
+        musicSource = gameObject.AddComponent<AudioSource>();
+        musicSource.loop = true;
+        musicSource.playOnAwake = false;
+        musicSource.outputAudioMixerGroup = musicGroup;
+
+        // A small pool of one-shot sources so overlapping effects don't cut each other off.
+        int voices = Mathf.Max(1, sfxVoices);
+        sfxSources = new AudioSource[voices];
+        for (int i = 0; i < voices; i++)
+        {
+            AudioSource s = gameObject.AddComponent<AudioSource>();
+            s.loop = false;
+            s.playOnAwake = false;
+            s.outputAudioMixerGroup = sfxGroup;
+            sfxSources[i] = s;
+        }
+    }
+
+    // --------------------------------------------------------------- settings
+
+    void LoadSettings()
+    {
+        musicVolume = PlayerPrefs.GetFloat(MusicVolKey, defaultMusicVolume);
+        sfxVolume = PlayerPrefs.GetFloat(SfxVolKey, defaultSfxVolume);
+        musicEnabled = PlayerPrefs.GetInt(MusicOnKey, 1) == 1;
+        sfxEnabled = PlayerPrefs.GetInt(SfxOnKey, 1) == 1;
+    }
+
+    void SaveSettings()
+    {
+        PlayerPrefs.SetFloat(MusicVolKey, musicVolume);
+        PlayerPrefs.SetFloat(SfxVolKey, sfxVolume);
+        PlayerPrefs.SetInt(MusicOnKey, musicEnabled ? 1 : 0);
+        PlayerPrefs.SetInt(SfxOnKey, sfxEnabled ? 1 : 0);
+        PlayerPrefs.Save();
+    }
+
+    // Pushes the current volumes (or silence, when disabled) to the mixer. If no mixer
+    // is assigned, falls back to setting the AudioSource volumes directly, so audio and
+    // the Options menu still work without one.
+    void ApplyToMixer()
+    {
+        float music = musicEnabled ? musicVolume : 0f;
+        float sfx = sfxEnabled ? sfxVolume : 0f;
+
+        if (mixer != null)
+        {
+            SetMixer(MusicParam, music);
+            SetMixer(SfxParam, sfx);
+        }
+        else
+        {
+            if (musicSource != null) musicSource.volume = music;
+            if (sfxSources != null)
+                foreach (AudioSource s in sfxSources)
+                    if (s != null) s.volume = sfx;
+        }
+    }
+
+    // Converts a 0..1 slider value to decibels. Perceived loudness is logarithmic, so a
+    // linear slider feels wrong; 20*log10 maps it the way ears expect, and anything at or
+    // below MinVolume becomes -80 dB, which Unity treats as fully silent.
+    void SetMixer(string param, float linear)
+    {
+        if (mixer == null) return;
+        float dB = linear <= MinVolume ? -80f : Mathf.Log10(Mathf.Clamp01(linear)) * 20f;
+        mixer.SetFloat(param, dB);
+    }
+
+    // --------------------------------------------------------------- public settings API
+
+    public float MusicVolume
+    {
+        get => musicVolume;
+        set { musicVolume = Mathf.Clamp01(value); ApplyToMixer(); SaveSettings(); }
+    }
+
+    public float SfxVolume
+    {
+        get => sfxVolume;
+        set { sfxVolume = Mathf.Clamp01(value); ApplyToMixer(); SaveSettings(); }
+    }
+
+    public bool MusicEnabled
+    {
+        get => musicEnabled;
+        set { musicEnabled = value; ApplyToMixer(); SaveSettings(); }
+    }
+
+    public bool SfxEnabled
+    {
+        get => sfxEnabled;
+        set { sfxEnabled = value; ApplyToMixer(); SaveSettings(); }
+    }
+
+    // --------------------------------------------------------------- playback
+
+    // Starts (or keeps) the given looping track. Calling it again with the same clip
+    // does nothing, so moving from the menu to the game doesn't restart the ambience.
+    public void PlayMusic(AudioClip clip)
+    {
+        if (clip == null || musicSource == null) return;
+        if (musicSource.isPlaying && musicSource.clip == clip) return;
+
+        musicSource.clip = clip;
+        musicSource.Play();
+    }
+
+    public void StopMusic()
+    {
+        if (musicSource != null) musicSource.Stop();
+    }
+
+    // Plays a one-shot through the next free voice in the pool (round-robin).
+    public void PlaySfx(AudioClip clip, float volumeScale = 1f, float pitch = 1f)
+    {
+        if (clip == null || sfxSources == null || sfxSources.Length == 0) return;
+
+        // Prefer a source that's idle; otherwise reuse the oldest in rotation.
+        AudioSource source = null;
+        for (int i = 0; i < sfxSources.Length; i++)
+        {
+            int idx = (nextVoice + i) % sfxSources.Length;
+            if (!sfxSources[idx].isPlaying) { source = sfxSources[idx]; nextVoice = (idx + 1) % sfxSources.Length; break; }
+        }
+        if (source == null) { source = sfxSources[nextVoice]; nextVoice = (nextVoice + 1) % sfxSources.Length; }
+
+        source.pitch = pitch;
+        source.PlayOneShot(clip, Mathf.Clamp01(volumeScale));
+    }
+
+    // --------------------------------------------------------------- static convenience
+
+    // These no-op safely if there's no AudioManager yet, so callers never need null checks.
+    public static void PlayAmbience()
+    {
+        if (Instance != null) Instance.PlayMusic(Instance.underwaterAmbience);
+    }
+
+    // Dash uses SFX/dash.wav (a quick splash); falls back to the old dash clip if it's gone.
+    public static void PlayDash()
+    {
+        if (Instance == null) return;
+        if (!Sfx("dash", 0.9f, 0.1f)) Instance.PlaySfx(Instance.dash);
+    }
+
+    public static void PlayDied()
+    {
+        if (Instance != null) Instance.PlaySfx(Instance.died);
+    }
+
+    public static void PlayHover()
+    {
+        if (Instance != null) Instance.PlaySfx(Instance.hover);
+    }
+
+    public static void PlaySelect()
+    {
+        if (Instance != null) Instance.PlaySfx(Instance.select);
+    }
+
+    // Load every sound effect's audio up front. Without this, the first play of a clip
+    // only starts loading it and makes no sound (why the menu hover was silent at first).
+    void Preload()
+    {
+        foreach (AudioClip c in new[] { dash, died, hover, select })
+            if (c != null && c.loadState == AudioDataLoadState.Unloaded) c.LoadAudioData();
+        foreach (AudioClip c in Resources.LoadAll<AudioClip>("SFX"))
+        {
+            bank[c.name] = c;
+            if (c.loadState == AudioDataLoadState.Unloaded) c.LoadAudioData();
+        }
+    }
+
+    // --------------------------------------------------------------- music
+
+    // Main menu only: Assets/Resources/Music/menu_theme.mp3 on loop. Every other scene
+    // switches back to the underwater ambience (MusicStarter / intro).
+    private AudioClip menuTheme;
+    public static void PlayMenuMusic()
+    {
+        if (Instance == null) return;
+        if (Instance.menuTheme == null) Instance.menuTheme = Resources.Load<AudioClip>("Music/menu_theme");
+        if (Instance.menuTheme != null) Instance.PlayMusic(Instance.menuTheme);
+        else PlayAmbience();
+    }
+
+    // --------------------------------------------------------------- sound bank
+
+    // Extra sound effects live in Assets/Resources/SFX and are loaded by file name, so
+    // adding one is just dropping a .wav in that folder and calling Sfx("its_name").
+    //   name        : file name without .wav
+    //   volume      : 0..1
+    //   pitchJitter : random pitch change, e.g. 0.08 = +-8% (stops repeats sounding robotic)
+    //   minGap      : seconds before the same sound can play again (stops stacking)
+    // Returns false if the file isn't there.
+    static readonly System.Collections.Generic.Dictionary<string, AudioClip> bank =
+        new System.Collections.Generic.Dictionary<string, AudioClip>();
+    static readonly System.Collections.Generic.Dictionary<string, float> lastPlayed =
+        new System.Collections.Generic.Dictionary<string, float>();
+
+    // Domain reload is off in this project, so statics survive pressing Stop. Clear them
+    // on every Play, or "last played" times from the previous session block sounds.
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetOnPlay()
+    {
+        bank.Clear();
+        lastPlayed.Clear();
+        Instance = null;
+    }
+
+    public static bool Sfx(string name, float volume = 1f, float pitchJitter = 0.06f, float minGap = 0.05f)
+    {
+        if (Instance == null || string.IsNullOrEmpty(name)) return false;
+        if (!bank.TryGetValue(name, out AudioClip clip))
+        {
+            clip = Resources.Load<AudioClip>("SFX/" + name);
+            bank[name] = clip;  // cache misses too
+        }
+        if (clip == null) return false;
+
+        float now = Time.unscaledTime;
+        if (lastPlayed.TryGetValue(name, out float last) && now >= last && now - last < minGap) return true;
+        lastPlayed[name] = now;
+
+        float pitch = 1f + Random.Range(-pitchJitter, pitchJitter);
+        Instance.PlaySfx(clip, volume, pitch);
+        return true;
+    }
+
+    // Plays one of several sounds at random (e.g. two eating sounds for variety).
+    public static void SfxRandom(float volume, params string[] names)
+    {
+        if (names == null || names.Length == 0) return;
+        Sfx(names[Random.Range(0, names.Length)], volume);
+    }
+}

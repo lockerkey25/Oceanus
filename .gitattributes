@@ -1,0 +1,38 @@
+# Normalize line endings for text files.
+* text=auto
+
+# Unity text assets (YAML). Use Unity's Smart Merge if you set it up:
+#   git config merge.unityyamlmerge.driver "'<UnityYAMLMerge path>' merge -p %O %B %A %A"
+*.unity      text merge=unityyamlmerge eol=lf
+*.prefab     text merge=unityyamlmerge eol=lf
+*.asset      text merge=unityyamlmerge eol=lf
+*.meta       text merge=unityyamlmerge eol=lf
+*.controller text merge=unityyamlmerge eol=lf
+*.anim       text merge=unityyamlmerge eol=lf
+*.mat        text merge=unityyamlmerge eol=lf
+*.physicsMaterial2D text merge=unityyamlmerge eol=lf
+*.inputactions text eol=lf
+*.scenetemplate text eol=lf
+
+# Code
+*.cs     text diff=csharp eol=lf
+*.shader text eol=lf
+*.hlsl   text eol=lf
+*.asmdef text eol=lf
+*.json   text eol=lf
+*.md     text eol=lf
+*.txt    text eol=lf
+
+# Binary files: never touch line endings, never try to diff or merge.
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.psd  binary
+*.webp binary
+*.ttf  binary
+*.otf  binary
+*.wav  binary
+*.mp3  binary
+*.ogg  binary
+*.mp4  binary
+*.fbx  binary

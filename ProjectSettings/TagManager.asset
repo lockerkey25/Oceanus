@@ -1,0 +1,64 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!78 &1
+TagManager:
+  serializedVersion: 3
+  tags:
+  - Food
+  - Trash
+  - prey
+  - pred
+  - shelter
+  - terrain
+  layers:
+  - Default
+  - TransparentFX
+  - Ignore Raycast
+  - 
+  - Water
+  - UI
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  m_SortingLayers:
+  - name: bg
+    uniqueID: 3016172023
+    locked: 0
+  - name: terrain
+    uniqueID: 3133026561
+    locked: 0
+  - name: Default
+    uniqueID: 0
+    locked: 0
+  - name: shelter
+    uniqueID: 285108751
+    locked: 0
+  - name: overlay
+    uniqueID: 4137406257
+    locked: 0
+  m_RenderingLayers:
+  - Default
+  m_MigratedRenderPipelines: []
