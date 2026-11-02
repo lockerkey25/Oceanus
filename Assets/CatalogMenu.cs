@@ -197,8 +197,9 @@ public class CatalogMenu : MonoBehaviour
 
         bool known = Catalog.IsDiscovered(e.id);
         iconFrame.gameObject.SetActive(true);
-        icon.sprite = known ? e.icon : null;
-        icon.enabled = known && e.icon != null;
+        Sprite pic = known ? Catalog.IconFor(e) : null;
+        icon.sprite = pic;
+        icon.enabled = pic != null;
         title.text = known ? e.title.ToUpperInvariant() : "???";
         category.text = known ? e.category : "UNDISCOVERED";
         body.text = known

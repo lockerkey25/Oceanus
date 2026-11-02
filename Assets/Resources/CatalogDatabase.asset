@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 86e1ebc9cbaeb41ae98b924b5c40dea1, type: 3}
+  m_Name: CatalogDatabase
+  m_EditorClassIdentifier: Assembly-CSharp::CatalogDatabase
+  entries:
+  - id: seaweed
+    title: Seaweed
+    category: Plant / Food
+    icon: {fileID: -6866832159502873631, guid: f9e518b99d2384d8895f12fbe9e965ad, type: 3}
+    shortText: Seaweed restores your HP.
+    longText: Seaweed and other algae are the base of many ocean food chains. They make their own food from sunlight, and give small animals a place to feed and hide. Healthy seaweed beds also soak up carbon dioxide from the water.
+  - id: trash
+    title: Ocean Trash
+    category: Pollution
+    icon: {fileID: -8684405604579822245, guid: 53d04a5ad7f3d49b995a55256883f354, type: 3}
+    shortText: Trash hurts you. Swim around it.
+    longText: Millions of tons of plastic and other waste reach the ocean every year. Animals can mistake it for food or get tangled in it, and plastic can last for hundreds of years before it breaks down.
+  - id: microplastics
+    title: Microplastics
+    category: Pollution
+    icon: {fileID: 2113174751799535366, guid: 066e86a8d2ad24c9aa8baa25592a593d, type: 3}
+    shortText: Tiny bits of plastic that hurt you too.
+    longText: Microplastics are plastic pieces smaller than 5 millimetres. They form when larger plastic breaks apart in sunlight and waves. Small animals swallow them, and they can move up the food chain to larger fish.
+  - id: predator
+    title: Predators
+    category: Animal
+    icon: {fileID: 8074695818517103969, guid: 817509dd9eb2b497aaa85b7787be24bf, type: 3}
+    shortText: Bigger fish will eat you. Hide in the coral.
+    longText: Large predators such as tuna, sharks and groupers keep the reef in balance by hunting weak or sick fish. Smaller fish survive by staying alert and hiding in the coral.
+  - id: coral
+    title: Coral Reef
+    category: Habitat
+    icon: {fileID: 5908595241948060632, guid: e651c4f5143a3475481bc7cc40f4fda4, type: 3}
+    shortText: Coral is a safe place to hide.
+    longText: Coral reefs cover less than 1% of the ocean floor, yet are home to about a quarter of all marine species. Their branches shelter small fish. Heat stress makes corals bleach white, and bleached coral can die.

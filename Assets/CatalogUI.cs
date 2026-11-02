@@ -4,7 +4,7 @@ using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 // The in-game side of the Catalog. Builds its own UI at runtime and lives across scenes.
-//   Toast  : a small banner slides in at the top, "NEW CATALOG ENTRY", with [F] READ MORE.
+//   Toast  : a small banner slides in at the top, "ADDED TO CATALOG", with [F] READ MORE.
 //   Reader : F while the toast is up pauses the game and shows the full page.
 //            F, Enter or Esc closes it and the game carries on.
 // Created automatically the first time something is discovered (see Catalog.Discover).
@@ -24,6 +24,26 @@ public class CatalogUI : MonoBehaviour
     {
         instance = null;
         closedFrame = -10;
+        cardsOpen = 0;
+        cardClosedAt = -10f;
+    }
+
+    // ---- Tutorial cards ----
+    // While a tutorial/intro card is on screen the toast waits, so the two never compete. It
+    // slides in right after the card closes.
+    static int cardsOpen;
+    static float cardClosedAt = -10f;
+
+    public static void CardOpened()
+    {
+        cardsOpen++;
+        if (instance != null) instance.ReturnToastToQueue();  // a toast on screen steps aside
+    }
+
+    public static void CardClosed()
+    {
+        cardsOpen = Mathf.Max(0, cardsOpen - 1);
+        cardClosedAt = Time.unscaledTime;
     }
 
     public static void Ensure()
@@ -36,11 +56,14 @@ public class CatalogUI : MonoBehaviour
 
     // ------------------------------------------------------------------ toast settings
 
-    const float ToastWidth = 640f, ToastHeight = 104f;
+    const float ToastWidth = 660f, ToastHeight = 124f;
     const float ToastShownY = -24f, ToastHiddenY = 130f;
     const float SlideIn = 0.28f, Hold = 4.8f, SlideOut = 0.3f;
 
-    private readonly Queue<CatalogEntry> queue = new Queue<CatalogEntry>();
+    private struct Pending { public CatalogEntry entry; public float readyAt; }
+    private readonly List<Pending> queue = new List<Pending>();
+    const float Grace = 0.7f;       // wait this long after a discovery, in case a card is about to appear
+    const float AfterCard = 0.45f;  // and this long after a card closes
     private CatalogEntry toastEntry;
     private float toastTime;
     private RectTransform toast;
@@ -48,6 +71,7 @@ public class CatalogUI : MonoBehaviour
     private Text toastTitle;
 
     private bool reading;
+    private int openedFrame = -1;
     private float prevTimeScale = 1f;
     private GameObject readerRoot;
     private Image readerIcon, readerIconFrame;
@@ -69,7 +93,18 @@ public class CatalogUI : MonoBehaviour
         if (reading) Time.timeScale = prevTimeScale;
     }
 
-    void OnDiscovered(CatalogEntry entry) => queue.Enqueue(entry);
+    void OnDiscovered(CatalogEntry entry)
+    {
+        queue.Add(new Pending { entry = entry, readyAt = Time.unscaledTime + Grace });
+    }
+
+    // A card opened while the toast was showing: put it back at the front to show later.
+    void ReturnToastToQueue()
+    {
+        if (toastEntry == null) return;
+        queue.Insert(0, new Pending { entry = toastEntry, readyAt = Time.unscaledTime });
+        EndToast();
+    }
 
     // ------------------------------------------------------------------ update
 
@@ -80,6 +115,7 @@ public class CatalogUI : MonoBehaviour
         if (reading)
         {
             Time.timeScale = 0f;  // stay paused even if a slow-motion effect is still easing
+            if (Time.frameCount == openedFrame) return;  // opened this frame by the F that is still down
             if (kb != null && (kb.fKey.wasPressedThisFrame || kb.escapeKey.wasPressedThisFrame ||
                                kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame ||
                                kb.backspaceKey.wasPressedThisFrame))
@@ -87,7 +123,13 @@ public class CatalogUI : MonoBehaviour
             return;
         }
 
-        if (toastEntry == null && queue.Count > 0) StartToast(queue.Dequeue());
+        if (toastEntry == null && queue.Count > 0 && cardsOpen == 0 &&
+            Time.unscaledTime - cardClosedAt > AfterCard && Time.unscaledTime >= queue[0].readyAt)
+        {
+            CatalogEntry next = queue[0].entry;
+            queue.RemoveAt(0);
+            StartToast(next);
+        }
         if (toastEntry == null) return;
 
         toastTime += Time.unscaledDeltaTime;
@@ -104,8 +146,9 @@ public class CatalogUI : MonoBehaviour
         toastEntry = entry;
         toastTime = 0f;
         toastTitle.text = entry.title.ToUpperInvariant();
-        toastIcon.sprite = entry.icon;
-        toastIcon.enabled = entry.icon != null;
+        Sprite pic = Catalog.IconFor(entry);
+        toastIcon.sprite = pic;
+        toastIcon.enabled = pic != null;
         toast.gameObject.SetActive(true);
         AudioManager.Sfx("catalog_add", 0.8f, 0.03f, 0.2f);
     }
@@ -152,17 +195,17 @@ public class CatalogUI : MonoBehaviour
 
         // Picture slot on the left.
         Image iconFrame = UIKit.Image("Icon Frame", face.rectTransform, new Color(0.1f, 0.2f, 0.35f, 1f));
-        UIKit.Center(iconFrame.rectTransform, new Vector2(72f, 72f), new Vector2(-250f, 0f));
+        UIKit.Center(iconFrame.rectTransform, new Vector2(96f, 96f), new Vector2(-250f, 0f));
         toastIcon = UIKit.Image("Icon", iconFrame.rectTransform, Color.white);
-        UIKit.Stretch(toastIcon.rectTransform, 6f);
+        UIKit.Stretch(toastIcon.rectTransform, 8f);
         toastIcon.preserveAspect = true;
 
-        Text header = UIKit.Text("Header", face.rectTransform, "NEW CATALOG ENTRY", 13, UIKit.LightBlue, TextAnchor.MiddleLeft);
-        UIKit.Center(header.rectTransform, new Vector2(500f, 20f), new Vector2(40f, 28f));
+        Text header = UIKit.Text("Header", face.rectTransform, "ADDED TO CATALOG", 13, UIKit.LightBlue, TextAnchor.MiddleLeft);
+        UIKit.Center(header.rectTransform, new Vector2(500f, 20f), new Vector2(60f, 32f));
         toastTitle = UIKit.Text("Title", face.rectTransform, "", 22, Color.white, TextAnchor.MiddleLeft);
-        UIKit.Center(toastTitle.rectTransform, new Vector2(500f, 30f), new Vector2(40f, -2f));
+        UIKit.Center(toastTitle.rectTransform, new Vector2(500f, 30f), new Vector2(60f, 0f));
         Text hint = UIKit.Text("Hint", face.rectTransform, "[F] READ MORE", 13, new Color(0.5f, 0.8f, 1f, 1f), TextAnchor.MiddleLeft);
-        UIKit.Center(hint.rectTransform, new Vector2(500f, 20f), new Vector2(40f, -30f));
+        UIKit.Center(hint.rectTransform, new Vector2(500f, 20f), new Vector2(60f, -32f));
     }
 
     // ------------------------------------------------------------------ reader
@@ -178,13 +221,15 @@ public class CatalogUI : MonoBehaviour
     {
         if (entry == null || reading) return;
         reading = true;
+        openedFrame = Time.frameCount;
         prevTimeScale = Time.timeScale;
         Time.timeScale = 0f;
 
         readerTitle.text = entry.title.ToUpperInvariant();
         readerCategory.text = entry.category;
-        readerIcon.sprite = entry.icon;
-        readerIcon.enabled = entry.icon != null;
+        Sprite pic = Catalog.IconFor(entry);
+        readerIcon.sprite = pic;
+        readerIcon.enabled = pic != null;
         readerIconFrame.gameObject.SetActive(true);
         readerBody.text = string.IsNullOrEmpty(entry.longText)
             ? entry.shortText

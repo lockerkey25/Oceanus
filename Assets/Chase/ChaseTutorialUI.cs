@@ -47,6 +47,12 @@ public class ChaseTutorialUI : MonoBehaviour
     [Tooltip("How dark the screen gets behind the prompt.")]
     [Range(0f, 1f)] public float dimOpacity = 0.25f;
     [Header("Keycaps (flat, so they read as keyboard keys, not buttons)")]
+    [Header("Catalog Link")]
+    [Tooltip("Food, trash and shelter cards use the Catalog page's name and picture, so the card and the \"added to catalog\" toast match.")]
+    public bool useCatalogNames = true;
+    [Tooltip("Extra card width made room for the picture.")]
+    public float pictureExtraWidth = 130f;
+
     public Color keyFace = new Color(0.17f, 0.2f, 0.25f, 1f);
     public Color keyFacePressed = new Color(0.3f, 0.35f, 0.42f, 1f);
     public Color keyOutline = new Color(0.78f, 0.84f, 0.9f, 1f);
@@ -113,6 +119,7 @@ public class ChaseTutorialUI : MonoBehaviour
             wrt.offsetMin = wrt.offsetMax = Vector2.zero;
         }
         StyleKeycaps();
+        BuildCardPicture();
         if (prompt != null) ContinueIndicator.AddTo(prompt.transform as RectTransform, promptBody != null ? promptBody.font : null);
         SetAlpha(vignette, 0f);
         SetAlpha(edgeWarning, 0f);
@@ -170,6 +177,14 @@ public class ChaseTutorialUI : MonoBehaviour
                      : kind == Prompt.Shelter ? shelterTitle : kind == Prompt.Food ? foodTitle : trashTitle;
         string body = kind == Prompt.Swim ? swimBody : kind == Prompt.Dash ? dashBody
                     : kind == Prompt.Shelter ? shelterBody : kind == Prompt.Food ? foodBody : trashBody;
+        // The lesson card shows the same name and picture as the Catalog page it adds.
+        CatalogEntry entry = CatalogEntryOf(kind);
+        if (useCatalogNames && entry != null && !string.IsNullOrEmpty(entry.title)) title = entry.title.ToUpperInvariant();
+        Sprite pic = entry != null ? Catalog.IconFor(entry) : null;
+        bool hasPicture = pic != null;
+        cardEntry = entry;
+        if (learnMore != null) learnMore.gameObject.SetActive(entry != null);
+        float extra = hasPicture ? pictureExtraWidth : 0f;
         if (promptTitle != null) promptTitle.text = title;
         if (promptBody != null) promptBody.text = body.Replace("\\n", "\n");
 
@@ -179,11 +194,14 @@ public class ChaseTutorialUI : MonoBehaviour
                        : kind == Prompt.Shelter ? shelterLayout : kind == Prompt.Food ? foodLayout : trashLayout;
         if (prompt.transform is RectTransform rt)
         {
-            rt.sizeDelta = new Vector2(cardWidth, layout.x);
+            rt.sizeDelta = new Vector2(cardWidth + extra, layout.x);
             rt.anchoredPosition = new Vector2(rt.anchoredPosition.x, cardY);
         }
         SetY(promptTitle, layout.y, cardWidth - 40f);
         SetY(promptBody, layout.w, cardWidth - 40f);
+        SetX(promptTitle, extra * 0.5f);  // text moves right to make room for the picture
+        SetX(promptBody, extra * 0.5f);
+        PlaceCardPicture(hasPicture, pic, cardWidth + extra);
         if (swimKeys != null) SetY(swimKeys.transform as RectTransform, layout.z);
         if (dashKeys != null) SetY(dashKeys.transform as RectTransform, layout.z);
 
@@ -192,12 +210,76 @@ public class ChaseTutorialUI : MonoBehaviour
         promptDim = (kind == Prompt.Trash || kind == Prompt.Shelter || kind == Prompt.Food) ? 0f : dimOpacity;
         promptTarget = 1f;
         promptShownAt = Time.unscaledTime;
+        if (!cardCounted) { cardCounted = true; CatalogUI.CardOpened(); }  // the catalog toast waits for the card
     }
 
     public void HidePrompt()
     {
         if (promptTarget > 0f) AudioManager.Sfx("ui_select", 0.7f, 0.03f);
         promptTarget = 0f;
+        if (cardCounted) { cardCounted = false; CatalogUI.CardClosed(); }
+    }
+
+    void OnDestroy()
+    {
+        if (cardCounted) { cardCounted = false; CatalogUI.CardClosed(); }
+    }
+
+    // ---- catalog picture on the card ----
+
+    private bool cardCounted;
+    private Image pictureFrame, picture;
+    private Text learnMore;
+    private CatalogEntry cardEntry;  // the Catalog page this card introduces (null for swim/dash)
+
+    static CatalogEntry CatalogEntryOf(Prompt kind)
+    {
+        switch (kind)
+        {
+            case Prompt.Food: return Catalog.Get("seaweed");
+            case Prompt.Trash: return Catalog.Get("trash");
+            case Prompt.Shelter: return Catalog.Get("coral");
+            default: return null;
+        }
+    }
+
+    void BuildCardPicture()
+    {
+        if (prompt == null) return;
+        Transform old = prompt.transform.Find("Catalog Picture");
+        if (old != null) Destroy(old.gameObject);
+
+        pictureFrame = UIKit.Image("Catalog Picture", prompt.transform, new Color(0.1f, 0.2f, 0.35f, 1f));
+        UIKit.Center(pictureFrame.rectTransform, new Vector2(116f, 116f), Vector2.zero);
+        picture = UIKit.Image("Picture", pictureFrame.rectTransform, Color.white);
+        UIKit.Stretch(picture.rectTransform, 10f);
+        picture.preserveAspect = true;
+        pictureFrame.gameObject.SetActive(false);
+
+        // "[F] LEARN MORE" in the bottom-left corner (the ENTER mark is bottom-right).
+        Transform oldHint = prompt.transform.Find("Learn More");
+        if (oldHint != null) Destroy(oldHint.gameObject);
+        learnMore = UIKit.Text("Learn More", prompt.transform, "[F] LEARN MORE", 14, new Color(0.5f, 0.8f, 1f, 1f), TextAnchor.MiddleLeft);
+        RectTransform lr = learnMore.rectTransform;
+        lr.anchorMin = lr.anchorMax = lr.pivot = Vector2.zero;
+        lr.sizeDelta = new Vector2(280f, 30f);
+        lr.anchoredPosition = new Vector2(22f, 16f);
+        learnMore.gameObject.SetActive(false);
+    }
+
+    void PlaceCardPicture(bool show, Sprite sprite, float cardTotalWidth)
+    {
+        if (pictureFrame == null) return;
+        pictureFrame.gameObject.SetActive(show);
+        if (!show) return;
+        picture.sprite = sprite;
+        pictureFrame.rectTransform.anchoredPosition = new Vector2(-cardTotalWidth * 0.5f + 80f, 0f);
+    }
+
+    static void SetX(Graphic g, float x)
+    {
+        if (g == null) return;
+        g.rectTransform.anchoredPosition = new Vector2(x, g.rectTransform.anchoredPosition.y);
     }
 
     // ------------------------------------------------------------------ HP bar reveal
@@ -242,6 +324,11 @@ public class ChaseTutorialUI : MonoBehaviour
         float dt = Time.unscaledDeltaTime;
         float now = Time.unscaledTime;
         AnimateHud();
+
+        // F on a card opens the Catalog page for what it introduces (the game is already paused).
+        if (promptTarget > 0f && cardEntry != null && PromptAge > 0.3f && !CatalogUI.SwallowsKeys &&
+            Keyboard.current != null && Keyboard.current.fKey.wasPressedThisFrame)
+            CatalogUI.Open(cardEntry);
 
         if (fade != null) fade.alpha = Mathf.MoveTowards(fade.alpha, fadeTarget, fadeSpeed * dt);
 

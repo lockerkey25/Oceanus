@@ -22,6 +22,8 @@ public class ReefTutorial : MonoBehaviour
     public Font bodyFont;
 
     [Header("Cards (\\n = new line)")]
+    [Tooltip("Use the Catalog page's name and picture on the card, so the card and the \"added to catalog\" toast match.")]
+    public bool useCatalogNames = true;
     public bool showPredatorCard = true;
     public string predatorTitle = "PREDATORS!";
     [TextArea] public string predatorBody = "Bigger fish will eat you.\nHide in the coral.";
@@ -56,7 +58,8 @@ public class ReefTutorial : MonoBehaviour
     private SpriteRenderer dimmer;
     private CanvasGroup cardGroup;
     private RectTransform cardRect;
-    private Image cardFace, cardBorder;
+    private Image cardFace, cardBorder, pictureFrame, picture;
+    private Text learnMore;
     private Text titleText, bodyText;
     private bool busy;
     private float checkTimer;
@@ -105,6 +108,7 @@ public class ReefTutorial : MonoBehaviour
     {
         busy = true;
         shown.Add(id);
+        CatalogUI.CardOpened();  // the catalog toast waits until this card is gone
         player.inputEnabled = false;
         yield return SlowTo(0f, 0.3f);
 
@@ -134,6 +138,30 @@ public class ReefTutorial : MonoBehaviour
         StartCoroutine(Fade(a => dimmer.color = new Color(0f, 0f, 0f, a), 0f, dim, 0.3f));
 
         // Card on the half of the screen away from what it's pointing at.
+        // Same name and picture as the Catalog page this adds.
+        string catalogId = id == "microplastic" ? "microplastics" : id;
+        Sprite seen = null;
+        foreach (GameObject t in targets)
+        {
+            SpriteRenderer tr = t != null ? t.GetComponent<SpriteRenderer>() : null;
+            if (tr != null && tr.sprite != null) { seen = tr.sprite; break; }
+        }
+        Catalog.Discover(catalogId, seen);
+        CatalogEntry entry = Catalog.Get(catalogId);
+        if (useCatalogNames && entry != null && !string.IsNullOrEmpty(entry.title)) title = entry.title.ToUpperInvariant();
+        Sprite pic = entry != null ? Catalog.IconFor(entry) : null;
+        float extra = pic != null ? 130f : 0f;
+        cardRect.sizeDelta = new Vector2(640f + extra, 200f);
+        titleText.rectTransform.anchoredPosition = new Vector2(extra * 0.5f, 45f);
+        bodyText.rectTransform.anchoredPosition = new Vector2(extra * 0.5f, -40f);
+        learnMore.gameObject.SetActive(entry != null);
+        pictureFrame.gameObject.SetActive(pic != null);
+        if (pic != null)
+        {
+            picture.sprite = pic;
+            pictureFrame.rectTransform.anchoredPosition = new Vector2(-(640f + extra) * 0.5f + 80f, 0f);
+        }
+
         titleText.text = title;
         bodyText.text = body.Replace("\\n", "\n");
         bool high = averageY > cam.transform.position.y;
@@ -144,9 +172,16 @@ public class ReefTutorial : MonoBehaviour
         AudioManager.Sfx("card_show", 0.7f, 0.02f);
         yield return Fade(a => { cardGroup.alpha = a; cardRect.localScale = Vector3.one * Mathf.Lerp(0.9f, 1f, a); }, 0f, 1f, 0.2f);
 
-        while (!(Time.unscaledTime - shownAt > 0.8f && ContinueIndicator.Pressed())) yield return null;
+        while (!(Time.unscaledTime - shownAt > 0.8f && ContinueIndicator.Pressed()))
+        {
+            // F opens the Catalog page for what this card introduces.
+            if (entry != null && !CatalogUI.SwallowsKeys && Keyboard.current != null && Keyboard.current.fKey.wasPressedThisFrame)
+                CatalogUI.Open(entry);
+            yield return null;
+        }
 
         AudioManager.Sfx("ui_select", 0.7f, 0.03f);
+        CatalogUI.CardClosed();
         StartCoroutine(Fade(a => cardGroup.alpha = a, 1f, 0f, 0.2f));
         yield return Fade(a => dimmer.color = new Color(0f, 0f, 0f, a), dim, 0f, 0.25f);
         foreach (FlashHighlight f in flashes)
@@ -275,6 +310,26 @@ public class ReefTutorial : MonoBehaviour
         bodyText = NewText("Body", cardRect, bodyFont != null ? bodyFont : fallback, 18, new Color(0.8f, 0.92f, 1f, 1f));
         bodyText.rectTransform.anchoredPosition = new Vector2(0f, -40f);
         bodyText.lineSpacing = 1.5f;
+        pictureFrame = NewRect("Catalog Picture", cardRect).gameObject.AddComponent<Image>();
+        pictureFrame.color = new Color(0.1f, 0.2f, 0.35f, 1f);
+        pictureFrame.raycastTarget = false;
+        pictureFrame.rectTransform.anchorMin = pictureFrame.rectTransform.anchorMax = pictureFrame.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+        pictureFrame.rectTransform.sizeDelta = new Vector2(116f, 116f);
+        picture = NewRect("Picture", pictureFrame.rectTransform).gameObject.AddComponent<Image>();
+        picture.raycastTarget = false;
+        picture.preserveAspect = true;
+        Stretch(picture.rectTransform, 10f);
+        pictureFrame.gameObject.SetActive(false);
+
+        // "[F] LEARN MORE" in the bottom-left corner (the ENTER mark is bottom-right).
+        learnMore = NewText("Learn More", cardRect, bodyText.font, 14, new Color(0.5f, 0.8f, 1f, 1f));
+        learnMore.text = "[F] LEARN MORE";
+        learnMore.alignment = TextAnchor.MiddleLeft;
+        RectTransform lr = learnMore.rectTransform;
+        lr.anchorMin = lr.anchorMax = lr.pivot = Vector2.zero;
+        lr.sizeDelta = new Vector2(280f, 30f);
+        lr.anchoredPosition = new Vector2(22f, 16f);
+
         ContinueIndicator.AddTo(cardRect, bodyText.font);
     }
 

@@ -382,6 +382,19 @@ public class ChaseDirector : MonoBehaviour
 
         // Put the card on the half of the screen away from what it's pointing at.
         bool high = averageY > chaseCamera.Center.y;
+        // The card and the catalog page share a name and a picture. Discovering here (not only
+        // when the item first appears) makes the "added to catalog" toast follow the card.
+        string catalogId = card == ChaseTutorialUI.Prompt.Food ? "seaweed" : card == ChaseTutorialUI.Prompt.Trash ? "trash" : null;
+        if (catalogId != null)
+        {
+            Sprite seen = null;
+            foreach (GameObject v in visible)
+            {
+                SpriteRenderer vr = v != null ? v.GetComponent<SpriteRenderer>() : null;
+                if (vr != null && vr.sprite != null) { seen = vr.sprite; break; }
+            }
+            Catalog.Discover(catalogId, seen);
+        }
         ui.ShowPrompt(card, high ? -280f : 280f);
 
         while (!(ui.PromptAge > 0.8f && ContinueIndicator.Pressed()))
@@ -550,7 +563,7 @@ public class ChaseDirector : MonoBehaviour
         flash.BringToFront(dimSortingLayer, dimSortingOrder + 1);
         StartCoroutine(FadeDimmer(dimmer, trashDim, 0.3f));
 
-        Catalog.Discover("coral");
+        Catalog.Discover("coral", coralRenderer.sprite);
         bool coralHigh = coralRenderer.bounds.center.y > chaseCamera.Center.y;
         ui.ShowPrompt(ChaseTutorialUI.Prompt.Shelter, coralHigh ? -280f : 280f);
 

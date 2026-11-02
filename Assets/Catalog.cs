@@ -16,6 +16,8 @@ public static class Catalog
     public static event Action<CatalogEntry> Discovered;
 
     private static CatalogDatabase db;
+    // Pictures of things the player actually met, used when a page has no icon set.
+    private static readonly Dictionary<string, Sprite> seenIcons = new Dictionary<string, Sprite>();
 
     // Domain reload is off in this project, so statics survive pressing Stop.
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -23,6 +25,7 @@ public static class Catalog
     {
         db = null;
         Discovered = null;
+        seenIcons.Clear();
     }
 
     public static IReadOnlyList<CatalogEntry> Entries => Database().entries;
@@ -37,6 +40,14 @@ public static class Catalog
             db.entries = CatalogDatabase.Defaults();
         }
         return db;
+    }
+
+    // The page's picture: the one set in the asset, or the sprite of the thing the player met.
+    public static Sprite IconFor(CatalogEntry entry)
+    {
+        if (entry == null) return null;
+        if (entry.icon != null) return entry.icon;
+        return seenIcons.TryGetValue(entry.id, out Sprite s) ? s : null;
     }
 
     public static CatalogEntry Get(string id)
@@ -72,9 +83,13 @@ public static class Catalog
     }
 
     // Marks an entry as discovered. Returns true if it was new (and the toast will show).
-    public static bool Discover(string id)
+    // 'seen' is the sprite of the thing that was met; it becomes the page's picture if the
+    // asset has none.
+    public static bool Discover(string id, Sprite seen = null)
     {
-        if (string.IsNullOrEmpty(id) || IsSaved(id)) return false;
+        if (string.IsNullOrEmpty(id)) return false;
+        if (seen != null && !seenIcons.ContainsKey(id)) seenIcons[id] = seen;
+        if (IsSaved(id)) return false;
         CatalogEntry entry = Get(id);
         if (entry == null)
         {

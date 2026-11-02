@@ -17,6 +17,24 @@ public class CatalogWatcher : MonoBehaviour
 
     private static CatalogWatcher instance;
     private float timer;
+    private float sceneLoadedAt;
+    const float GraceAfterLoad = 2.2f;
+
+    void Awake()
+    {
+        sceneLoadedAt = Time.unscaledTime;  // also covers pressing Play straight into a level
+        SceneManager.sceneLoaded += OnSceneLoaded;
+    }
+
+    void OnDestroy() => SceneManager.sceneLoaded -= OnSceneLoaded;
+
+    void OnSceneLoaded(Scene scene, LoadSceneMode mode) => sceneLoadedAt = Time.unscaledTime;
+
+    static Sprite SpriteOf(GameObject o)
+    {
+        SpriteRenderer sr = o != null ? o.GetComponent<SpriteRenderer>() : null;
+        return sr != null ? sr.sprite : null;
+    }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Create()
@@ -35,19 +53,22 @@ public class CatalogWatcher : MonoBehaviour
 
         string scene = SceneManager.GetActiveScene().name;
         if (scene == SceneFlow.MainMenu || scene == SceneFlow.Intro) return;
+        // Give the tutorial cards (which start about 1.5 s into a level) a chance to introduce
+        // things first, so a card and the catalog toast don't appear at the same moment.
+        if (Time.unscaledTime - sceneLoadedAt < GraceAfterLoad) return;
         if (Catalog.AllSaved) return;
 
         Camera cam = Camera.main;
         if (cam == null || !cam.orthographic) return;
 
-        if (!Catalog.IsSaved("seaweed")) CheckTag("Food", cam, o => Catalog.Discover("seaweed"));
+        if (!Catalog.IsSaved("seaweed")) CheckTag("Food", cam, o => Catalog.Discover("seaweed", SpriteOf(o)));
         if (!Catalog.IsSaved("trash") || !Catalog.IsSaved("microplastics"))
-            CheckTag("Trash", cam, o => Catalog.Discover(IsMicroplastic(o) ? "microplastics" : "trash"));
-        if (!Catalog.IsSaved("coral")) CheckTag("shelter", cam, o => Catalog.Discover("coral"));
+            CheckTag("Trash", cam, o => Catalog.Discover(IsMicroplastic(o) ? "microplastics" : "trash", SpriteOf(o)));
+        if (!Catalog.IsSaved("coral")) CheckTag("shelter", cam, o => Catalog.Discover("coral", SpriteOf(o)));
 
         if (!Catalog.IsSaved("predator"))
             foreach (Pred p in FindObjectsByType<Pred>())
-                if (OnScreen(cam, p.transform.position)) { Catalog.Discover("predator"); break; }
+                if (OnScreen(cam, p.transform.position)) { Catalog.Discover("predator", SpriteOf(p.gameObject)); break; }
     }
 
     static void CheckTag(string tag, Camera cam, System.Action<GameObject> found)
