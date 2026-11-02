@@ -84,18 +84,18 @@ public class DashCooldownBar : MonoBehaviour
             return;
         }
         fishRenderer = GetComponent<SpriteRenderer>();
+        if (GetComponent<FishDashSprite>() == null) gameObject.AddComponent<FishDashSprite>();
 
         // A plain 1 x 1 unit white square, tinted for the background and the fill.
         Texture2D white = Texture2D.whiteTexture;
         Sprite square = Sprite.Create(white, new Rect(0, 0, white.width, white.height),
                                       new Vector2(0.5f, 0.5f), white.width);
 
-        bar = new GameObject("Dash Energy Bar").transform;  // not a child, so it doesn't flip or tilt
+        bar = new GameObject("Dash Energy Bar").transform;
         glow = MakePart("Glow", MakeGlow(), sortingOrder - 1);
         back = MakePart("Back", square, sortingOrder);
         fill = MakePart("Fill", square, sortingOrder + 1);
 
-        // A pool of tiny bubbles. They live in the world, not on the bar, so they trail behind.
         Sprite dot = MakeDot();
         bubbles = new Bubble[16];
         for (int i = 0; i < bubbles.Length; i++)
