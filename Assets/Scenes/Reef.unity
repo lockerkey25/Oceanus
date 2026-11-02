@@ -17531,7 +17531,7 @@ MonoBehaviour:
   trashEaten: 0
   floatAmplitude: 0.03
   floatFrequency: 1
-  dashSpeed: 5
+  dashSpeed: 4
   dashDuration: 0.15
   dashCooldown: 1.5
   dashSteerStrength: 9
@@ -17594,11 +17594,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::DashCooldownBar
   size: {x: 0.5, y: 0.06}
   gapBelow: -0.17
-  backColor: {r: 0.12, g: 0.12, b: 0.12, a: 0.75}
-  fillColor: {r: 0.7, g: 0.7, b: 0.7, a: 1}
+  backColor: {r: 0.03, g: 0.08, b: 0.17, a: 0.85}
+  fillColor: {r: 0.3, g: 0.7, b: 1, a: 1}
   readyColor: {r: 1, g: 1, b: 1, a: 1}
   hideWhenReady: 1
-  fadeTime: 0.2
+  fadeTime: 0.12
   readyFlashTime: 0.25
   sortingLayer: overlay
   sortingOrder: 20

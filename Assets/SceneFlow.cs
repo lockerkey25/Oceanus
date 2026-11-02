@@ -22,6 +22,29 @@ public static class SceneFlow
     // skipped with Oceanus > Dev > Skip Shark Chase (then the Reef).
     public static string FirstLevel => !DevSkipChase && CanLoad(Chase) ? Chase : Game;
 
+    // ---- Endless mode ----
+    // Set when a stage is started from ENDLESS in the main menu. The chase reads it to
+    // skip its tutorial, drop the shelter ending and count distance.
+    public static bool Endless { get; private set; }
+    public static string EndlessRegion { get; private set; }
+
+    public static void StartEndless(string region)
+    {
+        Endless = true;
+        EndlessRegion = region;
+        Load(region);  // a region's id is its scene name
+    }
+
+    public static void ClearEndless()
+    {
+        Endless = false;
+        EndlessRegion = null;
+    }
+
+    // Domain reload is off in this project, so statics survive pressing Stop.
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetOnPlay() => ClearEndless();
+
     public static bool DevSkipChase => EditorPref(DevSkipChaseKey);
     public static bool DevSkipChaseTutorial => EditorPref(DevSkipChaseTutorialKey);
 
@@ -65,6 +88,7 @@ public static class SceneFlow
     // Oceanus > Dev > Skip Intro Cutscene can still bypass it while testing.)
     public static void StartGame()
     {
+        ClearEndless();
         bool playIntro = !DevSkipIntro && CanLoad(Intro);
         ChaseDirector.ResetTutorial();  // a fresh start always gets the chase tutorial
         Load(playIntro ? Intro : FirstLevel);
@@ -73,6 +97,7 @@ public static class SceneFlow
     // Called when the intro ends: the chase plays its tutorial right after the cutscene.
     public static void LoadFirstLevel()
     {
+        ClearEndless();
         ChaseDirector.ResetTutorial();
         Load(FirstLevel);
     }

@@ -117,6 +117,7 @@ public class ChaseDirector : MonoBehaviour
     private float distanceStartX;
     private bool showDistance;
     private Transform coral;
+    private bool endless;  // started from ENDLESS in the main menu: no tutorial, no shelter, counts distance
 
     void Awake()
     {
@@ -164,7 +165,8 @@ public class ChaseDirector : MonoBehaviour
 
         // Everything the first frame needs is set up here, before the first yield (this
         // runs before the fish's own Start, so it starts from the right spot).
-        bool fullTutorial = !tutorialDone && !SceneFlow.DevSkipChaseTutorial;
+        endless = SceneFlow.Endless && SceneFlow.EndlessRegion == SceneFlow.Chase;
+        bool fullTutorial = !endless && !tutorialDone && !SceneFlow.DevSkipChaseTutorial;
         player.dashEnabled = !fullTutorial;  // no dashing until the dash lesson teaches it
         ui.SetFade(1f);
         ui.SetLetterbox(fullTutorial ? 1f : 0f, true);
@@ -229,7 +231,7 @@ public class ChaseDirector : MonoBehaviour
             }
 
             // Time for the shelter
-            if (shelterTime > 0f && endlessTime >= shelterTime)
+            if (!endless && shelterTime > 0f && endlessTime >= shelterTime)
             {
                 StartCoroutine(ShelterSequence());
             }
@@ -514,8 +516,8 @@ public class ChaseDirector : MonoBehaviour
         player.inputEnabled = true;
         lungeTimer = Random.Range(lungeInterval.x * 0.6f, lungeInterval.y * 0.6f);
         distanceStartX = chaseCamera.Center.x;
-        showDistance = showDistanceCounter;
-        ui.ShowDistance(showDistanceCounter);
+        showDistance = showDistanceCounter || endless;
+        ui.ShowDistance(showDistance);
     }
 
     // ------------------------------------------------------------------ ending
@@ -548,6 +550,7 @@ public class ChaseDirector : MonoBehaviour
         flash.BringToFront(dimSortingLayer, dimSortingOrder + 1);
         StartCoroutine(FadeDimmer(dimmer, trashDim, 0.3f));
 
+        Catalog.Discover("coral");
         bool coralHigh = coralRenderer.bounds.center.y > chaseCamera.Center.y;
         ui.ShowPrompt(ChaseTutorialUI.Prompt.Shelter, coralHigh ? -280f : 280f);
 
@@ -581,6 +584,9 @@ public class ChaseDirector : MonoBehaviour
     IEnumerator Cutscene(Vector2 hidePoint)
     {
         stage = Stage.Cutscene;
+        bool firstClear = !Progress.IsCompletedSaved(SceneFlow.Chase);
+        Progress.Complete(SceneFlow.Chase);  // unlocks Shark Chase in ENDLESS
+        SceneFlow.ClearEndless();
         player.inputEnabled = false;
         shark.biteEnabled = false;
         if (health != null) health.decayOverTime = false;  // can't starve during the cutscene
@@ -622,7 +628,7 @@ public class ChaseDirector : MonoBehaviour
 
         ui.Punch(safeText, 1.8f);
         AudioManager.Sfx("level_clear", 0.9f, 0f);
-        ui.Hint(placeholderHint, 3f);
+        ui.Hint(firstClear ? "ENDLESS MODE UNLOCKED" : placeholderHint, 3f);
         yield return new WaitForSeconds(2.2f);
 
         // Fade out and load the next level.
@@ -667,14 +673,25 @@ public class ChaseDirector : MonoBehaviour
     {
         if (stage == Stage.Cutscene) return;  // safe in the coral
 
+        bool counted = endless && stage == Stage.Endless;
         stage = Stage.Over;
         StopAllCoroutines();
         Time.timeScale = 1f;  // the game over menu waits in game time, so time has to run
         ui.HidePrompt();
         ui.SetLetterbox(0.6f);
-        ui.ShowDistance(showDistanceCounter);
+        ui.ShowDistance(showDistance);
+        if (counted) ReportEndlessResult();
         speedTarget = 0f;  // the camera coasts to a stop
         if (shark.CurrentMode != ChaseShark.Mode.Exit) shark.Exit();
+    }
+
+    // Endless: save the distance if it is a record and show the result.
+    void ReportEndlessResult()
+    {
+        int metres = Mathf.Max(0, Mathf.FloorToInt(chaseCamera.Center.x - distanceStartX));
+        int oldBest = Progress.BestDistance(SceneFlow.Chase);
+        bool record = Progress.SubmitDistance(SceneFlow.Chase, metres);
+        ui.Hint(record ? $"NEW BEST   {metres} m" : $"{metres} m      BEST {oldBest} m", 8f);
     }
 
     void OnChomped(float strength)

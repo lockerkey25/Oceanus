@@ -14,10 +14,16 @@ public class ContinueIndicator : MonoBehaviour
     private RectTransform arrow;
     private Vector2 arrowHome;
 
+    // F opens the Catalog page, so it never counts as "continue", and neither does the key
+    // that closes the Catalog page.
     public static bool Pressed()
     {
+        if (CatalogUI.SwallowsKeys) return false;
         Keyboard kb = Keyboard.current;
-        return kb != null && kb.anyKey.wasPressedThisFrame;
+        if (kb == null || !kb.anyKey.wasPressedThisFrame) return false;
+        foreach (var key in kb.allKeys)
+            if (key.wasPressedThisFrame && key.keyCode != Key.F) return true;
+        return false;
     }
 
     public static ContinueIndicator AddTo(RectTransform card, Font font)

@@ -1,0 +1,320 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.UI;
+
+// The ENDLESS screen on the main menu: a map of the stages, left to right. A stage's
+// Endless mode opens once its story stage has been completed once (see Progress).
+//   A / D or Left / Right : choose a stage      S / W : move to BACK and up again
+//   Enter / Space or click : play               Esc / Backspace : back
+// Placeholder boxes for now; art goes in later. Builds its own UI at runtime.
+public class EndlessMenu : MonoBehaviour
+{
+    public event Action Closed;
+    public event Action<string> RegionChosen;  // the scene name of the stage to play
+
+    class Region
+    {
+        public string id, name, description, lockedHint;
+    }
+
+    class Box
+    {
+        public Region region;
+        public RectTransform rect;
+        public Image face;
+        public Text stage, name, status;
+        public Vector2 home;
+        public bool unlocked, built;
+    }
+
+    // Stage order follows the design doc. id = scene name; stages without a scene yet are
+    // shown as COMING SOON.
+    private static readonly Region[] Regions =
+    {
+        new Region { id = SceneFlow.Chase, name = "SHARK CHASE",
+            description = "Outrun the shark for as long as you can. Your score is the distance you swim.",
+            lockedHint = "Escape the shark in the story to unlock this stage." },
+        new Region { id = SceneFlow.Game, name = "CORAL REEF",
+            description = "Survive the reef while predators hunt and the coral fades.",
+            lockedHint = "Finish the Coral Reef in the story to unlock this stage." },
+        new Region { id = "Overfishing", name = "OVERFISHING",
+            description = "", lockedHint = "" },
+        new Region { id = "Oceanus", name = "OCEANUS",
+            description = "", lockedHint = "" },
+    };
+
+    private GameObject root;
+    private Text description;
+    private RectTransform backRect;
+    private Image backFace;
+    private Text backLabel, backArrow;
+    private readonly List<Box> boxes = new List<Box>();
+    private readonly List<Image> paths = new List<Image>();
+
+    private int selected;       // 0..boxes-1 = a stage, boxes = BACK
+    private int lastBox;
+    private float shownAt;
+    private bool chosen;
+    private Vector2 lastMouse;
+    private int shakeIndex = -1;
+    private float shakeUntil;
+
+    private static readonly Color Locked = new Color(0.3f, 0.34f, 0.42f, 1f);
+    private static readonly Color LockedSelected = new Color(0.45f, 0.52f, 0.66f, 1f);
+
+    public bool IsOpen => root != null && root.activeSelf;
+
+    void Awake()
+    {
+        Canvas canvas = UIKit.NewCanvas("Endless Menu Canvas", 150, transform);
+        root = UIKit.Rect("Root", canvas.transform).gameObject;
+        RectTransform rt = (RectTransform)root.transform;
+        UIKit.Stretch(rt);
+
+        UIKit.Stretch(UIKit.Image("Dim", rt, new Color(0f, 0f, 0f, 0.6f)).rectTransform);
+        Image face = UIKit.Box("Panel", rt, new Vector2(1760f, 840f), Vector2.zero, UIKit.Navy, 8f, out Image border);
+
+        Text header = UIKit.Text("Header", face.rectTransform, "ENDLESS MODE", 44, Color.white);
+        UIKit.Center(header.rectTransform, new Vector2(1000f, 60f), new Vector2(0f, 350f));
+
+        // The map: boxes joined by little paths.
+        const float boxW = 330f, boxH = 220f, spacing = 400f;
+        float startX = -spacing * (Regions.Length - 1) * 0.5f;
+        for (int i = 0; i < Regions.Length; i++)
+        {
+            Vector2 pos = new Vector2(startX + i * spacing, 100f);
+            if (i > 0)
+            {
+                Image path = UIKit.Image("Path", face.rectTransform, Locked);
+                UIKit.Center(path.rectTransform, new Vector2(spacing - boxW + 8f, 8f), new Vector2(pos.x - spacing * 0.5f, pos.y));
+                paths.Add(path);
+            }
+            boxes.Add(BuildBox(face.rectTransform, Regions[i], i, new Vector2(boxW, boxH), pos));
+        }
+
+        // Description of the selected stage.
+        Image descFace = UIKit.Box("Description", face.rectTransform, new Vector2(1500f, 120f), new Vector2(0f, -120f),
+                                   new Color(0.05f, 0.12f, 0.25f, 1f), 4f, out Image descBorder);
+        description = UIKit.Text("Text", descFace.rectTransform, "", 18, UIKit.LightBlue, TextAnchor.MiddleCenter, wrap: true);
+        description.lineSpacing = 1.5f;
+        UIKit.Stretch(description.rectTransform, 24f);
+
+        // BACK button, same style as the main menu.
+        backFace = UIKit.Box("Back", face.rectTransform, new Vector2(440f, 84f), new Vector2(0f, -290f), Color.white, 6f, out Image backBorder);
+        backRect = backBorder.rectTransform;
+        backArrow = UIKit.Text("Arrow", backFace.rectTransform, ">", 28, Color.black, TextAnchor.MiddleLeft);
+        UIKit.Stretch(backArrow.rectTransform);
+        backArrow.rectTransform.offsetMin = new Vector2(30f, 0f);
+        backLabel = UIKit.Text("Label", backFace.rectTransform, "BACK", 28, Color.black);
+        UIKit.Stretch(backLabel.rectTransform);
+
+        root.SetActive(false);
+    }
+
+    Box BuildBox(Transform parent, Region region, int index, Vector2 size, Vector2 pos)
+    {
+        Image face = UIKit.Box("Stage " + (index + 1), parent, size, pos, Color.white, 6f, out Image border);
+        Box b = new Box { region = region, rect = border.rectTransform, face = face, home = pos };
+        b.stage = UIKit.Text("Stage", face.rectTransform, "STAGE " + (index + 1), 14, Color.black);
+        UIKit.Center(b.stage.rectTransform, new Vector2(300f, 22f), new Vector2(0f, 70f));
+        b.name = UIKit.Text("Name", face.rectTransform, region.name, 22, Color.black);
+        UIKit.Center(b.name.rectTransform, new Vector2(312f, 34f), new Vector2(0f, 14f));
+        b.status = UIKit.Text("Status", face.rectTransform, "", 16, Color.black);
+        UIKit.Center(b.status.rectTransform, new Vector2(300f, 24f), new Vector2(0f, -56f));
+        return b;
+    }
+
+    // ------------------------------------------------------------------ open / close
+
+    public void Open()
+    {
+        chosen = false;
+        selected = FirstUnlocked();
+        lastBox = selected;
+        shownAt = Time.unscaledTime;
+        shakeIndex = -1;
+        if (Mouse.current != null) lastMouse = Mouse.current.position.ReadValue();
+
+        // Work out what is unlocked right now.
+        for (int i = 0; i < boxes.Count; i++)
+        {
+            Box b = boxes[i];
+            b.built = SceneFlow.CanLoad(b.region.id);
+            b.unlocked = b.built && Progress.EndlessUnlocked(b.region.id);
+        }
+        for (int i = 0; i < paths.Count; i++)
+            paths[i].color = boxes[i + 1].unlocked ? UIKit.Blue : Locked;
+
+        root.SetActive(true);
+        Refresh(false);
+    }
+
+    public void Close()
+    {
+        root.SetActive(false);
+        Closed?.Invoke();
+    }
+
+    // Hides the screen without telling anyone it closed (used when a stage was picked).
+    public void Hide() => root.SetActive(false);
+
+    int FirstUnlocked()
+    {
+        for (int i = 0; i < boxes.Count; i++)
+        {
+            bool unlocked = SceneFlow.CanLoad(Regions[i].id) && Progress.EndlessUnlocked(Regions[i].id);
+            if (unlocked) return i;
+        }
+        return 0;
+    }
+
+    // ------------------------------------------------------------------ input
+
+    void Update()
+    {
+        if (!IsOpen) return;
+        AnimateBoxes();
+        if (chosen) return;
+
+        Keyboard kb = Keyboard.current;
+        Mouse mouse = Mouse.current;
+        bool ready = Time.unscaledTime - shownAt > 0.2f;
+        int back = boxes.Count;
+
+        if (kb != null)
+        {
+            bool left = kb.aKey.wasPressedThisFrame || kb.leftArrowKey.wasPressedThisFrame;
+            bool right = kb.dKey.wasPressedThisFrame || kb.rightArrowKey.wasPressedThisFrame;
+            bool down = kb.sKey.wasPressedThisFrame || kb.downArrowKey.wasPressedThisFrame;
+            bool up = kb.wKey.wasPressedThisFrame || kb.upArrowKey.wasPressedThisFrame;
+
+            if (selected < back)
+            {
+                if (left) Select(Mathf.Max(0, selected - 1));
+                if (right) Select(Mathf.Min(back - 1, selected + 1));
+                if (down) Select(back);
+            }
+            else if (up || left || right)
+            {
+                Select(lastBox);
+            }
+
+            if (ready && (kb.escapeKey.wasPressedThisFrame || kb.backspaceKey.wasPressedThisFrame)) { Back(); return; }
+            if (ready && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame))
+            {
+                Activate(selected);
+                return;
+            }
+        }
+
+        if (mouse != null)
+        {
+            Vector2 pos = mouse.position.ReadValue();
+            int hovered = ItemAt(pos);
+            if (hovered >= 0 && (pos - lastMouse).sqrMagnitude > 0.01f) Select(hovered);
+            lastMouse = pos;
+            if (ready && hovered >= 0 && mouse.leftButton.wasPressedThisFrame)
+            {
+                Select(hovered);
+                Activate(hovered);
+            }
+        }
+    }
+
+    int ItemAt(Vector2 screenPos)
+    {
+        for (int i = 0; i < boxes.Count; i++)
+            if (RectTransformUtility.RectangleContainsScreenPoint(boxes[i].rect, screenPos, null)) return i;
+        if (RectTransformUtility.RectangleContainsScreenPoint(backRect, screenPos, null)) return boxes.Count;
+        return -1;
+    }
+
+    void Select(int index)
+    {
+        if (index == selected) return;
+        selected = index;
+        if (index < boxes.Count) lastBox = index;
+        Refresh(true);
+    }
+
+    void Activate(int index)
+    {
+        if (index == boxes.Count) { Back(); return; }
+
+        Box b = boxes[index];
+        if (!b.unlocked)
+        {
+            // Locked: a little shake and an error blip.
+            shakeIndex = index;
+            shakeUntil = Time.unscaledTime + 0.3f;
+            AudioManager.Sfx("hunger", 0.5f, 0.03f);
+            return;
+        }
+
+        chosen = true;
+        AudioManager.PlaySelect();
+        RegionChosen?.Invoke(b.region.id);
+    }
+
+    void Back()
+    {
+        AudioManager.PlaySelect();
+        Close();
+    }
+
+    // ------------------------------------------------------------------ drawing
+
+    void Refresh(bool playSound)
+    {
+        if (playSound) AudioManager.PlayHover();
+
+        for (int i = 0; i < boxes.Count; i++)
+        {
+            Box b = boxes[i];
+            bool on = i == selected;
+            Color text = b.unlocked ? Color.black : new Color(0.85f, 0.9f, 1f, 1f);
+
+            b.face.color = on ? (b.unlocked ? UIKit.Blue : LockedSelected) : (b.unlocked ? Color.white : Locked);
+            b.stage.color = b.name.color = b.status.color = text;
+
+            if (!b.built) b.status.text = "COMING SOON";
+            else if (!b.unlocked) b.status.text = "LOCKED";
+            else if (b.region.id == SceneFlow.Chase)
+            {
+                int best = Progress.BestDistance(b.region.id);
+                b.status.text = best > 0 ? $"BEST {best} m" : "NEW";
+            }
+            else b.status.text = "PLAY";
+        }
+
+        backFace.color = selected == boxes.Count ? UIKit.Blue : Color.white;
+        backArrow.enabled = selected == boxes.Count;
+
+        if (selected == boxes.Count) { description.text = ""; return; }
+        Box s = boxes[selected];
+        description.text = !s.built ? "Coming soon." : (s.unlocked ? s.region.description : s.region.lockedHint);
+    }
+
+    // The selected box grows a little and bobs; a locked box shakes when you try to play it.
+    void AnimateBoxes()
+    {
+        float t = Time.unscaledTime;
+        float dt = Time.unscaledDeltaTime;
+        for (int i = 0; i < boxes.Count; i++)
+        {
+            Box b = boxes[i];
+            bool on = i == selected;
+            float target = on ? 1.06f : 1f;
+            float s = Mathf.Lerp(b.rect.localScale.x, target, 1f - Mathf.Exp(-14f * dt));
+            b.rect.localScale = new Vector3(s, s, 1f);
+
+            Vector2 pos = b.home;
+            if (on) pos.y += Mathf.Sin(t * 3f) * 4f;
+            if (i == shakeIndex && t < shakeUntil)
+                pos.x += Mathf.Sin(t * 70f) * 8f * ((shakeUntil - t) / 0.3f);
+            b.rect.anchoredPosition = pos;
+        }
+    }
+}

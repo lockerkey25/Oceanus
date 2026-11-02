@@ -7,28 +7,46 @@ public interface IDashCooldown
     bool IsDead { get; }
 }
 
-// A mini grey bar under the fish that fills up while the dash recharges.
-// Put it on the player fish. It builds its own bar object, so it doesn't
-// flip, tilt or roll with the fish.
+// Dash energy bar under the fish.
+//   Full  = dash ready. While full the bar is hidden.
+//   Dash  = it fades in full, then drains fast from the right edge toward the left.
+//   Refill = it fills back up from the left with a blue glow and tiny rising bubbles.
+//   Ready = a quick pop and flash, then it fades away again.
+// Put it on the player fish. It builds its own objects (not children of the fish), so it
+// doesn't flip, tilt or roll with the fish.
 public class DashCooldownBar : MonoBehaviour
 {
     [Header("Size & Position")]
     [Tooltip("Width and height of the bar in world units.")]
-    public Vector2 size = new Vector2(0.6f, 0.06f);
+    public Vector2 size = new Vector2(0.6f, 0.07f);
     [Tooltip("Gap between the bottom of the fish and the bar.")]
     public float gapBelow = 0.1f;
 
     [Header("Look")]
-    public Color backColor = new Color(0.12f, 0.12f, 0.12f, 0.75f);
-    public Color fillColor = new Color(0.7f, 0.7f, 0.7f, 1f);
-    [Tooltip("Colour the fill flashes when the dash is ready again.")]
-    public Color readyColor = Color.white;
-    [Tooltip("Hide the bar while the dash is ready.")]
-    public bool hideWhenReady = true;
+    public Color backColor = new Color(0.03f, 0.08f, 0.17f, 0.85f);
+    public Color fillColor = new Color(0.3f, 0.7f, 1f, 1f);
+    [Tooltip("Colour of the fill the moment it drains, and when the dash is ready again.")]
+    public Color flashColor = Color.white;
+    public Color glowColor = new Color(0.3f, 0.7f, 1f, 1f);
+    [Tooltip("Hide the bar while it is full (dash ready).")]
+    public bool hideWhenFull = true;
     [Tooltip("Seconds to fade the bar in or out.")]
-    public float fadeTime = 0.2f;
-    [Tooltip("Seconds the 'ready' flash lasts before the bar fades.")]
-    public float readyFlashTime = 0.25f;
+    public float fadeTime = 0.12f;
+
+    [Header("Motion")]
+    [Tooltip("How fast the bar drains when you dash, in full bars per second.")]
+    public float drainSpeed = 8f;
+    [Tooltip("Seconds the bar stays after refilling, so the ready pop can be seen.")]
+    public float readyHoldTime = 0.3f;
+    [Tooltip("How much bigger the bar pops when the dash is ready again.")]
+    public float readyPop = 0.2f;
+
+    [Header("Glow & Bubbles")]
+    [Range(0f, 1f)] public float glowStrength = 0.55f;
+    public float glowPulseSpeed = 12f;
+    [Tooltip("Tiny bubbles per second while refilling. 0 = none.")]
+    public float bubblesPerSecond = 28f;
+    public Color bubbleColor = new Color(0.8f, 0.93f, 1f, 0.9f);
 
     [Header("Drawing Order")]
     public string sortingLayer = "overlay";
@@ -37,10 +55,24 @@ public class DashCooldownBar : MonoBehaviour
     private IDashCooldown source;
     private SpriteRenderer fishRenderer;
     private Transform bar;
-    private SpriteRenderer back, fill;
+    private SpriteRenderer back, fill, glow;
     private float alpha;
-    private float flash;
+    private float shown = 1f;       // the fill the player sees, 0..1
     private float lastFraction;
+    private float holdTimer;
+    private float popTimer;
+    private float drainFlash;
+    private float bubbleCarry;
+
+    private class Bubble
+    {
+        public Transform t;
+        public SpriteRenderer r;
+        public float age, life, rise, drift, size;
+        public bool alive;
+    }
+    private Bubble[] bubbles;
+    private int nextBubble;
 
     void Start()
     {
@@ -58,9 +90,26 @@ public class DashCooldownBar : MonoBehaviour
         Sprite square = Sprite.Create(white, new Rect(0, 0, white.width, white.height),
                                       new Vector2(0.5f, 0.5f), white.width);
 
-        bar = new GameObject("Dash Cooldown Bar").transform;  // not a child, so it doesn't flip or tilt
+        bar = new GameObject("Dash Energy Bar").transform;  // not a child, so it doesn't flip or tilt
+        glow = MakePart("Glow", MakeGlow(), sortingOrder - 1);
         back = MakePart("Back", square, sortingOrder);
         fill = MakePart("Fill", square, sortingOrder + 1);
+
+        // A pool of tiny bubbles. They live in the world, not on the bar, so they trail behind.
+        Sprite dot = MakeDot();
+        bubbles = new Bubble[16];
+        for (int i = 0; i < bubbles.Length; i++)
+        {
+            GameObject go = new GameObject("Dash Bubble");
+            go.transform.SetParent(bar, false);
+            SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = dot;
+            sr.sortingLayerName = sortingLayer;
+            sr.sortingOrder = sortingOrder + 2;
+            go.SetActive(false);
+            bubbles[i] = new Bubble { t = go.transform, r = sr };
+        }
+
         SetAlpha(0f);
     }
 
@@ -79,39 +128,118 @@ public class DashCooldownBar : MonoBehaviour
     {
         if (bar == null) return;
 
-        float fraction = source.DashCooldownFraction;  // 1 = just dashed, 0 = ready
-        float progress = 1f - fraction;                // fills up as the cooldown runs out
-        float dt = Time.unscaledDeltaTime;             // keeps animating during slow motion
+        float dt = Time.unscaledDeltaTime;                 // keeps animating during slow motion
+        float fraction = source.DashCooldownFraction;      // 1 = just dashed, 0 = ready
+        float energy = 1f - fraction;                      // what the bar is heading toward
 
-        // Just became ready: flash
-        if (lastFraction > 0f && fraction <= 0f) flash = readyFlashTime;
+        // A new dash: the cooldown jumps back up. Make sure the bar starts from full,
+        // flash it, and let it drain.
+        if (fraction > lastFraction + 0.5f)
+        {
+            shown = Mathf.Max(shown, 1f);
+            drainFlash = 0.18f;
+            holdTimer = 0f;
+        }
+        // Back to ready: pop and flash.
+        if (lastFraction > 0f && fraction <= 0f)
+        {
+            popTimer = 0.25f;
+            holdTimer = readyHoldTime;
+        }
         lastFraction = fraction;
-        flash = Mathf.Max(0f, flash - dt);
+        drainFlash = Mathf.Max(0f, drainFlash - dt);
+        popTimer = Mathf.Max(0f, popTimer - dt);
+        holdTimer = Mathf.Max(0f, holdTimer - dt);
 
-        // Fade in while recharging (or flashing), out when ready or dead
-        bool show = !source.IsDead && (!hideWhenReady || fraction > 0f || flash > 0f);
-        float speed = fadeTime > 0f ? dt / fadeTime : 1f;
-        alpha = Mathf.MoveTowards(alpha, show ? 1f : 0f, speed);
+        // Drain fast, refill at the pace of the real cooldown.
+        float speed = energy < shown ? drainSpeed : 20f;
+        shown = Mathf.MoveTowards(shown, energy, speed * dt);
 
-        // Sit just under the fish, centred
+        // Only visible while not full (or just after it fills).
+        bool full = shown >= 0.999f && fraction <= 0f;
+        bool show = !source.IsDead && (!hideWhenFull || !full || holdTimer > 0f);
+        alpha = Mathf.MoveTowards(alpha, show ? 1f : 0f, fadeTime > 0f ? dt / fadeTime : 1f);
+
+        // Sit just under the fish, centred.
         Vector3 p = transform.position;
         float bottom = p.y - HalfHeight() - gapBelow - size.y * 0.5f;
         bar.position = new Vector3(p.x, bottom, p.z);
 
-        // Background: full width. Fill: grows from the left edge.
+        // Ready pop: the bar swells briefly.
+        float pop = popTimer > 0f ? 1f + readyPop * Mathf.Sin(popTimer / 0.25f * Mathf.PI) : 1f;
+        bar.localScale = new Vector3(pop, pop, 1f);
+
+        // Background: full width. Fill: anchored on the left, so draining pulls its right
+        // edge toward the left.
         back.transform.localPosition = Vector3.zero;
         back.transform.localScale = new Vector3(size.x, size.y, 1f);
 
-        float w = size.x * Mathf.Clamp01(flash > 0f ? 1f : progress);
+        float w = size.x * Mathf.Clamp01(shown);
         fill.transform.localPosition = new Vector3(-size.x * 0.5f + w * 0.5f, 0f, 0f);
         fill.transform.localScale = new Vector3(w, size.y, 1f);
 
-        Color f = flash > 0f ? Color.Lerp(fillColor, readyColor, flash / Mathf.Max(0.01f, readyFlashTime)) : fillColor;
+        // Fill colour: white flash when draining or just ready, otherwise blue.
+        float flash = Mathf.Max(drainFlash / 0.18f, popTimer / 0.25f);
+        Color f = Color.Lerp(fillColor, flashColor, flash);
         fill.color = new Color(f.r, f.g, f.b, f.a * alpha);
         back.color = new Color(backColor.r, backColor.g, backColor.b, backColor.a * alpha);
+
+        // Glow: pulses while refilling, bursts when ready.
+        bool refilling = energy > shown - 0.001f && shown < 0.999f;
+        float pulse = refilling ? 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * glowPulseSpeed) : 0f;
+        float g = Mathf.Max(0.25f * pulse + (refilling ? 0.2f : 0f), popTimer / 0.25f);
+        glow.transform.localPosition = Vector3.zero;
+        glow.transform.localScale = new Vector3(size.x * 1.7f, size.y * 6f, 1f);
+        glow.color = new Color(glowColor.r, glowColor.g, glowColor.b, glowStrength * g * alpha);
+
+        // Bubbles rise from the leading edge of the fill while it refills.
+        if (refilling && alpha > 0.1f && bubblesPerSecond > 0f)
+        {
+            bubbleCarry += bubblesPerSecond * dt;
+            while (bubbleCarry >= 1f)
+            {
+                bubbleCarry -= 1f;
+                Vector3 edge = bar.position + new Vector3(-size.x * 0.5f + w, size.y * 0.5f, 0f);
+                EmitBubble(edge);
+            }
+        }
+        UpdateBubbles(dt);
     }
 
-    // Half the fish's height, ignoring its tilt, so the bar doesn't bob as it turns
+    void EmitBubble(Vector3 where)
+    {
+        Bubble b = bubbles[nextBubble];
+        nextBubble = (nextBubble + 1) % bubbles.Length;
+        b.alive = true;
+        b.age = 0f;
+        b.life = Random.Range(0.35f, 0.6f);
+        b.rise = Random.Range(0.25f, 0.5f);
+        b.drift = Random.Range(-0.08f, 0.08f);
+        b.size = Random.Range(0.025f, 0.045f);
+        b.t.gameObject.SetActive(true);
+        b.t.position = where + new Vector3(Random.Range(-0.02f, 0.02f), 0f, 0f);
+        b.t.localScale = new Vector3(b.size / 0.04f, b.size / 0.04f, 1f);
+    }
+
+    void UpdateBubbles(float dt)
+    {
+        foreach (Bubble b in bubbles)
+        {
+            if (!b.alive) continue;
+            b.age += dt;
+            if (b.age >= b.life)
+            {
+                b.alive = false;
+                b.t.gameObject.SetActive(false);
+                continue;
+            }
+            b.t.position += new Vector3(b.drift, b.rise, 0f) * dt;
+            float fade = 1f - b.age / b.life;
+            b.r.color = new Color(bubbleColor.r, bubbleColor.g, bubbleColor.b, bubbleColor.a * fade * alpha);
+        }
+    }
+
+    // Half the fish's height, ignoring its tilt, so the bar doesn't bob as it turns.
     float HalfHeight()
     {
         if (fishRenderer == null || fishRenderer.sprite == null) return 0.25f;
@@ -123,10 +251,51 @@ public class DashCooldownBar : MonoBehaviour
         alpha = a;
         if (back != null) back.color = new Color(backColor.r, backColor.g, backColor.b, backColor.a * a);
         if (fill != null) fill.color = new Color(fillColor.r, fillColor.g, fillColor.b, fillColor.a * a);
+        if (glow != null) glow.color = new Color(glowColor.r, glowColor.g, glowColor.b, 0f);
     }
 
     void OnDestroy()
     {
         if (bar != null) Destroy(bar.gameObject);
+    }
+
+    // Soft rounded glow, 1 world unit wide, fading to nothing at the edges.
+    static Sprite MakeGlow()
+    {
+        const int w = 64, h = 16;
+        Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = "Dash Glow (generated)" };
+        Color[] px = new Color[w * h];
+        for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++)
+        {
+            float u = (x + 0.5f) / w * 2f - 1f, v = (y + 0.5f) / h * 2f - 1f;
+            float a = Mathf.Clamp01(1f - Mathf.Sqrt(u * u + v * v));
+            px[y * w + x] = new Color(1f, 1f, 1f, a * a * (3f - 2f * a));
+        }
+        tex.SetPixels(px);
+        tex.Apply();
+        return Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), w);
+    }
+
+    // Tiny round pixel bubble, 0.04 world units wide.
+    static Sprite MakeDot()
+    {
+        const int n = 4;
+        Texture2D tex = new Texture2D(n, n, TextureFormat.RGBA32, false)
+        {
+            filterMode = FilterMode.Point,
+            wrapMode = TextureWrapMode.Clamp,
+            name = "Dash Bubble (generated)",
+        };
+        Color[] px = new Color[n * n];
+        for (int y = 0; y < n; y++)
+        for (int x = 0; x < n; x++)
+        {
+            bool corner = (x == 0 || x == n - 1) && (y == 0 || y == n - 1);
+            px[y * n + x] = new Color(1f, 1f, 1f, corner ? 0f : 1f);
+        }
+        tex.SetPixels(px);
+        tex.Apply();
+        return Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), 100f);
     }
 }

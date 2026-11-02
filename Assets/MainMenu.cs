@@ -3,9 +3,13 @@ using UnityEngine;
 using UnityEngine.UI;
 
 // Main menu: fades in over the live aquarium, then
-//   START GAME : fades to black, then the intro (first play only) or the game
-//   OPTIONS    : placeholder, shows "coming soon"
-// Built by "Oceanus > Create Main Menu + Intro".
+//   START GAME : fades to black, then the intro, then the story
+//   ENDLESS    : the stage map; stages open once their story stage is completed
+//   CATALOG    : everything the player has discovered so far
+//   OPTIONS    : audio settings
+// Each button is recognised by its label text, so the order of the buttons can change.
+// Built by "Oceanus > Create Main Menu + Intro"; ENDLESS and CATALOG are added by
+// "Oceanus > Set Up Catalog + Endless Mode".
 public class MainMenu : MonoBehaviour
 {
     public MenuSelector selector;
@@ -15,13 +19,20 @@ public class MainMenu : MonoBehaviour
     public Text toast;
     [Tooltip("Options panel. Opened by the OPTIONS button. Wired by Oceanus > Set Up Audio.")]
     public OptionsMenu optionsMenu;
+    [Tooltip("Endless stage map. Created automatically if left empty.")]
+    public EndlessMenu endlessMenu;
+    [Tooltip("Catalog list. Created automatically if left empty.")]
+    public CatalogMenu catalogMenu;
 
     public float fadeTime = 0.6f;
     public float toastTime = 1.6f;
     public string optionsMessage = "OPTIONS - COMING SOON";
 
-    const int StartGameOption = 0;
-    const int OptionsOption = 1;
+    // Button labels (matched case-insensitively).
+    const string StartLabel = "START GAME";
+    const string EndlessLabel = "ENDLESS";
+    const string CatalogLabel = "CATALOG";
+    const string OptionsLabel = "OPTIONS";
 
     private bool leaving;
     private float toastTimer;
@@ -29,9 +40,14 @@ public class MainMenu : MonoBehaviour
     void Awake()
     {
         Time.timeScale = 1f;  // in case we arrived from a paused game over screen
+        SceneFlow.ClearEndless();
         if (fade != null) { fade.alpha = 1f; fade.blocksRaycasts = false; }
         if (toast != null) toast.enabled = false;
         if (optionsMenu != null) optionsMenu.Close();  // hidden until OPTIONS is chosen
+
+        // These two build their own UI, so they need no scene setup.
+        if (endlessMenu == null) endlessMenu = new GameObject("Endless Menu").AddComponent<EndlessMenu>();
+        if (catalogMenu == null) catalogMenu = new GameObject("Catalog Menu").AddComponent<CatalogMenu>();
     }
 
     // After MusicStarter's Start (which starts the ambience), so the menu theme wins.
@@ -45,13 +61,25 @@ public class MainMenu : MonoBehaviour
     void OnEnable()
     {
         if (selector != null) selector.Confirmed += OnConfirmed;
-        if (optionsMenu != null) optionsMenu.Closed += OnOptionsClosed;
+        if (optionsMenu != null) optionsMenu.Closed += OnPanelClosed;
+        if (endlessMenu != null)
+        {
+            endlessMenu.Closed += OnPanelClosed;
+            endlessMenu.RegionChosen += OnRegionChosen;
+        }
+        if (catalogMenu != null) catalogMenu.Closed += OnPanelClosed;
     }
 
     void OnDisable()
     {
         if (selector != null) selector.Confirmed -= OnConfirmed;
-        if (optionsMenu != null) optionsMenu.Closed -= OnOptionsClosed;
+        if (optionsMenu != null) optionsMenu.Closed -= OnPanelClosed;
+        if (endlessMenu != null)
+        {
+            endlessMenu.Closed -= OnPanelClosed;
+            endlessMenu.RegionChosen -= OnRegionChosen;
+        }
+        if (catalogMenu != null) catalogMenu.Closed -= OnPanelClosed;
     }
 
     void Update()
@@ -74,8 +102,31 @@ public class MainMenu : MonoBehaviour
     void OnConfirmed(int option)
     {
         if (leaving) return;
-        if (option == StartGameOption) StartCoroutine(StartGame());
-        else if (option == OptionsOption) OpenOptions();
+
+        switch (LabelOf(option))
+        {
+            case StartLabel: StartCoroutine(FadeAndGo(SceneFlow.StartGame)); break;
+            case EndlessLabel: OpenPanel(() => endlessMenu.Open()); break;
+            case CatalogLabel: OpenPanel(() => catalogMenu.Open()); break;
+            case OptionsLabel: OpenOptions(); break;
+        }
+    }
+
+    // The button's label text, upper-case. Falls back to the original two-button order
+    // (START GAME, OPTIONS) if the scene hasn't been updated yet.
+    string LabelOf(int option)
+    {
+        if (selector != null && selector.labels != null && option >= 0 && option < selector.labels.Length &&
+            selector.labels[option] != null)
+            return selector.labels[option].text.Trim().ToUpperInvariant();
+        return option == 0 ? StartLabel : OptionsLabel;
+    }
+
+    // Opens a panel on top of the menu and hands control to it until it closes.
+    void OpenPanel(System.Action open)
+    {
+        if (selector != null) selector.interactable = false;
+        open();
     }
 
     // Open the options panel if it exists; otherwise fall back to the old toast so the
@@ -83,17 +134,23 @@ public class MainMenu : MonoBehaviour
     void OpenOptions()
     {
         if (optionsMenu == null) { ShowToast(optionsMessage); return; }
-        if (selector != null) selector.interactable = false;
-        optionsMenu.Open();
+        OpenPanel(() => optionsMenu.Open());
     }
 
-    // Hand control back to the main menu list when the options panel closes.
-    void OnOptionsClosed()
+    // Hand control back to the main menu list when a panel closes.
+    void OnPanelClosed()
     {
         if (selector != null) selector.interactable = true;
     }
 
-    IEnumerator StartGame()
+    void OnRegionChosen(string region)
+    {
+        if (leaving) return;
+        endlessMenu.Hide();  // so it doesn't sit on top of the fade
+        StartCoroutine(FadeAndGo(() => SceneFlow.StartEndless(region)));
+    }
+
+    IEnumerator FadeAndGo(System.Action go)
     {
         leaving = true;
         if (selector != null) selector.interactable = false;
@@ -106,7 +163,7 @@ public class MainMenu : MonoBehaviour
                 yield return null;
             }
         }
-        SceneFlow.StartGame();
+        go();
     }
 
     void ShowToast(string message)

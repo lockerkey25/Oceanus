@@ -124,4 +124,34 @@ public static class OceanusDevToggles
             Debug.LogWarning("Dev: 'Play From Main Menu' is on, but there's no MainMenu scene yet. " +
                              "Run Oceanus > Create Main Menu + Intro.");
     }
+
+    // ---- Progress & Catalog ----
+    const string UnlockAllMenu = "Oceanus/Dev/Unlock All Regions + Catalog";
+
+    [MenuItem(UnlockAllMenu, false, 230)]
+    static void ToggleUnlockAll()
+    {
+        bool on = !EditorPrefs.GetBool(Progress.DevUnlockAllKey, false);
+        EditorPrefs.SetBool(Progress.DevUnlockAllKey, on);
+        Debug.Log(on ? "Dev: every Endless stage and Catalog page shows as unlocked."
+                     : "Dev: Endless stages and the Catalog use your real progress again.");
+    }
+
+    [MenuItem(UnlockAllMenu, true)]
+    static bool ToggleUnlockAllCheck()
+    {
+        Menu.SetChecked(UnlockAllMenu, EditorPrefs.GetBool(Progress.DevUnlockAllKey, false));
+        return true;
+    }
+
+    [MenuItem("Oceanus/Dev/Reset Progress (catalog, unlocks, bests)", false, 231)]
+    static void ResetProgress()
+    {
+        if (!EditorUtility.DisplayDialog("Reset Progress",
+                "Forget every Catalog discovery, stage completion and Endless best on this computer?", "Reset", "Cancel"))
+            return;
+        Catalog.ResetAll();
+        Progress.ResetAll(SceneFlow.Chase, SceneFlow.Game, "Overfishing", "Oceanus");
+        Debug.Log("Dev: Catalog, stage completions and Endless bests were reset.");
+    }
 }
