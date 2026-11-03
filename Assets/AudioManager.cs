@@ -189,6 +189,12 @@ public class AudioManager : MonoBehaviour
     {
         if (MusicLocked) return;
         if (clip == null || musicSource == null) return;
+        if (musicFade != null)   // a fade must not keep running over a new track
+        {
+            StopCoroutine(musicFade);
+            musicFade = null;
+            musicSource.volume = BaseMusicVolume;
+        }
         if (musicSource.isPlaying && musicSource.clip == clip) return;
 
         musicSource.clip = clip;
@@ -217,6 +223,46 @@ public class AudioManager : MonoBehaviour
     public static void FadeToAmbience(float outSeconds, float inSeconds)
     {
         if (Instance != null) FadeMusicTo(Instance.underwaterAmbience, outSeconds, inSeconds);
+    }
+    // Shark chase music (Resources/Music/chase_theme.mp3). Preload it early so starting it is instant.
+    public static AudioClip ChaseTheme => Resources.Load<AudioClip>("Music/chase_theme");
+    public static void PreloadChaseTheme()
+    {
+        AudioClip c = ChaseTheme;
+        if (c != null && c.loadState == AudioDataLoadState.Unloaded) c.LoadAudioData();
+    }
+    // Starts the chase music right now, no fade, replacing whatever is playing.
+    public static void PlayChaseMusic()
+    {
+        if (Instance == null || Instance.musicSource == null) return;
+        AudioClip c = ChaseTheme;
+        if (c == null) return;
+        if (Instance.musicFade != null) { Instance.StopCoroutine(Instance.musicFade); Instance.musicFade = null; }
+        Instance.musicSource.clip = c;
+        Instance.musicSource.volume = Instance.BaseMusicVolume;
+        Instance.musicSource.Play();
+    }
+    // Fades the music out and stops it. With thenAmbience, the reef ambience fades in afterwards.
+    public static void FadeOutMusic(float seconds, bool thenAmbience)
+    {
+        if (Instance == null || Instance.musicSource == null) return;
+        if (thenAmbience && Instance.underwaterAmbience != null) { FadeMusicTo(Instance.underwaterAmbience, seconds, 1.5f); return; }
+        if (Instance.musicFade != null) Instance.StopCoroutine(Instance.musicFade);
+        Instance.musicFade = Instance.StartCoroutine(Instance.FadeOutRoutine(seconds));
+    }
+    System.Collections.IEnumerator FadeOutRoutine(float seconds)
+    {
+        float from = musicSource.volume;
+        for (float t = 0f; t < seconds; t += Time.unscaledDeltaTime)
+        {
+            // Ease-out curve so the tail dies away smoothly instead of dropping linearly.
+            float k = t / seconds;
+            musicSource.volume = Mathf.Lerp(from, 0f, 1f - (1f - k) * (1f - k));
+            yield return null;
+        }
+        musicSource.Stop();
+        musicSource.volume = BaseMusicVolume;
+        musicFade = null;
     }
     // The theme used for the title card (same track as the main menu for now).
     public static AudioClip TitleTheme => Resources.Load<AudioClip>("Music/menu_theme");

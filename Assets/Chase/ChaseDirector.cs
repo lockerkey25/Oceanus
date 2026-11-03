@@ -169,6 +169,7 @@ public class ChaseDirector : MonoBehaviour
         }
 
         Time.timeScale = 1f;
+        AudioManager.PreloadChaseTheme();   // decode it now so it can start instantly later
         player.lockFacingRight = true;
         player.constrainPosition = KeepFishInPlay;
         player.inputEnabled = false;
@@ -313,6 +314,7 @@ public class ChaseDirector : MonoBehaviour
         shark.Cruise();
         ui.Punch("SWIM!", 1.2f);
         AudioManager.Sfx("chase_start", 0.8f, 0f);
+        AudioManager.PlayChaseMusic();   // the chase theme kicks in right as the chase starts
         ui.RevealHud(0.5f);  // slides in as the letterbox opens
         for (float t = 0f; t < 0.8f; t += Time.deltaTime)
         {
@@ -531,6 +533,7 @@ public class ChaseDirector : MonoBehaviour
         shark.Cruise();
         ui.Punch("SWIM!", 1f);
         AudioManager.Sfx("chase_start", 0.8f, 0f);
+        AudioManager.PlayChaseMusic();
         ui.RevealHud(0.1f);
     }
 
@@ -610,6 +613,7 @@ public class ChaseDirector : MonoBehaviour
     IEnumerator Cutscene(Vector2 hidePoint)
     {
         stage = Stage.Cutscene;
+        AudioManager.FadeOutMusic(3f, false);   // the chase theme dies away as the fish hides
         bool firstClear = !Progress.IsCompletedSaved(SceneFlow.Chase);
         Progress.Complete(SceneFlow.Chase);  // unlocks Shark Chase in ENDLESS
         SceneFlow.ClearEndless();
@@ -738,6 +742,7 @@ public class ChaseDirector : MonoBehaviour
 
         bool counted = endless && stage == Stage.Endless;
         stage = Stage.Over;
+        AudioManager.FadeOutMusic(1.6f, true);   // chase theme fades out, reef ambience returns
         StopAllCoroutines();
         Time.timeScale = 1f;  // the game over menu waits in game time, so time has to run
         ui.HidePrompt();
