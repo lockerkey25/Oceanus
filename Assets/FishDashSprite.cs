@@ -12,7 +12,7 @@ public class FishDashSprite : MonoBehaviour
 
     private IDashCooldown source;
     private SpriteRenderer sr;
-    private float last;
+    private int last;
     private float until = -1f;
 
     void Start()
@@ -21,14 +21,14 @@ public class FishDashSprite : MonoBehaviour
         sr = GetComponent<SpriteRenderer>();
         if (dashSprite == null) dashSprite = Resources.Load<Sprite>("Fish/fish_dash");
         if (source == null || sr == null || dashSprite == null) { enabled = false; return; }
-        last = source.DashCooldownFraction;
+        last = source.DashCount;
     }
 
     void LateUpdate()
     {
-        float f = source.DashCooldownFraction;
-        if (f - last > 0.5f) until = Time.time + showTime;   // fraction jumped up = dash began
-        last = f;
+        int n = source.DashCount;
+        if (n != last) until = Time.time + showTime;   // a dash began
+        last = n;
         if (!source.IsDead && Time.time < until) sr.sprite = dashSprite;  // after the Animator, so it wins
     }
 }

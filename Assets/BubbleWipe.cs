@@ -20,6 +20,8 @@ public class BubbleWipe : MonoBehaviour
 
     private static BubbleWipe instance;
     private Image backdrop;
+    private RectTransform frame, barTop, barBottom;
+    private float barHeight;
     private RectTransform[] bubbles;
     private float[] delays;       // 0..1, when each bubble starts (left to right)
     private float[] sizes;
@@ -44,7 +46,14 @@ public class BubbleWipe : MonoBehaviour
     {
         Canvas canvas = UIKit.NewCanvas("Canvas", 900, transform);
         canvas.pixelPerfect = false;
-        backdrop = UIKit.Image("Backdrop", canvas.transform, backdropColor);
+        // The bubbles live in a frame that is clipped to the area between the cinematic bars,
+        // so they never spill onto the black borders.
+        frame = UIKit.Rect("Frame", canvas.transform);
+        frame.gameObject.AddComponent<RectMask2D>();
+        UIKit.Stretch(frame);
+        barTop = MakeBar("Bar Top", canvas.transform, true);
+        barBottom = MakeBar("Bar Bottom", canvas.transform, false);
+        backdrop = UIKit.Image("Backdrop", frame, backdropColor);
         UIKit.Stretch(backdrop.rectTransform);
         backdrop.color = new Color(backdropColor.r, backdropColor.g, backdropColor.b, 0f);
 
@@ -63,12 +72,12 @@ public class BubbleWipe : MonoBehaviour
                 float x = -120f + c * cellW + ((float)rng.NextDouble() - 0.5f) * cellW * 0.6f;
                 float y = -120f + r * cellH + ((float)rng.NextDouble() - 0.5f) * cellH * 0.6f;
                 float size = 300f + (float)rng.NextDouble() * 200f;   // diameter in reference pixels
-                Image img = UIKit.Image("Bubble", canvas.transform, Color.white);
+                Image img = UIKit.Image("Bubble", frame, Color.white);
                 img.sprite = sprite;
                 RectTransform rt = img.rectTransform;
-                rt.anchorMin = rt.anchorMax = Vector2.zero;
+                rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);   // laid out around the centre
                 rt.sizeDelta = new Vector2(size, size);
-                rt.anchoredPosition = new Vector2(x, y);
+                rt.anchoredPosition = new Vector2(x - RefW * 0.5f, y - RefH * 0.5f);
                 rt.localScale = Vector3.zero;
                 bubbles[i] = rt;
                 sizes[i] = size;
@@ -77,6 +86,33 @@ public class BubbleWipe : MonoBehaviour
             }
         }
         Apply(0f);
+    }
+
+    RectTransform MakeBar(string name, Transform parent, bool top)
+    {
+        Image bar = UIKit.Image(name, parent, Color.black);
+        RectTransform r = bar.rectTransform;
+        float y = top ? 1f : 0f;
+        r.anchorMin = new Vector2(0f, y);
+        r.anchorMax = new Vector2(1f, y);
+        r.pivot = new Vector2(0.5f, y);
+        r.anchoredPosition = Vector2.zero;
+        return r;
+    }
+
+    // Black cinematic bars (reference pixels, 1080 tall). The bubbles stay between them.
+    // Set this to the bar height already on screen so the wipe lines up with it.
+    public void SetBars(float height)
+    {
+        barHeight = Mathf.Max(0f, height);
+        ApplyBars(barHeight);
+    }
+
+    void ApplyBars(float h)
+    {
+        barTop.sizeDelta = barBottom.sizeDelta = new Vector2(0f, h);
+        frame.offsetMin = new Vector2(0f, h);
+        frame.offsetMax = new Vector2(0f, -h);
     }
 
     // Pixel-art bubble: filled disc, light rim and a couple of shine pixels.
@@ -163,13 +199,16 @@ public class BubbleWipe : MonoBehaviour
         SetCovered();
     }
 
-    public IEnumerator Reveal(float seconds)
+    // keepBars: leave the bars up when the bubbles are gone (the caller draws its own bars).
+    // Otherwise they slide away together with the bubbles.
+    public IEnumerator Reveal(float seconds, bool keepBars = false)
     {
         AudioManager.Sfx("splash_out", 0.8f, 0.05f);
         float nextPop = 0f;
         for (float t = 0f; t < seconds; t += Time.unscaledDeltaTime)
         {
             Apply(1f - t / seconds);
+            if (!keepBars) ApplyBars(barHeight * (1f - Mathf.SmoothStep(0f, 1f, t / seconds)));
             if (t >= nextPop) { AudioManager.Sfx("ui_select", 0.22f, 0.35f, 0.03f); nextPop = t + 0.06f; }
             yield return null;
         }

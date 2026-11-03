@@ -71,13 +71,13 @@ public class ChaseTutorialUI : MonoBehaviour
     public string swimTitle = "SWIM";
     [TextArea] public string swimBody = "";
     public string dashTitle = "DASH!";
-    [TextArea] public string dashBody = "Press SPACE to burst forward.\nDash when its mouth opens.";
+    [TextArea] public string dashBody = "Press SPACE to dash.";
     public string foodTitle = "FOOD";
-    [TextArea] public string foodBody = "Seaweed restores your HP.";
+    [TextArea] public string foodBody = "Restores HP.";
     public string trashTitle = "TRASH!";
-    [TextArea] public string trashBody = "Trash will decrease your HP.";
+    [TextArea] public string trashBody = "Costs HP.";
     public string shelterTitle = "SHELTER!";
-    [TextArea] public string shelterBody = "Swim into the coral to hide.";
+    [TextArea] public string shelterBody = "Hide in the coral.";
 
     [Header("HP Bar Reveal")]
     public float hudRevealTime = 0.6f;
@@ -143,6 +143,32 @@ public class ChaseTutorialUI : MonoBehaviour
 
     public void SetDanger(float value) => danger = Mathf.Clamp01(value);
     public void FlashWarning() => warningAlpha = 1f;
+
+    // Whole-screen red flash for taking a hit (the shark's bite). Built on first use.
+    [Tooltip("Peak strength of the red flash when the fish is hurt.")]
+    [Range(0f, 1f)] public float hurtFlashOpacity = 0.5f;
+    public float hurtFlashSeconds = 0.5f;
+    private Image hurtFlash;
+    private float hurtAlpha;
+    public void FlashHurt()
+    {
+        if (hurtFlash == null)
+        {
+            Transform parent = edgeWarning != null ? edgeWarning.transform.parent : (vignette != null ? vignette.transform.parent : null);
+            if (parent == null) return;
+            GameObject go = new GameObject("Hurt Flash", typeof(RectTransform), typeof(Image));
+            go.transform.SetParent(parent, false);
+            RectTransform rt = (RectTransform)go.transform;
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = rt.offsetMax = Vector2.zero;
+            hurtFlash = go.GetComponent<Image>();
+            hurtFlash.color = new Color(0.95f, 0.05f, 0.05f, 0f);
+            hurtFlash.raycastTarget = false;
+            if (edgeWarning != null) go.transform.SetSiblingIndex(edgeWarning.transform.GetSiblingIndex() + 1);
+        }
+        hurtAlpha = 1f;
+    }
 
     public void Punch(string text, float seconds = 1.1f)
     {
@@ -343,6 +369,11 @@ public class ChaseTutorialUI : MonoBehaviour
             SetAlpha(vignette, Mathf.MoveTowards(vignette.color.a, target, 3f * dt));
         }
 
+        if (hurtFlash != null)
+        {
+            hurtAlpha = Mathf.MoveTowards(hurtAlpha, 0f, dt / Mathf.Max(0.05f, hurtFlashSeconds));
+            SetAlpha(hurtFlash, hurtAlpha * hurtAlpha * hurtFlashOpacity);   // quick drop-off
+        }
         if (edgeWarning != null)
         {
             warningAlpha = Mathf.MoveTowards(warningAlpha, 0f, 1.6f * dt);

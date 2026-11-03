@@ -82,6 +82,15 @@ public class PlayerMovement : MonoBehaviour, IDashCooldown  // NEW: lets the Das
     private Vector3 velocity;
     private float dashTimer;
     private float cooldownTimer;
+    [Header("Double Dash")]
+    [Tooltip("Allow two dashes in a row. The cooldown after the pair is twice as long, so overall it is no easier than single dashes.")]
+    public bool doubleDash = true;
+    [Tooltip("Seconds after the first dash in which a second dash is allowed.")]
+    public float doubleDashWindow = 0.6f;
+    private float comboTimer;
+    private bool comboReady;
+    private float cooldownMax;
+    private int dashCount;
     private float size;
     private int facing = 1;       // 1 = right, -1 = left
     private float tiltAngle;      // current z rotation, in degrees
@@ -113,7 +122,15 @@ public class PlayerMovement : MonoBehaviour, IDashCooldown  // NEW: lets the Das
     public bool IsDashing => dashTimer > 0f;
 
     // NEW: how much dash cooldown is left, for the cooldown bar (1 = just dashed, 0 = ready)
-    public float DashCooldownFraction => dashCooldown > 0f ? Mathf.Clamp01(cooldownTimer / dashCooldown) : 0f;
+    public float DashCooldownFraction
+    {
+        get
+        {
+            float max = cooldownMax > 0f ? cooldownMax : dashCooldown;
+            return max > 0f ? Mathf.Clamp01(cooldownTimer / max) : 0f;
+        }
+    }
+    public int DashCount => dashCount;
 
     // Fired when a dash starts (bubbles, effects).
     public event System.Action Dashed;
@@ -129,6 +146,9 @@ public class PlayerMovement : MonoBehaviour, IDashCooldown  // NEW: lets the Das
             : new Vector3(facing, 0f, 0f);
         dashTimer = dashDuration;
         cooldownTimer = dashCooldown;  // also stops the same key press starting a second dash
+        cooldownMax = dashCooldown;
+        comboReady = false;
+        dashCount++;
         AudioManager.PlayDash();
         Dashed?.Invoke();
     }
@@ -188,6 +208,8 @@ public class PlayerMovement : MonoBehaviour, IDashCooldown  // NEW: lets the Das
 
         // Start a dash
         cooldownTimer -= Time.deltaTime;
+        comboTimer -= Time.deltaTime;
+        if (comboTimer <= 0f) comboReady = false;
 
         // Press Space to dash. It goes the way you're steering (WASD), or straight
         // ahead in the direction the fish is facing if no direction is held.
@@ -198,6 +220,23 @@ public class PlayerMovement : MonoBehaviour, IDashCooldown  // NEW: lets the Das
             dashDirection = move != Vector3.zero ? move : new Vector3(facing, 0f, 0f);
             dashTimer = dashDuration;
             cooldownTimer = dashCooldown;
+            cooldownMax = dashCooldown;
+            dashCount++;
+            comboReady = doubleDash;      // a second dash is allowed for a short moment
+            comboTimer = doubleDashWindow;
+            AudioManager.PlayDash();
+            Dashed?.Invoke();
+        }
+        else if (dashInput && comboReady)
+        {
+            // Second dash of the pair. The wait before the next pair is two cooldowns counted
+            // from the first dash, so dashes per second stay the same as with a single dash.
+            dashDirection = move != Vector3.zero ? move : new Vector3(facing, 0f, 0f);
+            dashTimer = dashDuration;
+            cooldownTimer += dashCooldown;
+            cooldownMax = cooldownTimer;
+            comboReady = false;
+            dashCount++;
             AudioManager.PlayDash();
             Dashed?.Invoke();
         }

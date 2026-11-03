@@ -43,9 +43,12 @@ public class TitleCardSequence : MonoBehaviour
 
     // ------------------------------------------------------------------ hook
     // Domain reload is off in this project, so unsubscribe before subscribing.
+    private static bool devShownThisSession;
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void Hook()
     {
+        devShownThisSession = false;
         SceneManager.sceneLoaded -= OnSceneLoaded;
         SceneManager.sceneLoaded += OnSceneLoaded;
     }
@@ -55,8 +58,12 @@ public class TitleCardSequence : MonoBehaviour
         bool pending = SceneFlow.TitleCardPending;
         SceneFlow.TitleCardPending = false;
         bool isReef = scene.name == SceneFlow.Game;
-        if (isReef && (pending || SceneFlow.DevForceTitleCard))
+        // After the chase it always plays. The dev toggle plays it once per Play session, so
+        // "try again" after dying doesn't bring it back.
+        bool dev = SceneFlow.DevForceTitleCard && !devShownThisSession;
+        if (isReef && (pending || dev))
         {
+            devShownThisSession = true;
             new GameObject("Title Card Sequence").AddComponent<TitleCardSequence>();
             return;
         }
@@ -100,7 +107,7 @@ public class TitleCardSequence : MonoBehaviour
     private readonly List<Collider2D> hiddenColliders = new List<Collider2D>();
 
     private Canvas canvas;
-    private RectTransform barTop, barBottom, titleRoot;
+    private RectTransform barTop, barBottom, titleRoot, frame;
     private Text[] letters;
     private RectTransform[] letterRects;
     private float[] letterScale;
@@ -201,7 +208,13 @@ public class TitleCardSequence : MonoBehaviour
         barBottom = MakeBar("Bar Bottom", false);
         barTop.sizeDelta = barBottom.sizeDelta = new Vector2(0f, letterboxHeight);   // bars are already in, like the chase
 
-        titleRoot = UIKit.Rect("Title", canvas.transform);
+        // Everything that moves (title, bubbles, flash) is clipped to the area between the bars.
+        frame = UIKit.Rect("Frame", canvas.transform);
+        frame.gameObject.AddComponent<RectMask2D>();
+        UIKit.Stretch(frame);
+        UpdateFrame();
+
+        titleRoot = UIKit.Rect("Title", frame);
         titleRoot.anchorMin = titleRoot.anchorMax = new Vector2(0.5f, 0.5f);
         titleRoot.sizeDelta = Vector2.zero;
 
@@ -225,7 +238,7 @@ public class TitleCardSequence : MonoBehaviour
             letterRects[i] = rt;
         }
 
-        flash = UIKit.Image("Flash", canvas.transform, new Color(1f, 1f, 1f, 0f));
+        flash = UIKit.Image("Flash", frame, new Color(1f, 1f, 1f, 0f));
         UIKit.Stretch(flash.rectTransform);
 
         Image border = UIKit.Image("Skip Button", canvas.transform, Color.black);
@@ -307,7 +320,7 @@ public class TitleCardSequence : MonoBehaviour
 
     IEnumerator RevealWipe()
     {
-        yield return BubbleWipe.Get().Reveal(revealSeconds);
+        yield return BubbleWipe.Get().Reveal(revealSeconds, true);   // the title card has its own bars
         revealDone = true;
     }
 
@@ -417,8 +430,17 @@ public class TitleCardSequence : MonoBehaviour
             letterRects[i].localScale = Vector3.one * letterScale[i];
         }
 
+        UpdateFrame();
         UpdateBits(Time.unscaledDeltaTime);
         UpdateSkip();
+    }
+
+    // Keeps the clipping area exactly between the bars, also while they slide open.
+    void UpdateFrame()
+    {
+        float h = barTop != null ? barTop.sizeDelta.y : letterboxHeight;
+        frame.offsetMin = new Vector2(0f, h);
+        frame.offsetMax = new Vector2(0f, -h);
     }
 
     void UpdateSkip()
@@ -470,7 +492,7 @@ public class TitleCardSequence : MonoBehaviour
         Sprite sprite = BubbleWipe.MakeBubbleSprite();
         for (int i = 0; i < count; i++)
         {
-            Image img = UIKit.Image("Bit", canvas.transform, new Color(1f, 1f, 1f, 0.9f));
+            Image img = UIKit.Image("Bit", frame, new Color(1f, 1f, 1f, 0.9f));
             img.sprite = sprite;
             RectTransform rt = img.rectTransform;
             rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0f);
@@ -478,7 +500,7 @@ public class TitleCardSequence : MonoBehaviour
             rt.sizeDelta = new Vector2(size, size);
             float x = Random.Range(-900f, 900f);
             rt.anchoredPosition = new Vector2(x, -40f);
-            rt.SetSiblingIndex(rt.parent.childCount - 4);   // under the skip button and the flash
+            rt.SetSiblingIndex(rt.parent.childCount - 2);   // under the flash
             bits.Add(new Bit
             {
                 rt = rt, img = img, baseX = x,

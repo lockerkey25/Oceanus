@@ -3860,15 +3860,13 @@ MonoBehaviour:
   swimTitle: SWIM
   swimBody: 
   dashTitle: DASH!
-  dashBody: 'Press SPACE to burst forward.
-
-    Dash when its mouth opens.'
+  dashBody: Press SPACE to dash.
   foodTitle: FOOD
-  foodBody: Seaweed restores your HP.
+  foodBody: Restores HP.
   trashTitle: TRASH!
-  trashBody: Trash will decrease your HP.
+  trashBody: Costs HP.
   shelterTitle: SHELTER!
-  shelterBody: Swim into the coral to hide.
+  shelterBody: Hide in the coral.
   hudRevealTime: 0.6
   hudSlideDistance: 600
   punch: {fileID: 198161215}

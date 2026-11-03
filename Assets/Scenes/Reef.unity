@@ -18806,14 +18806,10 @@ MonoBehaviour:
   useCatalogNames: 1
   showPredatorCard: 1
   predatorTitle: PREDATORS!
-  predatorBody: 'Bigger fish will eat you.
-
-    Hide in the coral.'
+  predatorBody: Hide in the coral.
   showMicroplasticCard: 1
   microplasticTitle: MICROPLASTICS!
-  microplasticBody: 'Tiny bits of plastic.
-
-    They hurt you too.'
+  microplasticBody: Costs HP. Avoid.
   flashColor: {r: 1, g: 0.1, b: 0.1, a: 1}
   flashRate: 1.2
   dim: 0.7

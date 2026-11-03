@@ -26,10 +26,10 @@ public class ReefTutorial : MonoBehaviour
     public bool useCatalogNames = true;
     public bool showPredatorCard = true;
     public string predatorTitle = "PREDATORS!";
-    [TextArea] public string predatorBody = "Bigger fish will eat you.\nHide in the coral.";
+    [TextArea] public string predatorBody = "Hide in the coral.";
     public bool showMicroplasticCard = true;
     public string microplasticTitle = "MICROPLASTICS!";
-    [TextArea] public string microplasticBody = "Tiny bits of plastic.\nThey hurt you too.";
+    [TextArea] public string microplasticBody = "Costs HP. Avoid.";
 
     [Header("Look")]
     public Color flashColor = new Color(1f, 0.1f, 0.1f, 1f);

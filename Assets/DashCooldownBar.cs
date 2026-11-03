@@ -4,6 +4,7 @@ using UnityEngine;
 public interface IDashCooldown
 {
     float DashCooldownFraction { get; }  // 1 = just dashed, 0 = dash ready
+    int DashCount { get; }               // goes up by one every dash
     bool IsDead { get; }
 }
 
@@ -59,6 +60,7 @@ public class DashCooldownBar : MonoBehaviour
     private float alpha;
     private float shown = 1f;       // the fill the player sees, 0..1
     private float lastFraction;
+    private int lastDashCount;
     private float holdTimer;
     private float popTimer;
     private float drainFlash;
@@ -134,12 +136,13 @@ public class DashCooldownBar : MonoBehaviour
 
         // A new dash: the cooldown jumps back up. Make sure the bar starts from full,
         // flash it, and let it drain.
-        if (fraction > lastFraction + 0.5f)
+        if (fraction > lastFraction + 0.5f) shown = Mathf.Max(shown, 1f);
+        if (source.DashCount != lastDashCount)   // any dash, including the second of a pair
         {
-            shown = Mathf.Max(shown, 1f);
             drainFlash = 0.18f;
             holdTimer = 0f;
         }
+        lastDashCount = source.DashCount;
         // Back to ready: pop and flash.
         if (lastFraction > 0f && fraction <= 0f)
         {
