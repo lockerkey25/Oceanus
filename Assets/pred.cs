@@ -43,7 +43,11 @@ public class Pred : MonoBehaviour
     public float growthPerPrey = 0f;    // set to 0 for no growth
     public float maxScale = 3f;
     public int preyEaten = 0;
-    public float biteDamage = 1000f;    // damage to anything with health (the player); 1000 = instant kill
+    [Tooltip("Share of the player's max HP a bite takes away. 1 = instant kill.")]
+    [Range(0f, 1f)] public float biteDamageFraction = 0.6f;
+    [Tooltip("After biting, seconds this predator leaves the player alone (it swims off and cannot bite or chase) so there is time to escape.")]
+    public float biteCooldown = 3.5f;
+    private float nextBiteTime;
 
     [Header("Swim Rotation")]
     public bool tiltWhileSwimming = true;
@@ -267,9 +271,16 @@ public class Pred : MonoBehaviour
         FishHealth fishHealth = other.GetComponent<FishHealth>();
         if (fishHealth != null)
         {
+            if (Time.time < nextBiteTime) return;   // still recovering from the last bite
+            nextBiteTime = Time.time + biteCooldown;
             AudioManager.Sfx("predator_bite", 1f);
-            fishHealth.Damage(biteDamage);
+            HurtFlash.Play();
+            fishHealth.Damage(fishHealth.Max * biteDamageFraction);
+            // Back off: swim away from the fish and ignore it for the cooldown.
+            lastPreyPosition = other.transform.position;
             currentPrey = null;
+            LoseTarget();
+            giveUpTimer = biteCooldown;
             return;
         }
 

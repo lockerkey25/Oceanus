@@ -657,7 +657,7 @@ public class ChaseDirector : MonoBehaviour
         shark.Hide();
 
         ui.Punch(safeText, 1.8f);
-        AudioManager.Sfx("level_clear", 0.9f, 0f);
+        AudioManager.Sfx("level_clear", 1f, 0f);
         ui.Hint(firstClear ? "ENDLESS MODE UNLOCKED" : placeholderHint, 3f);
         yield return new WaitForSeconds(2.2f);
 

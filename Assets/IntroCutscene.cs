@@ -149,7 +149,7 @@ public class IntroCutscene : MonoBehaviour
         VideoPlayer vp = go.AddComponent<VideoPlayer>();
         vp.playOnAwake = false;
         vp.source = VideoSource.Url;
-        vp.url = "file://" + path;
+        vp.url = "file://" + path.Replace('\\', '/');
         vp.isLooping = false;
         vp.audioOutputMode = VideoAudioOutputMode.AudioSource;
         vp.controlledAudioTrackCount = 1;

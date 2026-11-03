@@ -151,6 +151,7 @@ public static class OceanusDevToggles
                 "Forget every Catalog discovery, stage completion and Endless best on this computer?", "Reset", "Cancel"))
             return;
         Catalog.ResetAll();
+        ReefCoralGuide.ResetAll();
         Progress.ResetAll(SceneFlow.Chase, SceneFlow.Game, "Overfishing", "Oceanus");
         Debug.Log("Dev: Catalog, stage completions and Endless bests were reset.");
     }
