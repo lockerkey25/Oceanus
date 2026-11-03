@@ -334,7 +334,7 @@ PolygonCollider2D:
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
     pivot: {x: 0.5, y: 0.5}
-    oldSize: {x: 3.16, y: 3.12}
+    oldSize: {x: 3.14, y: 3.09}
     newSize: {x: 3.16, y: 3.12}
     adaptiveTilingThreshold: 0.5
     drawMode: 0
@@ -1238,7 +1238,7 @@ PolygonCollider2D:
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
     pivot: {x: 0.5, y: 0.5}
-    oldSize: {x: 3.55, y: 2.61}
+    oldSize: {x: 3.53, y: 2.57}
     newSize: {x: 3.55, y: 2.61}
     adaptiveTilingThreshold: 0.5
     drawMode: 0
@@ -1457,7 +1457,7 @@ PolygonCollider2D:
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
     pivot: {x: 0.5, y: 0.5}
-    oldSize: {x: 3.16, y: 3.12}
+    oldSize: {x: 3.14, y: 3.09}
     newSize: {x: 3.16, y: 3.12}
     adaptiveTilingThreshold: 0.5
     drawMode: 0
@@ -2318,7 +2318,7 @@ PolygonCollider2D:
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
     pivot: {x: 0.5, y: 0.5}
-    oldSize: {x: 6.69, y: 4.88}
+    oldSize: {x: 6.67, y: 4.83}
     newSize: {x: 6.69, y: 4.88}
     adaptiveTilingThreshold: 0.5
     drawMode: 0
@@ -2648,6 +2648,7 @@ MonoBehaviour:
   turnSmoothness: 2
   wanderRadius: 5
   terrainTag: terrain
+  borderBufferPixels: 5
   waterLevelY: 3.095151
   gravity: 10
   minLeapSpeed: 1.2
@@ -2705,7 +2706,7 @@ PolygonCollider2D:
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
     pivot: {x: 0.5, y: 0.5}
-    oldSize: {x: 6.26, y: 3.48}
+    oldSize: {x: 6.24, y: 3.45}
     newSize: {x: 6.26, y: 3.48}
     adaptiveTilingThreshold: 0.5
     drawMode: 0
@@ -4193,6 +4194,7 @@ MonoBehaviour:
   turnSmoothness: 2
   wanderRadius: 5
   terrainTag: terrain
+  borderBufferPixels: 5
   waterLevelY: 3.095151
   gravity: 10
   minLeapSpeed: 1.2
@@ -4250,7 +4252,7 @@ PolygonCollider2D:
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
     pivot: {x: 0.5, y: 0.5}
-    oldSize: {x: 6.26, y: 3.48}
+    oldSize: {x: 6.24, y: 3.45}
     newSize: {x: 6.26, y: 3.48}
     adaptiveTilingThreshold: 0.5
     drawMode: 0
@@ -4501,6 +4503,7 @@ MonoBehaviour:
   turnSmoothness: 2
   wanderRadius: 5
   terrainTag: terrain
+  borderBufferPixels: 5
   waterLevelY: 3.095151
   gravity: 10
   minLeapSpeed: 1.2
@@ -4796,7 +4799,7 @@ PolygonCollider2D:
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
     pivot: {x: 0.5, y: 0.5}
-    oldSize: {x: 6.75, y: 3.31}
+    oldSize: {x: 6.73, y: 3.28}
     newSize: {x: 6.75, y: 3.31}
     adaptiveTilingThreshold: 0.5
     drawMode: 0
@@ -4905,6 +4908,7 @@ MonoBehaviour:
   turnSmoothness: 2
   wanderRadius: 5
   terrainTag: terrain
+  borderBufferPixels: 5
   waterLevelY: 3.095151
   gravity: 10
   minLeapSpeed: 1.2
@@ -5537,7 +5541,7 @@ PolygonCollider2D:
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
     pivot: {x: 0.5, y: 0.5}
-    oldSize: {x: 3.55, y: 2.61}
+    oldSize: {x: 3.53, y: 2.57}
     newSize: {x: 3.55, y: 2.61}
     adaptiveTilingThreshold: 0.5
     drawMode: 0
@@ -5812,6 +5816,7 @@ MonoBehaviour:
   turnSmoothness: 2
   wanderRadius: 5
   terrainTag: terrain
+  borderBufferPixels: 5
   waterLevelY: 3.095151
   gravity: 10
   minLeapSpeed: 1.2
@@ -5869,7 +5874,7 @@ PolygonCollider2D:
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
     pivot: {x: 0.5, y: 0.5}
-    oldSize: {x: 5.37, y: 3.13}
+    oldSize: {x: 5.33, y: 3.11}
     newSize: {x: 5.37, y: 3.13}
     adaptiveTilingThreshold: 0.5
     drawMode: 0
@@ -6203,6 +6208,7 @@ MonoBehaviour:
   turnSmoothness: 2
   wanderRadius: 5
   terrainTag: terrain
+  borderBufferPixels: 5
   waterLevelY: 3.095151
   gravity: 10
   minLeapSpeed: 1.2
@@ -6260,7 +6266,7 @@ PolygonCollider2D:
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
     pivot: {x: 0.5, y: 0.5}
-    oldSize: {x: 5.37, y: 3.13}
+    oldSize: {x: 5.33, y: 3.11}
     newSize: {x: 5.37, y: 3.13}
     adaptiveTilingThreshold: 0.5
     drawMode: 0
@@ -6834,7 +6840,7 @@ PolygonCollider2D:
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
     pivot: {x: 0.5, y: 0.5}
-    oldSize: {x: 3.55, y: 2.61}
+    oldSize: {x: 3.53, y: 2.57}
     newSize: {x: 3.55, y: 2.61}
     adaptiveTilingThreshold: 0.5
     drawMode: 0
@@ -7247,7 +7253,7 @@ PolygonCollider2D:
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
     pivot: {x: 0.5, y: 0.5}
-    oldSize: {x: 6.69, y: 4.88}
+    oldSize: {x: 6.67, y: 4.83}
     newSize: {x: 6.69, y: 4.88}
     adaptiveTilingThreshold: 0.5
     drawMode: 0
@@ -8165,6 +8171,7 @@ MonoBehaviour:
   turnSmoothness: 2
   wanderRadius: 5
   terrainTag: terrain
+  borderBufferPixels: 5
   waterLevelY: 3.095151
   gravity: 10
   minLeapSpeed: 1.2
@@ -8222,7 +8229,7 @@ PolygonCollider2D:
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
     pivot: {x: 0.5, y: 0.5}
-    oldSize: {x: 5.37, y: 3.13}
+    oldSize: {x: 5.33, y: 3.11}
     newSize: {x: 5.37, y: 3.13}
     adaptiveTilingThreshold: 0.5
     drawMode: 0
@@ -8501,7 +8508,7 @@ PolygonCollider2D:
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
     pivot: {x: 0.5, y: 0.5}
-    oldSize: {x: 3.55, y: 2.61}
+    oldSize: {x: 3.53, y: 2.57}
     newSize: {x: 3.55, y: 2.61}
     adaptiveTilingThreshold: 0.5
     drawMode: 0
@@ -8721,7 +8728,7 @@ PolygonCollider2D:
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
     pivot: {x: 0.5, y: 0.5}
-    oldSize: {x: 6.75, y: 3.31}
+    oldSize: {x: 6.73, y: 3.28}
     newSize: {x: 6.75, y: 3.31}
     adaptiveTilingThreshold: 0.5
     drawMode: 0
@@ -8830,6 +8837,7 @@ MonoBehaviour:
   turnSmoothness: 2
   wanderRadius: 5
   terrainTag: terrain
+  borderBufferPixels: 5
   waterLevelY: 3.095151
   gravity: 10
   minLeapSpeed: 1.2
@@ -9056,7 +9064,7 @@ PolygonCollider2D:
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
     pivot: {x: 0.5, y: 0.5}
-    oldSize: {x: 6.75, y: 3.31}
+    oldSize: {x: 6.73, y: 3.28}
     newSize: {x: 6.75, y: 3.31}
     adaptiveTilingThreshold: 0.5
     drawMode: 0
@@ -9165,6 +9173,7 @@ MonoBehaviour:
   turnSmoothness: 2
   wanderRadius: 5
   terrainTag: terrain
+  borderBufferPixels: 5
   waterLevelY: 3.095151
   gravity: 10
   minLeapSpeed: 1.2
@@ -9390,7 +9399,7 @@ PolygonCollider2D:
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
     pivot: {x: 0.5, y: 0.5}
-    oldSize: {x: 3.16, y: 3.12}
+    oldSize: {x: 3.14, y: 3.09}
     newSize: {x: 3.16, y: 3.12}
     adaptiveTilingThreshold: 0.5
     drawMode: 0
@@ -10061,7 +10070,7 @@ PolygonCollider2D:
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
     pivot: {x: 0.5, y: 0.5}
-    oldSize: {x: 3.16, y: 3.12}
+    oldSize: {x: 3.14, y: 3.09}
     newSize: {x: 3.16, y: 3.12}
     adaptiveTilingThreshold: 0.5
     drawMode: 0
@@ -11020,6 +11029,7 @@ MonoBehaviour:
   turnSmoothness: 2
   wanderRadius: 5
   terrainTag: terrain
+  borderBufferPixels: 5
   waterLevelY: 3.095151
   gravity: 10
   minLeapSpeed: 1.2
@@ -11298,7 +11308,7 @@ PolygonCollider2D:
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
     pivot: {x: 0.5, y: 0.5}
-    oldSize: {x: 3.55, y: 2.61}
+    oldSize: {x: 3.53, y: 2.57}
     newSize: {x: 3.55, y: 2.61}
     adaptiveTilingThreshold: 0.5
     drawMode: 0
@@ -11517,7 +11527,7 @@ PolygonCollider2D:
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
     pivot: {x: 0.5, y: 0.5}
-    oldSize: {x: 3.16, y: 3.12}
+    oldSize: {x: 3.14, y: 3.09}
     newSize: {x: 3.16, y: 3.12}
     adaptiveTilingThreshold: 0.5
     drawMode: 0
@@ -12338,7 +12348,7 @@ PolygonCollider2D:
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
     pivot: {x: 0.5, y: 0.5}
-    oldSize: {x: 3.16, y: 3.12}
+    oldSize: {x: 3.14, y: 3.09}
     newSize: {x: 3.16, y: 3.12}
     adaptiveTilingThreshold: 0.5
     drawMode: 0
@@ -13065,6 +13075,7 @@ MonoBehaviour:
   turnSmoothness: 2
   wanderRadius: 5
   terrainTag: terrain
+  borderBufferPixels: 5
   waterLevelY: 3.095151
   gravity: 10
   minLeapSpeed: 1.2
@@ -13122,7 +13133,7 @@ PolygonCollider2D:
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
     pivot: {x: 0.5, y: 0.5}
-    oldSize: {x: 6.26, y: 3.48}
+    oldSize: {x: 6.24, y: 3.45}
     newSize: {x: 6.26, y: 3.48}
     adaptiveTilingThreshold: 0.5
     drawMode: 0
@@ -13318,7 +13329,7 @@ PolygonCollider2D:
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
     pivot: {x: 0.5, y: 0.5}
-    oldSize: {x: 6.75, y: 3.31}
+    oldSize: {x: 6.73, y: 3.28}
     newSize: {x: 6.75, y: 3.31}
     adaptiveTilingThreshold: 0.5
     drawMode: 0
@@ -13427,6 +13438,7 @@ MonoBehaviour:
   turnSmoothness: 2
   wanderRadius: 5
   terrainTag: terrain
+  borderBufferPixels: 5
   waterLevelY: 3.095151
   gravity: 10
   minLeapSpeed: 1.2
@@ -13934,7 +13946,7 @@ PolygonCollider2D:
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
     pivot: {x: 0.5, y: 0.5}
-    oldSize: {x: 6.69, y: 4.88}
+    oldSize: {x: 6.67, y: 4.83}
     newSize: {x: 6.69, y: 4.88}
     adaptiveTilingThreshold: 0.5
     drawMode: 0
@@ -14176,7 +14188,16 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8275943f0c9e84e829239e25584bb506, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::EcosystemKeeper
+  spawnCoralsAndPredatorsOnStart: 1
+  coralCount: 6
+  coralSizeVariation: 0.1
+  minPredatorDistanceFromPlayer: 4
+  minSpawnSpacing: 2.5
+  terrainTag: terrain
+  initialPreyCount: 200
   preyCount: 0
+  preyPerShelter: 5
+  shelterTag: shelter
   respawnDelay: 5
   minDistanceFromPredator: 3
   preferOffscreen: 1
@@ -14632,6 +14653,9 @@ MonoBehaviour:
   - {fileID: 943429522579384114, guid: aa2a9e7322e8d48e2a56c265e43a6c24, type: 3}
   countTag: Food
   spawnWhileFewerThan: 3
+  maxPerShelter: 0
+  shelterTag: shelter
+  fillOnStart: 0
   interval: 4
   firstDelay: 2
   placement: 1
@@ -14793,7 +14817,7 @@ PolygonCollider2D:
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
     pivot: {x: 0.5, y: 0.5}
-    oldSize: {x: 3.55, y: 2.61}
+    oldSize: {x: 3.53, y: 2.57}
     newSize: {x: 3.55, y: 2.61}
     adaptiveTilingThreshold: 0.5
     drawMode: 0

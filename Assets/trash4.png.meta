@@ -118,10 +118,10 @@ TextureImporter:
       name: trash4_0
       rect:
         serializedVersion: 2
-        x: 27
-        y: 93
-        width: 176
-        height: 249
+        x: 28
+        y: 94
+        width: 174
+        height: 247
       alignment: 0
       pivot: {x: 0, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}

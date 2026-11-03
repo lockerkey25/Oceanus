@@ -17,7 +17,7 @@ public static class TerrainBlocker
             if (distance < 1e-6f) break;
             Vector2 direction = delta / distance;
 
-            RaycastHit2D hit = FindHit(position + total, direction, distance + skin, radius, terrainTag);
+            RaycastHit2D hit = FindHit(position + total, direction, distance + skin, radius, terrainTag, out Vector2 hitNormal);
             if (hit.collider == null)
             {
                 total += delta; // path is clear, move the full amount
@@ -30,8 +30,8 @@ public static class TerrainBlocker
 
             // Take what's left of the move and keep only the part sliding along the wall
             Vector2 remaining = delta - direction * allowed;
-            wallNormal = hit.normal;
-            delta = remaining - Vector2.Dot(remaining, hit.normal) * hit.normal;
+            wallNormal = hitNormal;
+            delta = remaining - Vector2.Dot(remaining, hitNormal) * hitNormal;
         }
 
         return total;
@@ -47,17 +47,46 @@ public static class TerrainBlocker
         return Mathf.Min(extents.x, extents.y);
     }
 
-    static RaycastHit2D FindHit(Vector2 origin, Vector2 direction, float distance, float radius, string terrainTag)
+    // Converts a pixel margin into world units for a sprite (e.g. 1px buffer).
+    public static float PixelBufferWorld(Component c, float pixels = 1f)
+    {
+        if (pixels <= 0f) return 0f;
+        SpriteRenderer sr = c != null ? c.GetComponentInChildren<SpriteRenderer>() : null;
+        if (sr != null && sr.sprite != null && sr.sprite.pixelsPerUnit > 0f)
+        {
+            float scale = Mathf.Max(Mathf.Abs(sr.transform.lossyScale.x), Mathf.Abs(sr.transform.lossyScale.y), 0.05f);
+            return (pixels / sr.sprite.pixelsPerUnit) * scale;
+        }
+        return 0.01f * pixels;
+    }
+
+    static RaycastHit2D FindHit(Vector2 origin, Vector2 direction, float distance, float radius, string terrainTag, out Vector2 hitNormal)
     {
         RaycastHit2D[] hits = Physics2D.CircleCastAll(origin, radius, direction, distance);
 
         foreach (RaycastHit2D h in hits)
         {
+            if (h.collider == null || h.collider.isTrigger) continue;
             if (!h.collider.CompareTag(terrainTag)) continue;       // only terrain blocks movement
-            if (Vector2.Dot(direction, h.normal) >= 0f) continue;   // moving away from the wall is fine
+
+            // When a CircleCast starts already touching a collider (distance == 0), Unity sets
+            // h.normal = -direction. Compute the true outward normal from the contact point instead.
+            Vector2 normal = h.normal;
+            if (h.distance <= 1e-4f)
+            {
+                Vector2 away = origin - h.point;
+                if (away.sqrMagnitude > 1e-6f)
+                    normal = away.normalized;
+                else
+                    continue;
+            }
+
+            if (Vector2.Dot(direction, normal) >= -0.001f) continue; // moving away from or parallel to the wall is fine
+            hitNormal = normal;
             return h;
         }
 
+        hitNormal = Vector2.zero;
         return default;
     }
 }

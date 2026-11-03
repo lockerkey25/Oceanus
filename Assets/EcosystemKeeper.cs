@@ -1,36 +1,119 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// Keeps the main menu aquarium alive: predators eat prey, and this brings new prey
-// in now and then so the population never runs out. New prey appear at one of the
-// spots prey started from, away from predators and preferably off screen.
+// Keeps the ecosystem alive:
+//   - At the start of the scene, randomly places `coralCount` coral shelters on the seafloor
+//     and an equal number of predators (1:1 ratio with corals) in the water.
+//   - Predators eat prey, and this brings new prey in now and then so the population never
+//     runs out, capped by (shelters left * preyPerShelter).
 public class EcosystemKeeper : MonoBehaviour
 {
-    [Tooltip("Prey to keep around. 0 = however many the scene starts with.")]
+    // Automatically adds an EcosystemKeeper when a scene has both predators and prey
+    // (such as Reef) even if one wasn't placed in the scene yet.
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    static void EnsureInScene()
+    {
+        UnityEngine.SceneManagement.SceneManager.sceneLoaded -= OnSceneLoaded;
+        UnityEngine.SceneManagement.SceneManager.sceneLoaded += OnSceneLoaded;
+        SpawnIfNeeded();
+    }
+
+    static void OnSceneLoaded(UnityEngine.SceneManagement.Scene scene, UnityEngine.SceneManagement.LoadSceneMode mode)
+    {
+        SpawnIfNeeded();
+    }
+
+    static void SpawnIfNeeded()
+    {
+        if (FindAnyObjectByType<EcosystemKeeper>() != null) return;
+        if (FindAnyObjectByType<Prey>() == null || FindAnyObjectByType<Pred>() == null) return;
+        new GameObject("Ecosystem", typeof(EcosystemKeeper));
+    }
+
+    [Header("Initial Random Spawn (1:1 Coral to Predator)")]
+    [Tooltip("Randomly spawn corals and predators across the map when the scene starts.")]
+    public bool spawnCoralsAndPredatorsOnStart = true;
+    [Tooltip("Total amount of coral shelters to spawn at start (also spawns the same number of predators, 1:1). " +
+             "If 0, uses the number of corals already placed in the scene.")]
+    public int coralCount = 15;
+    [Range(0f, 0.5f)]
+    [Tooltip("Random size variation for spawned corals (0.1 = +-10% size).")]
+    public float coralSizeVariation = 0.1f;
+    [Tooltip("Predators never spawn closer than this to the player at the start.")]
+    public float minPredatorDistanceFromPlayer = 4f;
+    [Tooltip("Minimum spacing between spawned corals, and between spawned predators.")]
+    public float minSpawnSpacing = 2.5f;
+    public string terrainTag = "terrain";
+
+    [Header("Prey Respawning")]
+    [Tooltip("How many total prey to have in the scene right when the level starts (capped by the shelter limit).")]
+    public int initialPreyCount = 45;
+    [Tooltip("Maximum prey allowed in the scene (0 = use shelterCount * preyPerShelter).")]
     public int preyCount = 0;
+    [Tooltip("Limit max prey to (shelters left * preyPerShelter). 0 = don't limit by shelters.")]
+    public int preyPerShelter = 3;
+    public string shelterTag = "shelter";
     [Tooltip("Seconds between new prey while below the count.")]
-    public float respawnDelay = 5f;
+    public float respawnDelay = 1f;
     [Tooltip("New prey never appear closer than this to a predator.")]
     public float minDistanceFromPredator = 3f;
     public bool preferOffscreen = true;
 
+    private struct PlatformSegment
+    {
+        public Vector2 a;
+        public Vector2 b;
+        public float length;
+    }
+
     private readonly List<GameObject> templates = new List<GameObject>();
+    private readonly List<GameObject> coralTemplates = new List<GameObject>();
+    private readonly List<GameObject> predTemplates = new List<GameObject>();
     private readonly List<Vector2> spawnPoints = new List<Vector2>();
+    private readonly List<PlatformSegment> upwardPlatforms = new List<PlatformSegment>();
+    private float totalPlatformLength;
     private int target;
+    private bool hasShelters;
     private float timer;
     private Camera cam;
+    private Rect mapArea;
+    private float waterSurfaceY;
 
     void Awake()
     {
+        SyncAllSpriteColliderBorders();
         cam = Camera.main;
-        Prey[] prey = FindObjectsByType<Prey>();
-        target = preyCount > 0 ? preyCount : prey.Length;
+        mapArea = FindMapArea(out waterSurfaceY);
 
-        // One hidden copy of each kind of prey to clone from later.
+        if (spawnCoralsAndPredatorsOnStart &&
+            UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != SceneFlow.MainMenu)
+        {
+            RandomizeCoralsAndPredators();
+        }
+
+        Prey[] prey = FindObjectsByType<Prey>();
+        int shelterCount = CountShelters();
+        hasShelters = shelterCount > 0;
+        int initialMax = (hasShelters && preyPerShelter > 0) ? shelterCount * preyPerShelter : prey.Length;
+        target = preyCount > 0 ? preyCount : Mathf.Max(prey.Length, initialMax);
+
+        // One hidden copy of each kind of prey to clone from later, and rescue any initial
+        // prey that started inside or touching terrain.
         var kinds = new HashSet<Sprite>();
         foreach (Prey p in prey)
         {
-            spawnPoints.Add(p.transform.position);
+            float r = Mathf.Max(0.25f, TerrainBlocker.RadiusOf(p));
+            Vector2 pos = p.transform.position;
+            if (!IsClearWater(pos, r))
+            {
+                if (TryPickClearWaterSpot(r, false, null, out Vector2 safePos))
+                {
+                    pos = safePos;
+                    p.transform.position = pos;
+                }
+            }
+            if (IsClearWater(pos, r)) spawnPoints.Add(pos);
+
             SpriteRenderer sr = p.GetComponent<SpriteRenderer>();
             if (sr == null || !kinds.Add(sr.sprite)) continue;
 
@@ -39,45 +122,558 @@ public class EcosystemKeeper : MonoBehaviour
             copy.name = p.name + " (template)";
             templates.Add(copy);
         }
+
+        // Spawn initial prey across clear water up to the starting/shelter cap.
+        if (templates.Count > 0 &&
+            UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != SceneFlow.MainMenu)
+        {
+            int maxAllowed = initialMax;
+            if (preyCount > 0)
+                maxAllowed = (hasShelters && preyPerShelter > 0) ? Mathf.Min(preyCount, initialMax) : preyCount;
+            int startCount = initialPreyCount > 0 ? Mathf.Min(initialPreyCount, maxAllowed) : maxAllowed;
+
+            Pred[] activePreds = FindObjectsByType<Pred>();
+            for (int i = prey.Length; i < startCount; i++)
+            {
+                GameObject template = templates[Random.Range(0, templates.Count)];
+                GetSpriteMetrics(template, out float r, out _);
+                float clearRadius = Mathf.Max(0.25f, r);
+                if (TryPickClearWaterSpot(clearRadius, false, activePreds, out Vector2 spot) ||
+                    TryPickClearWaterSpot(clearRadius, false, null, out spot))
+                {
+                    GameObject fish = Instantiate(template, spot, template.transform.rotation);
+                    fish.name = template.name.Replace(" (template)", "");
+                    fish.SetActive(true);
+                }
+            }
+        }
+
         timer = respawnDelay;
+    }
+
+    // Ensures every sprite object in the scene has its Collider2D borders synced to the
+    // actual sprite pixel physics shape (skipping custom multi-path terrain colliders).
+    public static void SyncAllSpriteColliderBorders()
+    {
+        SpriteRenderer[] renderers = FindObjectsByType<SpriteRenderer>();
+        var shapePoints = new List<Vector2>();
+        foreach (SpriteRenderer sr in renderers)
+        {
+            if (sr == null || sr.sprite == null) continue;
+            GameObject go = sr.gameObject;
+            if (go.name == "Reef Maze" || go.name == "Seafloor" || go.CompareTag("terrain")) continue;
+
+            Sprite sprite = sr.sprite;
+            PolygonCollider2D poly = go.GetComponent<PolygonCollider2D>();
+            if (poly != null)
+            {
+                int shapeCount = sprite.GetPhysicsShapeCount();
+                if (shapeCount > 0)
+                {
+                    poly.pathCount = shapeCount;
+                    for (int i = 0; i < shapeCount; i++)
+                    {
+                        shapePoints.Clear();
+                        sprite.GetPhysicsShape(i, shapePoints);
+                        poly.SetPath(i, shapePoints);
+                    }
+                }
+            }
+
+            CapsuleCollider2D capsule = go.GetComponent<CapsuleCollider2D>();
+            if (capsule != null)
+            {
+                capsule.size = sprite.bounds.size;
+                capsule.offset = sprite.bounds.center;
+            }
+        }
+        Physics2D.SyncTransforms();
+    }
+
+    // ------------------------------------------------------------------ initial random coral & pred spawn
+
+    void RandomizeCoralsAndPredators()
+    {
+        GameObject[] existingCorals;
+        try { existingCorals = GameObject.FindGameObjectsWithTag(shelterTag); }
+        catch (UnityException) { existingCorals = new GameObject[0]; }
+
+        Pred[] existingPreds = FindObjectsByType<Pred>();
+        if (existingCorals.Length == 0 || existingPreds.Length == 0) return;
+
+        int totalToSpawn = coralCount > 0 ? coralCount : existingCorals.Length;
+
+        // Save one hidden template per unique sprite for corals and predators, then remove the hand-placed ones.
+        var seenCoralSprites = new HashSet<Sprite>();
+        foreach (GameObject c in existingCorals)
+        {
+            SpriteRenderer sr = c.GetComponent<SpriteRenderer>();
+            if (sr != null && sr.sprite != null && seenCoralSprites.Add(sr.sprite))
+            {
+                GameObject copy = Instantiate(c, transform);
+                copy.SetActive(false);
+                copy.tag = "Untagged";  // don't count hidden templates as active shelters
+                copy.name = c.name + " (template)";
+                ShelterDecay decay = copy.GetComponent<ShelterDecay>();
+                if (decay != null)
+                {
+                    decay.greyTimeRange = new Vector2(25f, 40f);
+                    decay.breakTimeRange = new Vector2(15f, 25f);
+                }
+                coralTemplates.Add(copy);
+            }
+            c.tag = "Untagged";
+            c.SetActive(false);
+            Destroy(c);
+        }
+
+        var seenPredSprites = new HashSet<Sprite>();
+        foreach (Pred p in existingPreds)
+        {
+            SpriteRenderer sr = p.GetComponent<SpriteRenderer>();
+            if (sr != null && sr.sprite != null && seenPredSprites.Add(sr.sprite))
+            {
+                GameObject copy = Instantiate(p.gameObject, transform);
+                copy.SetActive(false);
+                copy.tag = "Untagged";
+                copy.name = p.name + " (template)";
+                predTemplates.Add(copy);
+            }
+            p.gameObject.SetActive(false);
+            Destroy(p.gameObject);
+        }
+
+        Rect area = mapArea;
+        float surfaceY = waterSurfaceY;
+        PlayerMovement player = FindAnyObjectByType<PlayerMovement>();
+
+        BuildUpwardPlatforms(area, surfaceY);
+
+        // 1. Spawn `totalToSpawn` Corals on any upward-facing platform not inside terrain
+        //    and at least as wide as the scaled coral.
+        var placedCorals = new List<Vector2>();
+        for (int i = 0; i < totalToSpawn; i++)
+        {
+            GameObject prefab = coralTemplates[Random.Range(0, coralTemplates.Count)];
+            float scaleMult = 1f + Random.Range(-coralSizeVariation, coralSizeVariation);
+            GetSpriteMetrics(prefab, out float baseRadius, out float basePivotToBottom, out float baseWidth);
+            float radius = baseRadius * scaleMult;
+            float pivotToBottom = basePivotToBottom * scaleMult;
+            float coralWidth = baseWidth * scaleMult;
+
+            if (TryPickCoralSpot(area, surfaceY, coralWidth, radius, pivotToBottom, placedCorals, out Vector2 spot))
+            {
+                GameObject coral = Instantiate(prefab, spot, prefab.transform.rotation);
+                coral.transform.localScale = prefab.transform.localScale * scaleMult;
+                coral.name = prefab.name.Replace(" (template)", "");
+                coral.tag = shelterTag;
+                coral.SetActive(true);
+                placedCorals.Add(spot);
+            }
+        }
+
+        // 2. Spawn `totalToSpawn` Predators (1:1 ratio with corals) in open water.
+        var placedPreds = new List<Vector2>();
+        for (int i = 0; i < totalToSpawn; i++)
+        {
+            GameObject prefab = predTemplates[Random.Range(0, predTemplates.Count)];
+            GetSpriteMetrics(prefab, out float radius, out _);
+
+            if (TryPickPredatorSpot(area, surfaceY, radius, player, placedPreds, out Vector2 spot))
+            {
+                GameObject pred = Instantiate(prefab, spot, prefab.transform.rotation);
+                pred.name = prefab.name.Replace(" (template)", "");
+                pred.tag = "pred";
+                pred.SetActive(true);
+                placedPreds.Add(spot);
+            }
+        }
+    }
+
+    // Collects every upward-facing platform segment across all active terrain colliders
+    // (both the main seafloor and any middle maze platforms/islands) that has open water
+    // above it and solid terrain below it.
+    void BuildUpwardPlatforms(Rect area, float surfaceY)
+    {
+        upwardPlatforms.Clear();
+        totalPlatformLength = 0f;
+
+        GameObject[] terrains;
+        try { terrains = GameObject.FindGameObjectsWithTag(terrainTag); }
+        catch (UnityException) { return; }
+
+        float xMin = area.xMin + 1f;
+        float xMax = area.xMax - 1f;
+        float yMin = area.yMin + 0.2f;
+        float yMax = surfaceY - 0.6f;
+
+        foreach (GameObject go in terrains)
+        {
+            if (go == null || !go.activeInHierarchy) continue;
+
+            foreach (PolygonCollider2D poly in go.GetComponents<PolygonCollider2D>())
+            {
+                if (poly == null || !poly.enabled || poly.isTrigger) continue;
+                Transform tr = poly.transform;
+                Vector2 offset = poly.offset;
+
+                for (int p = 0; p < poly.pathCount; p++)
+                {
+                    Vector2[] pts = poly.GetPath(p);
+                    int n = pts.Length;
+                    if (n < 2) continue;
+
+                    for (int i = 0; i < n; i++)
+                    {
+                        Vector2 w0 = tr.TransformPoint(pts[i] + offset);
+                        Vector2 w1 = tr.TransformPoint(pts[(i + 1) % n] + offset);
+                        TryAddPlatformSegment(w0, w1, poly, xMin, xMax, yMin, yMax);
+                    }
+                }
+            }
+
+            foreach (EdgeCollider2D edge in go.GetComponents<EdgeCollider2D>())
+            {
+                if (edge == null || !edge.enabled || edge.isTrigger) continue;
+                Transform tr = edge.transform;
+                Vector2 offset = edge.offset;
+                Vector2[] pts = edge.points;
+                for (int i = 0; i + 1 < pts.Length; i++)
+                {
+                    Vector2 w0 = tr.TransformPoint(pts[i] + offset);
+                    Vector2 w1 = tr.TransformPoint(pts[i + 1] + offset);
+                    TryAddPlatformSegment(w0, w1, null, xMin, xMax, yMin, yMax);
+                }
+            }
+        }
+    }
+
+    void TryAddPlatformSegment(Vector2 w0, Vector2 w1, PolygonCollider2D ownerPoly, float xMin, float xMax, float yMin, float yMax)
+    {
+        Vector2 left = w0.x <= w1.x ? w0 : w1;
+        Vector2 right = w0.x <= w1.x ? w1 : w0;
+
+        float dx = right.x - left.x;
+        float dy = Mathf.Abs(right.y - left.y);
+        // Must have horizontal span and an upward-facing platform slope (not a steep wall).
+        if (dx < 0.08f || dy > dx * 1.15f) return;
+
+        Vector2 mid = 0.5f * (left + right);
+        if (mid.x < xMin || mid.x > xMax || mid.y < yMin || mid.y > yMax) return;
+
+        // Point just above the platform must be in open water (not inside any terrain).
+        if (InsideTerrain(mid + Vector2.up * 0.2f)) return;
+
+        // For polygon colliders (like Reef Maze islands & seabed), a point just below the
+        // segment must be inside the rock polygon (rejects downward-facing cave ceilings).
+        if (ownerPoly != null && !ownerPoly.OverlapPoint(mid + Vector2.down * 0.12f)) return;
+
+        float len = Vector2.Distance(left, right);
+        upwardPlatforms.Add(new PlatformSegment { a = left, b = right, length = len });
+        totalPlatformLength += len;
+    }
+
+    bool TryPickCoralSpot(Rect area, float surfaceY, float coralWidth, float radius, float pivotToBottom, List<Vector2> placed, out Vector2 spot)
+    {
+        const int maxAttempts = 120;
+        for (int attempt = 0; attempt < maxAttempts; attempt++)
+        {
+            float minDist = attempt < 75 ? minSpawnSpacing : minSpawnSpacing * 0.4f;
+            float x, floorY;
+
+            if (upwardPlatforms.Count > 0 && totalPlatformLength > 0f)
+            {
+                // Pick a random upward-facing platform segment weighted by its length.
+                float r = Random.Range(0f, totalPlatformLength);
+                PlatformSegment chosen = upwardPlatforms[upwardPlatforms.Count - 1];
+                float accum = 0f;
+                for (int i = 0; i < upwardPlatforms.Count; i++)
+                {
+                    accum += upwardPlatforms[i].length;
+                    if (r <= accum)
+                    {
+                        chosen = upwardPlatforms[i];
+                        break;
+                    }
+                }
+
+                Vector2 surfPt = Vector2.Lerp(chosen.a, chosen.b, Random.Range(0.1f, 0.9f));
+                x = surfPt.x;
+                floorY = surfPt.y;
+                if (FindFloorBelow(x, surfPt.y + 0.35f, surfPt.y - 0.35f, out float exactY))
+                    floorY = exactY;
+            }
+            else
+            {
+                x = Random.Range(area.xMin + 1f, area.xMax - 1f);
+                float probeY = Random.Range(area.yMin + 0.5f, surfaceY - 0.4f);
+                if (InsideTerrain(new Vector2(x, probeY))) continue;
+                if (!FindFloorBelow(x, probeY, area.yMin - 2f, out floorY)) continue;
+            }
+
+            // Do not allow the coral to spawn bigger than the platform underneath it:
+            // verify the upward-facing platform supports the entire width of the coral.
+            if (!HasPlatformUnderCoral(x, floorY, coralWidth, out float settledFloorY))
+                continue;
+
+            Vector2 candidate = new Vector2(x, settledFloorY + pivotToBottom - 0.05f);
+            if (candidate.y > surfaceY - 0.5f) continue;
+
+            // Ensure the coral's base, center, top, and sides are in open water and not inside terrain.
+            float sideOffset = Mathf.Max(0.15f, coralWidth * 0.5f);
+            if (InsideTerrain(new Vector2(x, settledFloorY + 0.15f)) ||
+                InsideTerrain(candidate) ||
+                InsideTerrain(new Vector2(x, settledFloorY + pivotToBottom * 1.5f)) ||
+                InsideTerrain(new Vector2(x - sideOffset, candidate.y)) ||
+                InsideTerrain(new Vector2(x + sideOffset, candidate.y)))
+            {
+                continue;
+            }
+
+            bool tooClose = false;
+            foreach (Vector2 other in placed)
+                if (Vector2.Distance(candidate, other) < minDist) { tooClose = true; break; }
+            if (tooClose) continue;
+
+            spot = candidate;
+            return true;
+        }
+        spot = default;
+        return false;
+    }
+
+    // Verifies that the platform under `x` extends continuously across the full `coralWidth`
+    // without dropping off a ledge or running into a rock wall.
+    bool HasPlatformUnderCoral(float x, float centerFloorY, float coralWidth, out float minFloorY)
+    {
+        float halfWidth = coralWidth * 0.5f;
+        minFloorY = centerFloorY;
+
+        const int samples = 5;
+        for (int i = 0; i < samples; i++)
+        {
+            float t = -1f + (2f * i) / (samples - 1); // -1, -0.5, 0, +0.5, +1
+            float sampleX = x + t * halfWidth;
+
+            if (!FindFloorBelow(sampleX, centerFloorY + 0.35f, centerFloorY - 0.35f, out float sampleFloorY))
+                return false;
+
+            // Reject if the floor drops off sharply under any part of the coral base.
+            if (Mathf.Abs(sampleFloorY - centerFloorY) > 0.25f)
+                return false;
+
+            // Must have solid terrain right below the base and open water right above it.
+            if (!InsideTerrain(new Vector2(sampleX, sampleFloorY - 0.08f)))
+                return false;
+            if (InsideTerrain(new Vector2(sampleX, sampleFloorY + 0.18f)))
+                return false;
+
+            if (sampleFloorY < minFloorY)
+                minFloorY = sampleFloorY;
+        }
+        return true;
+    }
+
+    bool TryPickPredatorSpot(Rect area, float surfaceY, float radius, PlayerMovement player, List<Vector2> placed, out Vector2 spot)
+    {
+        const int maxAttempts = 60;
+        for (int attempt = 0; attempt < maxAttempts; attempt++)
+        {
+            float x = Random.Range(area.xMin + 1f, area.xMax - 1f);
+            float y = Random.Range(area.yMin + radius + 0.5f, surfaceY - radius - 0.4f);
+            Vector2 candidate = new Vector2(x, y);
+
+            if (!IsClearWater(candidate, radius)) continue;
+
+            if (player != null && Vector2.Distance(candidate, player.transform.position) < minPredatorDistanceFromPlayer)
+                continue;
+
+            float minDist = attempt < 40 ? minSpawnSpacing : minSpawnSpacing * 0.4f;
+            bool tooClose = false;
+            foreach (Vector2 other in placed)
+                if (Vector2.Distance(candidate, other) < minDist) { tooClose = true; break; }
+            if (tooClose) continue;
+
+            spot = candidate;
+            return true;
+        }
+        spot = default;
+        return false;
+    }
+
+    Rect FindMapArea(out float surfaceY)
+    {
+        PlayerMovement player = FindAnyObjectByType<PlayerMovement>();
+        surfaceY = player != null ? player.waterLevelY : 3.095f;
+
+        GameObject boundsGO = GameObject.Find("CameraBounds");
+        Collider2D col = boundsGO != null ? boundsGO.GetComponent<Collider2D>() : null;
+        if (col != null && col.bounds.size.x > 0f)
+        {
+            Bounds b = col.bounds;
+            return Rect.MinMaxRect(b.min.x + 0.5f, b.min.y + 0.5f, b.max.x - 0.5f, Mathf.Min(b.max.y, surfaceY - 0.3f));
+        }
+
+        ItemSpawner spawner = FindAnyObjectByType<ItemSpawner>();
+        if (spawner != null)
+        {
+            Vector2 c = spawner.areaCenter;
+            Vector2 s = spawner.areaSize;
+            return new Rect(c.x - s.x * 0.5f, c.y - s.y * 0.5f, s.x, s.y);
+        }
+
+        return Rect.MinMaxRect(-22f, -1.5f, 11f, surfaceY - 0.3f);
+    }
+
+    bool InsideTerrain(Vector2 point)
+    {
+        foreach (Collider2D c in Physics2D.OverlapPointAll(point))
+            if (!c.isTrigger && c.CompareTag(terrainTag)) return true;
+        return false;
+    }
+
+    // Checks that the point and a circle of (radius + clearance) around it are completely
+    // free of terrain colliders and within the water bounds.
+    bool IsClearWater(Vector2 point, float radius)
+    {
+        float clearRadius = radius + 0.35f;
+        if (point.y > waterSurfaceY - clearRadius || point.y < mapArea.yMin + clearRadius)
+            return false;
+
+        foreach (Collider2D c in Physics2D.OverlapCircleAll(point, clearRadius))
+            if (!c.isTrigger && c.CompareTag(terrainTag)) return false;
+
+        return true;
+    }
+
+    bool TryPickClearWaterSpot(float radius, bool mustBeOffscreen, Pred[] predators, out Vector2 spot)
+    {
+        const int maxAttempts = 50;
+        for (int attempt = 0; attempt < maxAttempts; attempt++)
+        {
+            float x = Random.Range(mapArea.xMin + 1f, mapArea.xMax - 1f);
+            float y = Random.Range(mapArea.yMin + radius + 0.5f, waterSurfaceY - radius - 0.4f);
+            Vector2 candidate = new Vector2(x, y);
+
+            if (mustBeOffscreen && OnScreen(candidate)) continue;
+            if (!IsClearWater(candidate, radius)) continue;
+
+            if (predators != null)
+            {
+                bool safe = true;
+                foreach (Pred pred in predators)
+                    if (pred != null && Vector2.Distance(candidate, pred.transform.position) < minDistanceFromPredator)
+                    {
+                        safe = false;
+                        break;
+                    }
+                if (!safe) continue;
+            }
+
+            spot = candidate;
+            return true;
+        }
+        spot = default;
+        return false;
+    }
+
+    bool FindFloorBelow(float x, float top, float bottom, out float floorY)
+    {
+        floorY = bottom;
+        RaycastHit2D[] hits = Physics2D.RaycastAll(new Vector2(x, top), Vector2.down, Mathf.Max(0.1f, top - bottom));
+        foreach (RaycastHit2D hit in hits)
+        {
+            if (hit.collider != null && !hit.collider.isTrigger && hit.collider.CompareTag(terrainTag) && hit.normal.y > 0.35f)
+            {
+                floorY = hit.point.y;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static void GetSpriteMetrics(GameObject obj, out float radius, out float pivotToBottom)
+    {
+        GetSpriteMetrics(obj, out radius, out pivotToBottom, out _);
+    }
+
+    static void GetSpriteMetrics(GameObject obj, out float radius, out float pivotToBottom, out float width)
+    {
+        radius = 0.3f;
+        pivotToBottom = 0.3f;
+        width = 0.6f;
+        SpriteRenderer sr = obj.GetComponentInChildren<SpriteRenderer>();
+        if (sr == null || sr.sprite == null) return;
+        Vector3 scale = sr.transform.lossyScale;
+        Bounds b = sr.sprite.bounds;
+        width = Mathf.Abs(b.size.x * scale.x);
+        radius = Mathf.Max(Mathf.Abs(b.extents.x * scale.x), Mathf.Abs(b.extents.y * scale.y));
+        pivotToBottom = -b.min.y * Mathf.Abs(scale.y);
     }
 
     void Update()
     {
-        if (templates.Count == 0 || spawnPoints.Count == 0) return;
-        if (FindObjectsByType<Prey>().Length >= target) { timer = respawnDelay; return; }
+        if (templates.Count == 0) return;
+
+        int maxPrey = target;
+        if (hasShelters && preyPerShelter > 0)
+        {
+            int shelterCap = CountShelters() * preyPerShelter;
+            maxPrey = preyCount > 0 ? Mathf.Min(target, shelterCap) : shelterCap;
+        }
+
+        if (FindObjectsByType<Prey>().Length >= maxPrey) { timer = respawnDelay; return; }
 
         timer -= Time.deltaTime;
         if (timer > 0f) return;
         timer = respawnDelay;
 
-        if (TryPickSpot(out Vector2 spot))
+        GameObject template = templates[Random.Range(0, templates.Count)];
+        GetSpriteMetrics(template, out float radius, out _);
+        if (TryPickSpot(Mathf.Max(0.25f, radius), out Vector2 spot))
         {
-            GameObject template = templates[Random.Range(0, templates.Count)];
             GameObject fish = Instantiate(template, spot, template.transform.rotation);
             fish.name = template.name.Replace(" (template)", "");
             fish.SetActive(true);
         }
     }
 
-    bool TryPickSpot(out Vector2 spot)
+    int CountShelters()
+    {
+        if (string.IsNullOrEmpty(shelterTag)) return 0;
+        try { return GameObject.FindGameObjectsWithTag(shelterTag).Length; }
+        catch (UnityException) { return 0; }
+    }
+
+    bool TryPickSpot(float radius, out Vector2 spot)
     {
         Pred[] predators = FindObjectsByType<Pred>();
 
-        // First pass: off screen and away from predators. Second pass: just away from predators.
+        // First pass: off screen, clear of terrain, and away from predators.
+        // Second pass: clear of terrain and away from predators.
         for (int pass = 0; pass < 2; pass++)
         {
-            int start = Random.Range(0, spawnPoints.Count);
-            for (int i = 0; i < spawnPoints.Count; i++)
+            bool requireOffscreen = pass == 0 && preferOffscreen;
+
+            // Try random clear-water points across the map first, then fall back to verified initial spawn points.
+            if (TryPickClearWaterSpot(radius, requireOffscreen, predators, out spot))
+                return true;
+
+            if (spawnPoints.Count > 0)
             {
-                Vector2 p = spawnPoints[(start + i) % spawnPoints.Count];
-                if (pass == 0 && preferOffscreen && OnScreen(p)) continue;
+                int start = Random.Range(0, spawnPoints.Count);
+                for (int i = 0; i < spawnPoints.Count; i++)
+                {
+                    Vector2 p = spawnPoints[(start + i) % spawnPoints.Count];
+                    if (requireOffscreen && OnScreen(p)) continue;
+                    if (!IsClearWater(p, radius)) continue;
 
-                bool safe = true;
-                foreach (Pred pred in predators)
-                    if (Vector2.Distance(p, pred.transform.position) < minDistanceFromPredator) { safe = false; break; }
+                    bool safe = true;
+                    foreach (Pred pred in predators)
+                        if (pred != null && Vector2.Distance(p, pred.transform.position) < minDistanceFromPredator) { safe = false; break; }
 
-                if (safe) { spot = p; return true; }
+                    if (safe) { spot = p; return true; }
+                }
             }
         }
         spot = default;

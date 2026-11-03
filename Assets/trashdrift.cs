@@ -10,6 +10,8 @@ public class Trashdrift : MonoBehaviour
 
     [Header("Area")]
     public float wanderRadius = 5f;     // how far it can roam from its starting point
+    public string terrainTag = "terrain";
+    public float waterLevelY = 3.05f;
 
     [Header("Facing")]
     public bool flipSprite = true;
@@ -43,9 +45,29 @@ public class Trashdrift : MonoBehaviour
             targetDirection = -offset.normalized;
         }
 
-        // Turn smoothly toward the target direction, then move
+        // Turn smoothly toward the target direction, then move while respecting terrain borders
         currentDirection = Vector2.Lerp(currentDirection, targetDirection, turnSmoothness * Time.deltaTime);
-        transform.position += (Vector3)(currentDirection * speed * Time.deltaTime);
+        float blockRadius = TerrainBlocker.RadiusOf(this) + TerrainBlocker.PixelBufferWorld(this, 1f);
+        Vector2 step = TerrainBlocker.Move(transform.position, currentDirection * speed * Time.deltaTime,
+                                           blockRadius, terrainTag, out Vector2 wallNormal);
+
+        if (transform.position.y + step.y > waterLevelY)
+        {
+            step.y = waterLevelY - transform.position.y;
+            if (wallNormal == Vector2.zero) wallNormal = Vector2.down;
+        }
+
+        transform.position += (Vector3)step;
+
+        if (wallNormal != Vector2.zero)
+        {
+            if (Vector2.Dot(targetDirection, wallNormal) < 0f)
+                targetDirection = Vector2.Reflect(targetDirection, wallNormal);
+            if (Vector2.Dot(currentDirection, wallNormal) < 0f)
+                currentDirection = Vector2.Reflect(currentDirection, wallNormal);
+            if (Vector2.Distance(transform.position, startPosition) > wanderRadius * 0.75f)
+                startPosition = transform.position;
+        }
 
         // Face the direction of movement
         if (flipSprite && Mathf.Abs(currentDirection.x) > 0.01f)

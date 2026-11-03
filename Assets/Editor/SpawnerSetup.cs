@@ -20,6 +20,9 @@ public static class SpawnerSetup
     const float FoodInterval = 4f;
     const int TrashLimit = 30;     // keep adding trash until this many exist
     const float TrashInterval = 5f;
+    const int MicroplasticLimit = 50;
+    const float MicroplasticInterval = 0.5f;
+    const string MicroplasticPrefabPath = "Assets/Prefabs/Spawnable/Trash_Placeholder1.prefab";
 
     [MenuItem("Oceanus/Set Up Food and Trash Spawners")]
     public static void Setup()
@@ -55,6 +58,18 @@ public static class SpawnerSetup
         float right = floor.max.x - 0.5f;
         float top = surface - 0.3f;
         float bottom = floor.min.y - 0.5f;
+
+        GameObject boundsGO = GameObject.Find("CameraBounds");
+        Collider2D camCol = boundsGO != null ? boundsGO.GetComponent<Collider2D>() : null;
+        if (camCol != null && camCol.bounds.size.x > 0f)
+        {
+            Bounds cb = camCol.bounds;
+            left = Mathf.Max(left, cb.min.x + 0.5f);
+            right = Mathf.Min(right, cb.max.x - 0.5f);
+            top = Mathf.Min(top, cb.max.y - 0.5f);
+            bottom = Mathf.Max(bottom, cb.min.y + 0.5f);
+        }
+
         Vector2 center = new Vector2((left + right) * 0.5f, (top + bottom) * 0.5f);
         Vector2 size = new Vector2(right - left, top - bottom);
 
@@ -68,6 +83,13 @@ public static class SpawnerSetup
                       FoodLimit, FoodInterval, center, size);
         CreateSpawner("Trash Spawner", "Trash", trashPrefabs, ItemSpawner.Placement.InWater,
                       TrashLimit, TrashInterval, center, size);
+
+        GameObject microPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(MicroplasticPrefabPath);
+        if (microPrefab != null)
+        {
+            CreateSpawner("Microplastic Spawner", "Trash", new List<GameObject> { microPrefab },
+                          ItemSpawner.Placement.InWater, MicroplasticLimit, MicroplasticInterval, center, size);
+        }
 
         Undo.CollapseUndoOperations(undoGroup);
 
@@ -160,6 +182,17 @@ public static class SpawnerSetup
         spawner.countTag = tag;
         spawner.placement = placement;
         spawner.spawnWhileFewerThan = limit;
+        if (tag == "Food")
+        {
+            spawner.maxPerShelter = 1;
+            spawner.shelterTag = "shelter";
+            spawner.fillOnStart = true;
+        }
+        if (name == "Microplastic Spawner")
+        {
+            spawner.firstDelay = 0.5f;
+            spawner.preferOffscreen = true;
+        }
         spawner.interval = interval;
         spawner.areaCenter = center;
         spawner.areaSize = size;

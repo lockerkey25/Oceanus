@@ -118,10 +118,10 @@ TextureImporter:
       name: shark_0
       rect:
         serializedVersion: 2
-        x: 38
-        y: 15
-        width: 301
-        height: 366
+        x: 39
+        y: 17
+        width: 299
+        height: 363
       alignment: 0
       pivot: {x: 0, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}

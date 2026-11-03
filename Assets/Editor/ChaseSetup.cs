@@ -196,7 +196,7 @@ public static class ChaseSetup
         far.factor = 0.5f;
         far.baselineY = -1.05f;
         far.spacing = new Vector2(1.8f, 4.5f);
-        far.height = new Vector2(1f, 2.2f);
+        far.height = new Vector2(0.6f, 1.2f);
         far.color = new Color(0.07f, 0.22f, 0.36f, 0.9f);
         far.material = spriteMaterial;
         far.sortingLayer = water.bodySortingLayer;
@@ -207,7 +207,7 @@ public static class ChaseSetup
         near.factor = 1.45f;
         near.baselineY = GroundBottomY - 0.15f;
         near.spacing = new Vector2(8f, 15f);
-        near.height = new Vector2(1f, 1.6f);
+        near.height = new Vector2(0.8f, 1.3f);
         near.color = new Color(0.01f, 0.04f, 0.09f, 0.92f);
         near.material = spriteMaterial;
         near.sortingLayer = "overlay";

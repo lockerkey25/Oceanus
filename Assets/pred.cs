@@ -66,6 +66,18 @@ public class Pred : MonoBehaviour
     private bool airborne;
     private Vector2 airVelocity;
 
+    void Awake()
+    {
+        // A kinematic Rigidbody2D lets Unity fire OnTriggerEnter2D when touching prey
+        // that only have a Collider2D.
+        Rigidbody2D rb = GetComponent<Rigidbody2D>();
+        if (rb == null)
+        {
+            rb = gameObject.AddComponent<Rigidbody2D>();
+            rb.bodyType = RigidbodyType2D.Kinematic;
+        }
+    }
+
     void Start()
     {
         startPosition = transform.position;
@@ -185,7 +197,12 @@ public class Pred : MonoBehaviour
         // Bounce off the border (and the surface) when wandering
         if (wallNormal != Vector2.zero && !chasing)
         {
-            targetDirection = Vector2.Reflect(targetDirection, wallNormal);
+            if (Vector2.Dot(targetDirection, wallNormal) < 0f)
+                targetDirection = Vector2.Reflect(targetDirection, wallNormal);
+            if (Vector2.Dot(currentDirection, wallNormal) < 0f)
+                currentDirection = Vector2.Reflect(currentDirection, wallNormal);
+            if (Vector2.Distance(transform.position, startPosition) > wanderRadius * 0.75f)
+                startPosition = transform.position;
         }
 
         // Face the direction of movement

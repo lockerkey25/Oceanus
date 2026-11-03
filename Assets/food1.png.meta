@@ -118,10 +118,10 @@ TextureImporter:
       name: food1_0
       rect:
         serializedVersion: 2
-        x: 19
-        y: 155
-        width: 164
-        height: 157
+        x: 20
+        y: 156
+        width: 162
+        height: 155
       alignment: 0
       pivot: {x: 0, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}

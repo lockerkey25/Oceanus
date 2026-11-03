@@ -88,7 +88,7 @@ SpriteRenderer:
   m_FlipX: 0
   m_FlipY: 0
   m_DrawMode: 0
-  m_Size: {x: 2.27, y: 3.19}
+  m_Size: {x: 2.25, y: 3.15}
   m_AdaptiveModeThreshold: 0.5
   m_SpriteTileMode: 0
   m_WasSpriteAssigned: 1
@@ -129,7 +129,7 @@ CapsuleCollider2D:
   m_CompositeOperation: 0
   m_CompositeOrder: 0
   m_Offset: {x: 0, y: 0}
-  m_Size: {x: 2.27, y: 3.19}
+  m_Size: {x: 2.25, y: 3.15}
   m_Direction: 0
 --- !u!114 &2803448303274386493
 MonoBehaviour:
@@ -148,5 +148,7 @@ MonoBehaviour:
   maxChangeTime: 3
   turnSmoothness: 2
   wanderRadius: 5
+  terrainTag: terrain
+  waterLevelY: 3.05
   flipSprite: 1
   spriteFacesRight: 1

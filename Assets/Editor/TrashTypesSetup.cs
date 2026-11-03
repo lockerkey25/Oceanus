@@ -26,7 +26,8 @@ public static class TrashTypesSetup
             return;
         }
 
-        ItemSpawner spawner = Object.FindObjectsByType<ItemSpawner>().FirstOrDefault(s => s.countTag == "Trash");
+        ItemSpawner spawner = Object.FindObjectsByType<ItemSpawner>()
+            .FirstOrDefault(s => s.countTag == "Trash" && s.gameObject.name != "Microplastic Spawner");
         if (spawner == null)
         {
             EditorUtility.DisplayDialog("Trash Types",

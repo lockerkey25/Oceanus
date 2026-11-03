@@ -118,10 +118,10 @@ TextureImporter:
       name: fish3_0
       rect:
         serializedVersion: 2
-        x: 126
-        y: 105
-        width: 537
-        height: 313
+        x: 128
+        y: 106
+        width: 533
+        height: 311
       alignment: 0
       pivot: {x: 0, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}

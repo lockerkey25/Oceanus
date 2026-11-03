@@ -88,7 +88,7 @@ SpriteRenderer:
   m_FlipX: 0
   m_FlipY: 0
   m_DrawMode: 0
-  m_Size: {x: 2.27, y: 3.19}
+  m_Size: {x: 2.74, y: 3.44}
   m_AdaptiveModeThreshold: 0.5
   m_SpriteTileMode: 0
   m_WasSpriteAssigned: 1
@@ -111,6 +111,8 @@ MonoBehaviour:
   maxChangeTime: 3
   turnSmoothness: 2
   wanderRadius: 5
+  terrainTag: terrain
+  waterLevelY: 3.05
   flipSprite: 1
   spriteFacesRight: 1
 --- !u!60 &8276245549008733456
@@ -151,8 +153,8 @@ PolygonCollider2D:
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
     pivot: {x: 0.5, y: 0.5}
-    oldSize: {x: 2.76, y: 3.46}
-    newSize: {x: 2.27, y: 3.19}
+    oldSize: {x: 2.74, y: 3.44}
+    newSize: {x: 2.74, y: 3.44}
     adaptiveTilingThreshold: 0.5
     drawMode: 0
     adaptiveTiling: 0

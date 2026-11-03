@@ -13,6 +13,8 @@ public class Prey : MonoBehaviour
 
     [Header("Border")]
     public string terrainTag = "terrain";
+    [Tooltip("Extra buffer (in sprite pixels) kept between the fish and the terrain border.")]
+    public float borderBufferPixels = 1f;
 
     [Header("Water Surface")]
     [Tooltip("World Y of the ocean surface. Set this to the same value as the player's Water Level Y.")]
@@ -154,6 +156,7 @@ public class Prey : MonoBehaviour
 
         Vector2 step;
         Vector2 wallNormal;
+        float blockRadius = TerrainBlocker.RadiusOf(this) + TerrainBlocker.PixelBufferWorld(this, borderBufferPixels);
 
         if (airborne)
         {
@@ -162,7 +165,7 @@ public class Prey : MonoBehaviour
             airVelocity.y = Mathf.Max(airVelocity.y, -maxFallSpeed);
 
             step = TerrainBlocker.Move(transform.position, airVelocity * Time.deltaTime,
-                                       TerrainBlocker.RadiusOf(this), terrainTag, out wallNormal);
+                                       blockRadius, terrainTag, out wallNormal);
 
             // Lose momentum into terrain, like the player
             if (wallNormal != Vector2.zero && Time.deltaTime > 0f)
@@ -182,7 +185,7 @@ public class Prey : MonoBehaviour
             // Underwater: turn smoothly toward the target direction, then move
             currentDirection = Vector2.Lerp(currentDirection, targetDirection, turnSmoothness * Time.deltaTime);
             step = TerrainBlocker.Move(transform.position, currentDirection * currentSpeed * Time.deltaTime,
-                                       TerrainBlocker.RadiusOf(this), terrainTag, out wallNormal);
+                                       blockRadius, terrainTag, out wallNormal);
 
             // Reaching the surface?
             if (transform.position.y + step.y > waterLevelY)
@@ -207,10 +210,27 @@ public class Prey : MonoBehaviour
 
         transform.position += (Vector3)step;
 
-        // Bounce off the border (and the surface) when wandering
-        if (wallNormal != Vector2.zero && !scared)
+        // Bounce or slide off the border (and the surface) so the fish never gets stuck on walls
+        if (wallNormal != Vector2.zero)
         {
-            targetDirection = Vector2.Reflect(targetDirection, wallNormal);
+            if (!scared)
+            {
+                if (Vector2.Dot(targetDirection, wallNormal) < 0f)
+                    targetDirection = Vector2.Reflect(targetDirection, wallNormal);
+                if (Vector2.Dot(currentDirection, wallNormal) < 0f)
+                    currentDirection = Vector2.Reflect(currentDirection, wallNormal);
+
+                // If a maze wall is between the fish and its old startPosition, re-anchor here
+                if (Vector2.Distance(transform.position, startPosition) > wanderRadius * 0.75f)
+                    startPosition = transform.position;
+            }
+            else
+            {
+                if (Vector2.Dot(targetDirection, wallNormal) < 0f)
+                    targetDirection = (targetDirection - Vector2.Dot(targetDirection, wallNormal) * wallNormal + wallNormal * 0.25f).normalized;
+                if (Vector2.Dot(currentDirection, wallNormal) < 0f)
+                    currentDirection = (currentDirection - Vector2.Dot(currentDirection, wallNormal) * wallNormal + wallNormal * 0.25f).normalized;
+            }
         }
 
         // Face the direction of movement

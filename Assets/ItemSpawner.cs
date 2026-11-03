@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 // Spawns copies of prefabs over time, but only while the scene has fewer than a set
@@ -17,8 +18,17 @@ public class ItemSpawner : MonoBehaviour
     public string countTag = "Food";
 
     [Header("When")]
-    [Tooltip("Only spawn while the scene has fewer than this many objects with the tag.")]
+    [Tooltip("Only spawn while the scene has fewer than this many objects with the tag (used when Max Per Shelter is 0).")]
     public int spawnWhileFewerThan = 3;
+
+    [Tooltip("If > 0, limits max objects to (existing shelters * maxPerShelter) instead of Spawn While Fewer Than.")]
+    public int maxPerShelter = 0;
+
+    [Tooltip("Tag used to count active shelters when Max Per Shelter > 0.")]
+    public string shelterTag = "shelter";
+
+    [Tooltip("If true, spawns items up to the initial cap right when the scene starts.")]
+    public bool fillOnStart = false;
 
     [Tooltip("Seconds between spawn checks. At most one object spawns per check.")]
     public float interval = 4f;
@@ -55,6 +65,7 @@ public class ItemSpawner : MonoBehaviour
     private float timer;
     private Transform player;
     private Camera cam;
+    private readonly HashSet<Sprite> prefabSprites = new HashSet<Sprite>();
 
     void Start()
     {
@@ -64,12 +75,66 @@ public class ItemSpawner : MonoBehaviour
         PlayerMovement p = FindAnyObjectByType<PlayerMovement>();
         if (p != null) player = p.transform;
 
+        RebuildPrefabSprites();
+        ClampAreaToCameraBounds();
+
         // FindGameObjectsWithTag throws if the tag doesn't exist, so check once up front.
         try { GameObject.FindGameObjectsWithTag(countTag); }
         catch (UnityException)
         {
             Debug.LogWarning($"{name}: the tag '{countTag}' doesn't exist. Spawner disabled.");
             enabled = false;
+            return;
+        }
+
+        if (prefabs != null && prefabs.Length > 0 &&
+            UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != SceneFlow.MainMenu)
+        {
+            RelocateInvalidExisting();
+
+            if (fillOnStart)
+            {
+                int initialCap = GetMaxAllowed();
+                int current = CountExisting();
+                for (int i = current; i < initialCap; i++)
+                    TrySpawn(allowOnscreen: true);
+            }
+        }
+    }
+
+    void RebuildPrefabSprites()
+    {
+        prefabSprites.Clear();
+        if (prefabs == null) return;
+        foreach (GameObject prefab in prefabs)
+        {
+            if (prefab == null) continue;
+            SpriteRenderer sr = prefab.GetComponentInChildren<SpriteRenderer>();
+            if (sr != null && sr.sprite != null)
+                prefabSprites.Add(sr.sprite);
+        }
+    }
+
+    void ClampAreaToCameraBounds()
+    {
+        GameObject boundsGO = GameObject.Find("CameraBounds");
+        Collider2D col = boundsGO != null ? boundsGO.GetComponent<Collider2D>() : null;
+        if (col == null || col.bounds.size.x <= 0f) return;
+
+        Bounds b = col.bounds;
+        PlayerMovement pm = FindAnyObjectByType<PlayerMovement>();
+        float surfaceY = pm != null ? pm.waterLevelY - 0.35f : 2.8f;
+
+        Vector2 half = areaSize * 0.5f;
+        float xMin = Mathf.Max(areaCenter.x - half.x, b.min.x + 1f);
+        float xMax = Mathf.Min(areaCenter.x + half.x, b.max.x - 1f);
+        float yMin = Mathf.Max(areaCenter.y - half.y, b.min.y + 1f);
+        float yMax = Mathf.Min(areaCenter.y + half.y, Mathf.Min(b.max.y, surfaceY));
+
+        if (xMax > xMin && yMax > yMin)
+        {
+            areaCenter = new Vector2((xMin + xMax) * 0.5f, (yMin + yMax) * 0.5f);
+            areaSize = new Vector2(xMax - xMin, yMax - yMin);
         }
     }
 
@@ -80,27 +145,102 @@ public class ItemSpawner : MonoBehaviour
         timer = interval;
 
         if (prefabs == null || prefabs.Length == 0) return;
-        if (CountExisting() >= spawnWhileFewerThan) return;
+        if (CountExisting() >= GetMaxAllowed()) return;
 
-        TrySpawn();
+        TrySpawn(allowOnscreen: false);
     }
 
-    public int CountExisting() => GameObject.FindGameObjectsWithTag(countTag).Length;
+    public int CountExisting()
+    {
+        if (prefabSprites.Count == 0 && prefabs != null && prefabs.Length > 0)
+            RebuildPrefabSprites();
 
-    bool TrySpawn()
+        GameObject[] all = GameObject.FindGameObjectsWithTag(countTag);
+        if (prefabSprites.Count == 0) return all.Length;
+
+        int count = 0;
+        foreach (GameObject go in all)
+        {
+            if (go == null) continue;
+            SpriteRenderer sr = go.GetComponentInChildren<SpriteRenderer>();
+            if (sr != null && sr.sprite != null && prefabSprites.Contains(sr.sprite))
+                count++;
+        }
+        return count;
+    }
+
+    public int GetMaxAllowed()
+    {
+        if (maxPerShelter > 0 && !string.IsNullOrEmpty(shelterTag))
+        {
+            try
+            {
+                return GameObject.FindGameObjectsWithTag(shelterTag).Length * maxPerShelter;
+            }
+            catch (UnityException) { }
+        }
+        return spawnWhileFewerThan;
+    }
+
+    void RelocateInvalidExisting()
+    {
+        Vector2 half = areaSize * 0.5f;
+        Rect validRect = new Rect(areaCenter.x - half.x, areaCenter.y - half.y, areaSize.x, areaSize.y);
+
+        GameObject[] existing = GameObject.FindGameObjectsWithTag(countTag);
+        foreach (GameObject go in existing)
+        {
+            if (go == null) continue;
+            if (prefabSprites.Count > 0)
+            {
+                SpriteRenderer sr = go.GetComponentInChildren<SpriteRenderer>();
+                if (sr == null || sr.sprite == null || !prefabSprites.Contains(sr.sprite))
+                    continue;
+            }
+
+            GetSpriteSize(go, out float radius, out float pivotToBottom);
+            Vector2 pos = go.transform.position;
+            bool invalid;
+
+            if (placement == Placement.OnSeafloor)
+            {
+                bool insideRock = InsideTerrain(pos);
+                bool hasFloorNear = FindFloor(pos.x, pos.y + 0.5f, pos.y - pivotToBottom - 0.5f, radius, pivotToBottom, out _);
+                invalid = insideRock || !hasFloorNear || !validRect.Contains(pos);
+            }
+            else
+            {
+                invalid = !validRect.Contains(pos) || InsideTerrain(pos) || TouchesTerrain(pos, radius + 0.12f);
+            }
+
+            if (invalid)
+            {
+                for (int attempt = 0; attempt < 60; attempt++)
+                {
+                    if (PickPoint(radius, pivotToBottom, out Vector2 spot) && !IsBlocked(spot, radius))
+                    {
+                        go.transform.position = spot;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    bool TrySpawn(bool allowOnscreen = false)
     {
         GameObject prefab = prefabs[Random.Range(0, prefabs.Length)];
         if (prefab == null) return false;
 
         GetSpriteSize(prefab, out float radius, out float pivotToBottom);
 
-        for (int attempt = 0; attempt < maxAttempts; attempt++)
+        int attempts = Mathf.Max(maxAttempts, 60);
+        for (int attempt = 0; attempt < attempts; attempt++)
         {
             if (!PickPoint(radius, pivotToBottom, out Vector2 point)) continue;
 
-            // The first half of the attempts insist on off-screen spots; the rest take any
-            // valid spot, so a spawn still happens when the camera covers most of the area.
-            bool mustBeOffscreen = preferOffscreen && attempt < maxAttempts / 2;
+            // Enforce off-screen placement when preferOffscreen is enabled (with a small fallback only on final tries).
+            bool mustBeOffscreen = !allowOnscreen && preferOffscreen && attempt < attempts - 3;
             if (mustBeOffscreen && IsOnScreen(point, radius)) continue;
 
             if (player != null && Vector2.Distance(point, player.position) < minDistanceFromPlayer) continue;
@@ -111,13 +251,15 @@ public class ItemSpawner : MonoBehaviour
         }
 
         // Say so in the Console instead of failing silently.
-        Debug.LogWarning($"{name}: couldn't find a free spot in {maxAttempts} tries. " +
+        Debug.LogWarning($"{name}: couldn't find a free spot in {attempts} tries. " +
                          "Check the spawn area (select the spawner to see its box in the Scene view).");
         return false;  // try again next check
     }
 
-    // Picks a random spot in the area. On Seafloor sits the object's base on the floor;
-    // In Water picks a height between the floor and the top of the area.
+    // Picks a random spot in the area. Works for open water and for mazes with tunnels
+    // under solid rock: it picks a random height, skips spots inside rock, then (On
+    // Seafloor) drops to the floor right below the spot, or (In Water) keeps it clear of
+    // the floor below.
     bool PickPoint(float radius, float pivotToBottom, out Vector2 point)
     {
         Vector2 half = areaSize * 0.5f;
@@ -125,34 +267,90 @@ public class ItemSpawner : MonoBehaviour
         float top = areaCenter.y + half.y;
         float bottom = areaCenter.y - half.y;
 
-        bool hasFloor = FindFloor(x, top, bottom, out float floorY);
-
         if (placement == Placement.OnSeafloor)
         {
-            point = new Vector2(x, floorY + pivotToBottom - sinkIntoFloor);
-            return hasFloor;
+            if (FindFloor(x, top, bottom, radius, pivotToBottom, out float floorY))
+            {
+                point = new Vector2(x, floorY + pivotToBottom - sinkIntoFloor);
+                return true;
+            }
+            point = default;
+            return false;
         }
 
-        float minY = (hasFloor ? floorY : bottom) + floorClearance + radius;
-        float maxY = top - radius;
-        point = new Vector2(x, Random.Range(minY, maxY));
-        return minY < maxY;
+        float y = Random.Range(bottom + radius + floorClearance, top - radius);
+        point = new Vector2(x, y);
+
+        // Must be in open water, completely clear of rock walls/ceilings/floors.
+        if (InsideTerrain(point) || TouchesTerrain(point, radius + floorClearance))
+            return false;
+
+        // Also ensure there is a floor below this water tunnel so items never spawn beneath the map.
+        if (FindNearestFloorBelow(x, y, bottom - 3f, out float waterFloorY))
+        {
+            if (point.y < waterFloorY + floorClearance + radius)
+                return false;
+        }
+
+        return point.y < top - radius;
     }
 
-    // Casts straight down from the top of the area and returns the first seafloor hit.
-    bool FindFloor(float x, float top, float bottom, out float floorY)
+    // True if the point is inside solid terrain (a rock wall with a polygon collider).
+    bool InsideTerrain(Vector2 point)
+    {
+        foreach (Collider2D c in Physics2D.OverlapPointAll(point))
+            if (!c.isTrigger && c.CompareTag(terrainTag)) return true;
+        return false;
+    }
+
+    bool TouchesTerrain(Vector2 point, float checkRadius)
+    {
+        foreach (Collider2D c in Physics2D.OverlapCircleAll(point, checkRadius))
+            if (!c.isTrigger && c.CompareTag(terrainTag)) return true;
+        return false;
+    }
+
+    bool FindNearestFloorBelow(float x, float y, float bottom, out float floorY)
     {
         floorY = bottom;
-        RaycastHit2D[] hits = Physics2D.RaycastAll(new Vector2(x, top), Vector2.down, top - bottom);
-        foreach (RaycastHit2D hit in hits)  // sorted nearest first
+        if (y <= bottom) return false;
+        RaycastHit2D[] hits = Physics2D.RaycastAll(new Vector2(x, y), Vector2.down, y - bottom);
+        foreach (RaycastHit2D hit in hits)
         {
-            if (hit.collider.CompareTag(terrainTag))
+            if (hit.collider != null && !hit.collider.isTrigger && hit.collider.CompareTag(terrainTag) && hit.normal.y > 0.25f)
             {
                 floorY = hit.point.y;
                 return true;
             }
         }
         return false;
+    }
+
+    // Casts straight down from a point and returns a valid upward-facing seafloor hit below it.
+    bool FindFloor(float x, float top, float bottom, float radius, float pivotToBottom, out float floorY)
+    {
+        floorY = bottom;
+        if (top <= bottom) return false;
+        RaycastHit2D[] hits = Physics2D.RaycastAll(new Vector2(x, top), Vector2.down, top - bottom);
+        int validCount = 0;
+        for (int i = 0; i < hits.Length; i++)
+        {
+            RaycastHit2D hit = hits[i];
+            if (hit.collider == null || hit.collider.isTrigger || !hit.collider.CompareTag(terrainTag))
+                continue;
+            if (hit.normal.y <= 0.35f)
+                continue;
+
+            Vector2 checkAbove = new Vector2(x, hit.point.y + pivotToBottom + 0.08f);
+            if (InsideTerrain(checkAbove))
+                continue;
+
+            validCount++;
+            // Reservoir sample so both middle-of-maze platforms and tunnel floors below them are chosen equally.
+            if (Random.Range(0, validCount) == 0)
+                floorY = hit.point.y;
+        }
+        return validCount > 0;
     }
 
     // A spot is blocked if it overlaps something solid: coral, prey, other food or

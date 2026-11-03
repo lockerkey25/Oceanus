@@ -7,31 +7,26 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 
 // Adds the menu item "Oceanus > Apply Playtest Fixes (Reef)". One click, then it saves:
-//  1. Seafloor: replaces the Reef's old placeholder floor with the chase's ground art,
-//     tiled across the whole level (every other tile mirrored, so it's seamless), with a
-//     matching floor collider and walls at the level's left and right ends. The old floor
-//     object is only switched off, not deleted.
+//  1. Old Seafloor cleanup: removes/disables any legacy Seafloor or foreground floor object
+//     without touching the Deep Reef Maze or your sky assets.
 //  2. Microplastics: the old black dots become see-through white circles (new art in the
 //     same file), with colliders resized to match. Done in the Reef, the main menu
 //     aquarium and the spawnable prefab.
 //  3. Intro cards: adds ReefTutorial, which introduces predators and microplastics.
-// Running it again is safe: it replaces its own seafloor and tutorial objects.
+// Running it again is safe: it operates on the currently open Reef scene (if already open)
+// so unsaved changes like added sky assets are preserved and saved.
 public static class ReefFixesSetup
 {
     const string ScenesFolder = "Assets/Scenes";
     static string ReefPath => $"{ScenesFolder}/{SceneFlow.Game}.unity";
     static string MenuPath => $"{ScenesFolder}/{SceneFlow.MainMenu}.unity";
 
-    const string GroundPath = "Assets/Chase/ground_strip.png";
     const string MicroplasticPath = "Assets/1c69c72b-dfc9-4501-ab6f-d5261cf7c519.png";
     const string MicroplasticPrefab = "Assets/Prefabs/Spawnable/Trash_Placeholder1.prefab";
     const string TitleFontPath = "Assets/UI/Fonts/PressStart2P-Regular.ttf";
-    const string TerrainTag = "terrain";
     const string SeafloorName = "Seafloor";
+    const string OldForegroundPath = "Assets/foreground.png";
 
-    const float GroundPixelsPerUnit = 160f;  // same size as in the chase
-    const float GroundBottomY = -1.9f;       // just below the lowest the Reef camera shows
-    const float WallTop = 8f;                // walls reach well above the water
     static readonly Color MicroplasticColor = new Color(1f, 1f, 1f, 0.14f);
 
     [MenuItem("Oceanus/Apply Playtest Fixes (Reef)")]
@@ -42,29 +37,27 @@ public static class ReefFixesSetup
             EditorUtility.DisplayDialog("Playtest Fixes", "Press Stop first, then run this again.", "OK");
             return;
         }
-        if (!File.Exists(ReefPath) || !File.Exists(GroundPath))
+        if (!File.Exists(ReefPath))
         {
-            EditorUtility.DisplayDialog("Playtest Fixes", $"Couldn't find {ReefPath} or {GroundPath}.", "OK");
+            EditorUtility.DisplayDialog("Playtest Fixes", $"Couldn't find {ReefPath}.", "OK");
             return;
         }
-        if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
 
-        Sprite ground = ChaseSetup.ImportSprite(GroundPath, GroundPixelsPerUnit, FilterMode.Point, SpriteAlignment.BottomCenter);
-        float[] profile = ChaseSetup.MeasureTopEdge(GroundPath, 64);
+        Scene activeScene = SceneManager.GetActiveScene();
+        bool reefAlreadyOpen = activeScene.path == ReefPath;
+        if (!reefAlreadyOpen && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+
         AssetDatabase.ImportAsset(MicroplasticPath, ImportAssetOptions.ForceUpdate);
         Sprite microplastic = AssetDatabase.LoadAllAssetsAtPath(MicroplasticPath).OfType<Sprite>().FirstOrDefault();
-        if (ground == null || profile == null)
-        {
-            EditorUtility.DisplayDialog("Playtest Fixes", "Couldn't load the ground art.", "OK");
-            return;
-        }
 
         int prefabFixed = FixMicroplasticPrefab(microplastic);
+        SpriteBorderSync.SyncAllTextureSpriteRects();
+        SpriteBorderSync.SyncAllPrefabColliders();
 
-        // Reef: floor, microplastics, tutorial.
-        Scene reef = EditorSceneManager.OpenScene(ReefPath, OpenSceneMode.Single);
-        string floorInfo = ReplaceFloor(ground, profile, out System.Func<float, float> floorAt);
-        int grounded = SnapToFloor(floorAt);
+        // Reef: work directly on the open Reef scene if already loaded so any unsaved sky/scene edits are kept.
+        Scene reef = reefAlreadyOpen ? activeScene : EditorSceneManager.OpenScene(ReefPath, OpenSceneMode.Single);
+        SpriteBorderSync.SyncActiveSceneColliders();
+        string cleanupInfo = DisableOldSeafloor();
         int reefDots = FixMicroplastics(microplastic);
         int biggerPreds = EnlargePredators();
         AddTutorial(microplastic);
@@ -82,102 +75,41 @@ public static class ReefFixesSetup
         }
 
         EditorSceneManager.OpenScene(ReefPath, OpenSceneMode.Single);
-        Debug.Log($"Playtest fixes applied. {floorInfo} Microplastics restyled: {reefDots} in Reef, {menuDots} in MainMenu, " +
-                  $"{prefabFixed} prefab. Set {grounded} coral/food onto the floor. Predators enlarged: {biggerPreds}. Added ReefTutorial (predator + microplastic cards) and Predator Warning (range circles + vignette). " +
+        Debug.Log($"Playtest fixes applied. {cleanupInfo} Synced sprite/collider borders. " +
+                  $"Ecosystem configured (15 shelters & predators, 3:1 prey/shelter, 1s prey cooldown, 1:1 food/shelter, 25-40s / 15-25s shelter decay, 50 microplastic cap @ 2/sec offscreen). " +
+                  $"Microplastics restyled: {reefDots} in Reef, {menuDots} in MainMenu, {prefabFixed} prefab. Predators enlarged: {biggerPreds}. " +
                   (savedReef ? "Scenes saved." : "Saving the Reef failed, press Cmd+S."));
     }
 
-    // ------------------------------------------------------------------ floor
+    // ------------------------------------------------------------------ cleanup
 
-    static string ReplaceFloor(Sprite ground, float[] profile, out System.Func<float, float> floorAt)
+    static string DisableOldSeafloor()
     {
-        // Old floor: terrain-tagged objects with an edge collider. Switched off, not deleted.
-        GameObject[] terrain;
-        try { terrain = GameObject.FindGameObjectsWithTag(TerrainTag); }
-        catch (UnityException) { terrain = new GameObject[0]; }
-
-        Material material = null;
-        string layer = "terrain";
-        int order = 0;
-        int disabled = 0;
-        foreach (GameObject t in terrain)
-        {
-            if (t.name == SeafloorName) continue;
-            if (t.GetComponent<EdgeCollider2D>() == null) continue;
-            SpriteRenderer sr = t.GetComponent<SpriteRenderer>();
-            if (sr != null)
-            {
-                material = sr.sharedMaterial;
-                layer = sr.sortingLayerName;
-                order = sr.sortingOrder;
-            }
-            t.SetActive(false);
-            disabled++;
-        }
+        int removedFloor = 0;
+        int disabledOldFloor = 0;
 
         foreach (GameObject root in SceneManager.GetActiveScene().GetRootGameObjects())
-            if (root.name == SeafloorName) Object.DestroyImmediate(root);
-
-        // Span: the camera bounds, which is what the player can see.
-        float xMin = -23f, xMax = 12f;
-        GameObject bounds = GameObject.Find("CameraBounds");
-        Collider2D boundsCol = bounds != null ? bounds.GetComponent<Collider2D>() : null;
-        if (boundsCol is PolygonCollider2D poly && poly.pathCount > 0)
         {
-            Vector2[] pts = poly.GetPath(0).Select(p => (Vector2)poly.transform.TransformPoint(p + poly.offset)).ToArray();
-            xMin = pts.Min(p => p.x);
-            xMax = pts.Max(p => p.x);
-        }
-        else if (boundsCol != null)
-        {
-            xMin = boundsCol.bounds.min.x;
-            xMax = boundsCol.bounds.max.x;
+            if (root.name == SeafloorName)
+            {
+                Object.DestroyImmediate(root);
+                removedFloor++;
+            }
         }
 
-        GameObject floor = new GameObject(SeafloorName);
-        floor.tag = TerrainTag;
-
-        float tileW = ground.bounds.size.x;
-        float tileH = ground.bounds.size.y;
-        int first = Mathf.FloorToInt((xMin - 1f - xMin) / tileW);
-        int last = Mathf.FloorToInt((xMax + 1f - xMin) / tileW);
-        for (int k = first; k <= last; k++)
+        foreach (SpriteRenderer sr in Object.FindObjectsByType<SpriteRenderer>(FindObjectsInactive.Include))
         {
-            bool mirrored = (k & 1) == 1;
-            GameObject tile = new GameObject("Ground Tile");
-            tile.transform.SetParent(floor.transform, false);
-            tile.transform.position = new Vector3(xMin + (k + 0.5f) * tileW, GroundBottomY, 0f);
-            tile.transform.localScale = new Vector3(mirrored ? -1f : 1f, 1f, 1f);
-            SpriteRenderer sr = tile.AddComponent<SpriteRenderer>();
-            sr.sprite = ground;  // pivot at the bottom center
-            if (material != null) sr.sharedMaterial = material;
-            sr.sortingLayerName = layer;
-            sr.sortingOrder = order;
+            if (sr == null || sr.gameObject == null || sr.sprite == null) continue;
+            string assetPath = AssetDatabase.GetAssetPath(sr.sprite);
+            if (assetPath == OldForegroundPath && sr.gameObject.activeSelf)
+            {
+                sr.gameObject.SetActive(false);
+                EditorUtility.SetDirty(sr.gameObject);
+                disabledOldFloor++;
+            }
         }
 
-        // Collider following the ground's top edge, with walls at both ends.
-        float FloorY(float x)
-        {
-            float f = (x - xMin) / tileW;
-            int k = Mathf.FloorToInt(f);
-            float u = f - k;
-            if ((k & 1) == 1) u = 1f - u;
-            float p = u * (profile.Length - 1);
-            int i = Mathf.Clamp((int)p, 0, profile.Length - 2);
-            return GroundBottomY + Mathf.Lerp(profile[i], profile[i + 1], p - i) * tileH;
-        }
-
-        var points = new List<Vector2> { new Vector2(xMin, WallTop) };
-        const float step = 0.1f;
-        for (float x = xMin; x < xMax; x += step) points.Add(new Vector2(x, FloorY(x)));
-        points.Add(new Vector2(xMax, FloorY(xMax)));
-        points.Add(new Vector2(xMax, WallTop));
-
-        EdgeCollider2D edge = floor.AddComponent<EdgeCollider2D>();
-        edge.SetPoints(points);
-        floorAt = FloorY;
-
-        return $"Seafloor replaced (x {xMin:0.#} to {xMax:0.#}, {last - first + 1} tiles, old floor switched off: {disabled}).";
+        return $"Cleaned up legacy floor (removed {removedFloor} Seafloor object(s), disabled {disabledOldFloor} old foreground object(s)).";
     }
 
     // Bigger predators, so they read as a threat. Uses a fixed base size per kind of
@@ -202,40 +134,15 @@ public static class ReefFixesSetup
             float sx = Mathf.Sign(t.localScale.x == 0f ? 1f : t.localScale.x);
             t.localScale = new Vector3(b.x * PredatorScale * sx, b.y * PredatorScale, t.localScale.z);
             p.maxScale = Mathf.Max(p.maxScale, b.y * PredatorScale * 2f);
+            if (p.GetComponent<Rigidbody2D>() == null)
+            {
+                Rigidbody2D rb = p.gameObject.AddComponent<Rigidbody2D>();
+                rb.bodyType = RigidbodyType2D.Kinematic;
+            }
             EditorUtility.SetDirty(p);
             n++;
         }
         return n;
-    }
-
-    // Coral and seaweed were placed on the old floor. Sit each one on the new floor,
-    // roots slightly sunk in, using the floor height under its middle.
-    static int SnapToFloor(System.Func<float, float> floorAt)
-    {
-        int moved = 0;
-        foreach (string tag in new[] { "shelter", "Food" })
-        {
-            GameObject[] objects;
-            try { objects = GameObject.FindGameObjectsWithTag(tag); }
-            catch (UnityException) { continue; }
-
-            foreach (GameObject go in objects)
-            {
-                if (go.transform.parent != null) continue;
-                SpriteRenderer sr = go.GetComponent<SpriteRenderer>();
-                if (sr == null || sr.sprite == null) continue;
-
-                Bounds b = sr.bounds;
-                float sink = Mathf.Min(0.12f, b.size.y * 0.08f);
-                float floor = Mathf.Min(floorAt(b.min.x + b.size.x * 0.25f), floorAt(b.center.x), floorAt(b.max.x - b.size.x * 0.25f));
-                float dy = floor - sink - b.min.y;
-                if (Mathf.Abs(dy) < 0.005f) continue;
-                go.transform.position += new Vector3(0f, dy, 0f);
-                EditorUtility.SetDirty(go.transform);
-                moved++;
-            }
-        }
-        return moved;
     }
 
     // ------------------------------------------------------------------ microplastics
@@ -313,5 +220,108 @@ public static class ReefFixesSetup
             Object.DestroyImmediate(old.gameObject);
         PredatorWarning warning = new GameObject("Predator Warning").AddComponent<PredatorWarning>();
         warning.player = tutorial.player;
+
+        EcosystemKeeper keeper = Object.FindAnyObjectByType<EcosystemKeeper>(FindObjectsInactive.Include);
+        if (keeper == null)
+            keeper = new GameObject("Ecosystem").AddComponent<EcosystemKeeper>();
+        keeper.spawnCoralsAndPredatorsOnStart = true;
+        keeper.coralCount = 15;
+        keeper.coralSizeVariation = 0.1f;
+        keeper.terrainTag = "terrain";
+        keeper.initialPreyCount = 45;
+        keeper.preyCount = 0;
+        keeper.preyPerShelter = 3;
+        keeper.shelterTag = "shelter";
+        keeper.respawnDelay = 1f;
+        keeper.preferOffscreen = true;
+        EditorUtility.SetDirty(keeper);
+
+        Vector2 reefAreaCenter = new Vector2(0.4f, -8.61665f);
+        Vector2 reefAreaSize = new Vector2(44.8f, 22.9333f);
+        GameObject boundsGO = GameObject.Find("CameraBounds");
+        Collider2D camCol = boundsGO != null ? boundsGO.GetComponent<Collider2D>() : null;
+        if (camCol != null && camCol.bounds.size.x > 0f)
+        {
+            Bounds b = camCol.bounds;
+            float surface = tutorial.player != null ? tutorial.player.waterLevelY : 3.095f;
+            float left = b.min.x + 0.5f;
+            float right = b.max.x - 0.5f;
+            float top = Mathf.Min(b.max.y - 0.5f, surface - 0.3f);
+            float bottom = b.min.y + 0.5f;
+            reefAreaCenter = new Vector2((left + right) * 0.5f, (top + bottom) * 0.5f);
+            reefAreaSize = new Vector2(right - left, top - bottom);
+        }
+
+        ItemSpawner microplasticSpawner = null;
+        foreach (ItemSpawner spawner in Object.FindObjectsByType<ItemSpawner>(FindObjectsInactive.Include))
+        {
+            spawner.areaCenter = reefAreaCenter;
+            spawner.areaSize = reefAreaSize;
+            spawner.terrainTag = "terrain";
+
+            if (spawner.countTag == "Food")
+            {
+                spawner.maxPerShelter = 1;
+                spawner.shelterTag = "shelter";
+                spawner.fillOnStart = true;
+                spawner.placement = ItemSpawner.Placement.OnSeafloor;
+            }
+            else if (spawner.gameObject.name == "Microplastic Spawner")
+            {
+                microplasticSpawner = spawner;
+            }
+            EditorUtility.SetDirty(spawner);
+        }
+
+        GameObject microPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(MicroplasticPrefab);
+        if (microPrefab != null)
+        {
+            if (microplasticSpawner == null)
+            {
+                GameObject mpGo = GameObject.Find("Microplastic Spawner");
+                if (mpGo == null) mpGo = new GameObject("Microplastic Spawner");
+                microplasticSpawner = mpGo.GetComponent<ItemSpawner>();
+                if (microplasticSpawner == null) microplasticSpawner = mpGo.AddComponent<ItemSpawner>();
+            }
+            microplasticSpawner.prefabs = new[] { microPrefab };
+            microplasticSpawner.countTag = "Trash";
+            microplasticSpawner.spawnWhileFewerThan = 50;
+            microplasticSpawner.maxPerShelter = 0;
+            microplasticSpawner.fillOnStart = false;
+            microplasticSpawner.interval = 0.5f;
+            microplasticSpawner.firstDelay = 0.5f;
+            microplasticSpawner.placement = ItemSpawner.Placement.InWater;
+            microplasticSpawner.areaCenter = reefAreaCenter;
+            microplasticSpawner.areaSize = reefAreaSize;
+            microplasticSpawner.terrainTag = "terrain";
+            microplasticSpawner.floorClearance = 0.3f;
+            microplasticSpawner.preferOffscreen = true;
+            microplasticSpawner.minDistanceFromPlayer = 2f;
+            microplasticSpawner.maxAttempts = 30;
+            EditorUtility.SetDirty(microplasticSpawner);
+        }
+
+        try
+        {
+            foreach (GameObject coral in GameObject.FindGameObjectsWithTag("shelter"))
+            {
+                if (coral.GetComponent<ShelterDecay>() == null)
+                    coral.AddComponent<ShelterDecay>();
+            }
+        }
+        catch (UnityException) { }
+
+        foreach (ShelterDecay decay in Object.FindObjectsByType<ShelterDecay>(FindObjectsInactive.Include))
+        {
+            decay.greyTimeRange = new Vector2(25f, 40f);
+            decay.breakTimeRange = new Vector2(15f, 25f);
+            EditorUtility.SetDirty(decay);
+        }
+
+        foreach (Prey p in Object.FindObjectsByType<Prey>(FindObjectsInactive.Include))
+        {
+            p.borderBufferPixels = 1f;
+            EditorUtility.SetDirty(p);
+        }
     }
 }

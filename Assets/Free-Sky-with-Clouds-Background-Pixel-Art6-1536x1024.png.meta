@@ -118,10 +118,10 @@ TextureImporter:
       name: Free-Sky-with-Clouds-Background-Pixel-Art6-1536x1024_0
       rect:
         serializedVersion: 2
-        x: 31
-        y: 97
-        width: 1474
-        height: 830
+        x: 32
+        y: 98
+        width: 1472
+        height: 828
       alignment: 0
       pivot: {x: 0, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}

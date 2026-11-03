@@ -137,10 +137,19 @@ public class MainMenu : MonoBehaviour
         OpenPanel(() => optionsMenu.Open());
     }
 
-    // Hand control back to the main menu list when a panel closes.
+    // Hand control back to the main menu list when a panel closes. Waits one frame, so the
+    // key press or click that closed the panel (Enter on BACK, a click) isn't also read by
+    // the main menu, which would pick the same button again and reopen the panel.
     void OnPanelClosed()
     {
-        if (selector != null) selector.interactable = true;
+        if (leaving) return;
+        StartCoroutine(EnableSelectorNextFrame());
+    }
+
+    IEnumerator EnableSelectorNextFrame()
+    {
+        yield return null;
+        if (selector != null && !leaving) selector.interactable = true;
     }
 
     void OnRegionChosen(string region)

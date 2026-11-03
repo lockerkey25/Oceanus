@@ -522,6 +522,11 @@ MonoBehaviour:
   maxReach: 5.6
   overshoot: 0.4
   exitAcceleration: 9
+  showLungeLine: 1
+  lungeLineColor: {r: 1, g: 0.15, b: 0.1, a: 0.8}
+  lungeLineThickness: 0.04
+  lungeDash: 0.22
+  lungeGap: 0.14
   biteEnabled: 1
 --- !u!212 &186065209
 SpriteRenderer:
@@ -844,7 +849,7 @@ MonoBehaviour:
   factor: 1.45
   baselineY: -2.15
   spacing: {x: 8, y: 15}
-  height: {x: 1, y: 1.6}
+  height: {x: 0.8, y: 1.3}
   color: {r: 0.01, g: 0.04, b: 0.09, a: 0.92}
   material: {fileID: 2100000, guid: a97c105638bdf8b4a8650670310a4cd3, type: 2}
   sortingLayer: overlay
@@ -2622,6 +2627,10 @@ MonoBehaviour:
   fillStart: 0.27
   fillEnd: 0.92
   fillImage: {fileID: 0}
+  pulseOnHunger: 1
+  shakeStrength: 7
+  pulseTime: 0.35
+  pulseColor: {r: 1, g: 0.55, b: 0.45, a: 1}
 --- !u!114 &1082383807
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -3384,6 +3393,8 @@ MonoBehaviour:
   topMargin: 0.25
   openWaterTime: 16
   trashFlashRate: 1.2
+  trashFlashColor: {r: 1, g: 0.1, b: 0.1, a: 1}
+  foodFlashColor: {r: 0.25, g: 1, b: 0.35, a: 1}
   trashDim: 0.7
   dimSortingLayer: overlay
   dimSortingOrder: 50
@@ -3402,6 +3413,7 @@ MonoBehaviour:
   nextScene: Reef
   safeText: ESCAPED!
   placeholderHint: '[CUTSCENE PLACEHOLDER]'
+  showDistanceCounter: 0
 --- !u!4 &1485974487
 Transform:
   m_ObjectHideFlags: 0
@@ -3813,6 +3825,7 @@ MonoBehaviour:
   vignette: {fileID: 1921404394}
   edgeWarning: {fileID: 149312296}
   maxVignette: 0.75
+  warningOpacity: 0.55
   prompt: {fileID: 1477305295}
   dim: {fileID: 1484017102}
   promptTitle: {fileID: 2095027406}
@@ -3832,19 +3845,26 @@ MonoBehaviour:
     fill: {fileID: 569005505}
   cardOpacity: 0.55
   dimOpacity: 0.25
-  keyUp: {r: 1, g: 1, b: 1, a: 1}
-  keyDown: {r: 0.2, g: 0.5, b: 0.82, a: 1}
+  useCatalogNames: 1
+  pictureExtraWidth: 130
+  keyFace: {r: 0.17, g: 0.2, b: 0.25, a: 1}
+  keyFacePressed: {r: 0.3, g: 0.35, b: 0.42, a: 1}
+  keyOutline: {r: 0.78, g: 0.84, b: 0.9, a: 1}
+  keyLabel: {r: 0.95, g: 0.97, b: 1, a: 1}
   cardWidth: 640
   swimLayout: {x: 370, y: 135, z: 10, w: -130}
   dashLayout: {x: 300, y: 100, z: 5, w: -95}
   trashLayout: {x: 190, y: 45, z: 0, w: -38}
   shelterLayout: {x: 190, y: 45, z: 0, w: -38}
+  foodLayout: {x: 190, y: 45, z: 0, w: -38}
   swimTitle: SWIM
   swimBody: 
   dashTitle: DASH!
   dashBody: 'Press SPACE to burst forward.
 
     Dash when its mouth opens.'
+  foodTitle: FOOD
+  foodBody: Seaweed restores your HP.
   trashTitle: TRASH!
   trashBody: Trash will decrease your HP.
   shelterTitle: SHELTER!
@@ -4358,7 +4378,7 @@ MonoBehaviour:
   factor: 0.5
   baselineY: -1.05
   spacing: {x: 1.8, y: 4.5}
-  height: {x: 1, y: 2.2}
+  height: {x: 0.6, y: 1.2}
   color: {r: 0.07, g: 0.22, b: 0.36, a: 0.9}
   material: {fileID: 2100000, guid: a97c105638bdf8b4a8650670310a4cd3, type: 2}
   sortingLayer: bg
@@ -5064,26 +5084,26 @@ PolygonCollider2D:
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
     pivot: {x: 0.5, y: 0.5}
-    oldSize: {x: 0.5333, y: 0.4333}
-    newSize: {x: 0.5333, y: 0.4333}
+    oldSize: {x: 0.53333336, y: 0.43333334}
+    newSize: {x: 0.64, y: 0.64}
     adaptiveTilingThreshold: 0.5
     drawMode: 0
     adaptiveTiling: 0
   m_AutoTiling: 0
   m_Points:
     m_Paths:
-    - - {x: -0.23333, y: 0.05000}
+    - - {x: -0.23333, y: 0.05}
       - {x: -0.16667, y: 0.16667}
-      - {x: -0.15000, y: 0.18333}
-      - {x: -0.05000, y: 0.18333}
-      - {x: 0.05000, y: 0.15000}
-      - {x: 0.10000, y: 0.11667}
-      - {x: 0.15000, y: 0.06667}
+      - {x: -0.15, y: 0.18333}
+      - {x: -0.05, y: 0.18333}
+      - {x: 0.05, y: 0.15}
+      - {x: 0.1, y: 0.11667}
+      - {x: 0.15, y: 0.06667}
       - {x: 0.23333, y: -0.03333}
-      - {x: 0.23333, y: -0.05000}
+      - {x: 0.23333, y: -0.05}
       - {x: 0.21667, y: -0.06667}
       - {x: 0.03333, y: -0.18333}
-      - {x: -0.15000, y: -0.18333}
+      - {x: -0.15, y: -0.18333}
       - {x: -0.16667, y: -0.16667}
       - {x: -0.23333, y: -0.06667}
   m_UseDelaunayMesh: 1
@@ -5166,7 +5186,7 @@ MonoBehaviour:
   returnTime: 0.7
   returnBrake: 10
   foodTag: Food
-  growthPerFood: 0.1
+  growthPerFood: 0
   maxFoodScale: 3
   foodEaten: 0
   healPerFood: 15
@@ -5176,7 +5196,7 @@ MonoBehaviour:
   deathRollTime: 0.6
   deathFloatTime: 1.3
   trashTag: Trash
-  shrinkPerTrash: 0.005
+  shrinkPerTrash: 0
   minTrashScale: 0.3
   trashEaten: 0
   floatAmplitude: 0.03
@@ -5210,13 +5230,20 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: '::'
   size: {x: 0.5, y: 0.06}
-  gapBelow: -0.17
+  gapBelow: 0
   backColor: {r: 0.03, g: 0.08, b: 0.17, a: 0.85}
   fillColor: {r: 0.3, g: 0.7, b: 1, a: 1}
-  readyColor: {r: 1, g: 1, b: 1, a: 1}
-  hideWhenReady: 1
+  flashColor: {r: 1, g: 1, b: 1, a: 1}
+  glowColor: {r: 0.3, g: 0.7, b: 1, a: 1}
+  hideWhenFull: 1
   fadeTime: 0.12
-  readyFlashTime: 0.25
+  drainSpeed: 8
+  readyHoldTime: 0.3
+  readyPop: 0.2
+  glowStrength: 0.55
+  glowPulseSpeed: 12
+  bubblesPerSecond: 28
+  bubbleColor: {r: 0.8, g: 0.93, b: 1, a: 0.9}
   sortingLayer: overlay
   sortingOrder: 20
 --- !u!1 &2095027403
