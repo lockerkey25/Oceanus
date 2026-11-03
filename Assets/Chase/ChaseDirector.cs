@@ -333,7 +333,7 @@ public class ChaseDirector : MonoBehaviour
         ui.ShowPrompt(ChaseTutorialUI.Prompt.Swim);
 
         // Resume on the first swim key (after a moment, so the card is actually read).
-        while (!(ui.PromptAge > 0.4f && (ContinueIndicator.Pressed() || AnyPressed(Key.W, Key.A, Key.S, Key.D)))) yield return null;
+        while (!(ui.PromptAge > 0.4f && AnyPressed(Key.W, Key.A, Key.S, Key.D))) yield return null;
 
         ui.HidePrompt();
         chaseCamera.size = chaseZoom;
@@ -499,7 +499,7 @@ public class ChaseDirector : MonoBehaviour
         chaseCamera.size = promptZoom;
         ui.ShowPrompt(ChaseTutorialUI.Prompt.Dash);
 
-        while (!(ui.PromptAge > 0.4f && ContinueIndicator.Pressed()))  // Space, Enter or any key dashes
+        while (!(ui.PromptAge > 0.4f && Keyboard.current != null && Keyboard.current.spaceKey.wasPressedThisFrame))  // only Space dashes
             yield return null;
 
         // Dash! Forward, and a little up or down if the player is steering.

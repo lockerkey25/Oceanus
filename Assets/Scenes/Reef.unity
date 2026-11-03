@@ -18806,10 +18806,12 @@ MonoBehaviour:
   useCatalogNames: 1
   showPredatorCard: 1
   predatorTitle: PREDATORS!
-  predatorBody: Hide in the coral.
+  predatorBody: 'Will chase you.
+
+    Hide in coral reefs.'
   showMicroplasticCard: 1
   microplasticTitle: MICROPLASTICS!
-  microplasticBody: Costs HP. Avoid.
+  microplasticBody: Decreases HP.
   flashColor: {r: 1, g: 0.1, b: 0.1, a: 1}
   flashRate: 1.2
   dim: 0.7

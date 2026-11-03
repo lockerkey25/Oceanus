@@ -75,7 +75,7 @@ public class ChaseTutorialUI : MonoBehaviour
     public string foodTitle = "FOOD";
     [TextArea] public string foodBody = "Restores HP.";
     public string trashTitle = "TRASH!";
-    [TextArea] public string trashBody = "Costs HP.";
+    [TextArea] public string trashBody = "Decreases HP.";
     public string shelterTitle = "SHELTER!";
     [TextArea] public string shelterBody = "Hide in the coral.";
 
@@ -209,6 +209,9 @@ public class ChaseTutorialUI : MonoBehaviour
         Sprite pic = entry != null ? Catalog.IconFor(entry) : null;
         bool hasPicture = pic != null;
         cardEntry = entry;
+        // The key lessons (swim, dash) carry on when you press the key they teach, so no ENTER mark.
+        Transform cont = prompt.transform.Find("Continue");
+        if (cont != null) cont.gameObject.SetActive(kind != Prompt.Swim && kind != Prompt.Dash);
         if (learnMore != null) learnMore.gameObject.SetActive(entry != null);
         float extra = hasPicture ? pictureExtraWidth : 0f;
         if (promptTitle != null) promptTitle.text = title;

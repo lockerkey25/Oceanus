@@ -91,6 +91,9 @@ public class PlayerMovement : MonoBehaviour, IDashCooldown  // NEW: lets the Das
     private bool comboReady;
     private float cooldownMax;
     private int dashCount;
+    [Tooltip("A Space press this soon before the dash is ready is remembered and fires the moment it is, so quick presses don't get lost.")]
+    public float dashBufferTime = 0.25f;
+    private float dashBufferTimer;
     private float size;
     private int facing = 1;       // 1 = right, -1 = left
     private float tiltAngle;      // current z rotation, in degrees
@@ -215,19 +218,24 @@ public class PlayerMovement : MonoBehaviour, IDashCooldown  // NEW: lets the Das
         // ahead in the direction the fish is facing if no direction is held.
         bool dashInput = inputEnabled && keyboard.spaceKey.wasPressedThisFrame;
 
-        if (dashInput && cooldownTimer <= 0f)
+        if (dashInput) dashBufferTimer = dashBufferTime;
+        else dashBufferTimer -= Time.deltaTime;
+        if (!inputEnabled) dashBufferTimer = 0f;
+        bool dashWanted = dashBufferTimer > 0f;
+        if (dashWanted && cooldownTimer <= 0f)
         {
             dashDirection = move != Vector3.zero ? move : new Vector3(facing, 0f, 0f);
             dashTimer = dashDuration;
             cooldownTimer = dashCooldown;
             cooldownMax = dashCooldown;
             dashCount++;
+            dashBufferTimer = 0f;
             comboReady = doubleDash;      // a second dash is allowed for a short moment
             comboTimer = doubleDashWindow;
             AudioManager.PlayDash();
             Dashed?.Invoke();
         }
-        else if (dashInput && comboReady)
+        else if (dashWanted && comboReady)
         {
             // Second dash of the pair. The wait before the next pair is two cooldowns counted
             // from the first dash, so dashes per second stay the same as with a single dash.
@@ -235,6 +243,7 @@ public class PlayerMovement : MonoBehaviour, IDashCooldown  // NEW: lets the Das
             dashTimer = dashDuration;
             cooldownTimer += dashCooldown;
             cooldownMax = cooldownTimer;
+            dashBufferTimer = 0f;
             comboReady = false;
             dashCount++;
             AudioManager.PlayDash();

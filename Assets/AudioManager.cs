@@ -198,6 +198,7 @@ public class AudioManager : MonoBehaviour
         if (musicSource.isPlaying && musicSource.clip == clip) return;
 
         musicSource.clip = clip;
+        musicSource.loop = true;
         musicSource.Play();
     }
 
@@ -240,6 +241,7 @@ public class AudioManager : MonoBehaviour
         if (Instance.musicFade != null) { Instance.StopCoroutine(Instance.musicFade); Instance.musicFade = null; }
         Instance.musicSource.clip = c;
         Instance.musicSource.volume = Instance.BaseMusicVolume;
+        Instance.musicSource.loop = true;
         Instance.musicSource.Play();
     }
     // Fades the music out and stops it. With thenAmbience, the reef ambience fades in afterwards.
@@ -278,6 +280,7 @@ public class AudioManager : MonoBehaviour
         if (!musicSource.isPlaying || musicSource.clip != clip)
         {
             musicSource.clip = clip;
+            musicSource.loop = true;
             musicSource.Play();
         }
         for (float t = 0f; t < inSeconds; t += Time.unscaledDeltaTime)

@@ -3864,7 +3864,7 @@ MonoBehaviour:
   foodTitle: FOOD
   foodBody: Restores HP.
   trashTitle: TRASH!
-  trashBody: Costs HP.
+  trashBody: Decreases HP.
   shelterTitle: SHELTER!
   shelterBody: Hide in the coral.
   hudRevealTime: 0.6
