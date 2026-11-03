@@ -154,4 +154,22 @@ public static class OceanusDevToggles
         Progress.ResetAll(SceneFlow.Chase, SceneFlow.Game, "Overfishing", "Oceanus");
         Debug.Log("Dev: Catalog, stage completions and Endless bests were reset.");
     }
+
+    const string TitleCardMenu = "Oceanus/Dev/Play Title Card When Reef Starts";
+
+    [MenuItem(TitleCardMenu, false, 232)]
+    static void ToggleTitleCard()
+    {
+        bool on = !EditorPrefs.GetBool(SceneFlow.DevForceTitleCardKey, false);
+        EditorPrefs.SetBool(SceneFlow.DevForceTitleCardKey, on);
+        Debug.Log(on ? "Dev: the OCEANUS title card plays every time the Reef loads."
+                     : "Dev: the title card only plays after finishing the shark chase.");
+    }
+
+    [MenuItem(TitleCardMenu, true)]
+    static bool ToggleTitleCardCheck()
+    {
+        Menu.SetChecked(TitleCardMenu, EditorPrefs.GetBool(SceneFlow.DevForceTitleCardKey, false));
+        return true;
+    }
 }

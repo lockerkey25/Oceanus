@@ -304,7 +304,7 @@ public static class MainMenuSetup
     {
         Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
-        GameObject camGO = new GameObject("Main Camera", typeof(Camera));
+        GameObject camGO = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener));
         camGO.tag = "MainCamera";
         camGO.transform.position = new Vector3(0f, 0f, -10f);
         Camera cam = camGO.GetComponent<Camera>();

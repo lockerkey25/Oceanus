@@ -187,6 +187,7 @@ public class AudioManager : MonoBehaviour
     // does nothing, so moving from the menu to the game doesn't restart the ambience.
     public void PlayMusic(AudioClip clip)
     {
+        if (MusicLocked) return;
         if (clip == null || musicSource == null) return;
         if (musicSource.isPlaying && musicSource.clip == clip) return;
 
@@ -194,6 +195,53 @@ public class AudioManager : MonoBehaviour
         musicSource.Play();
     }
 
+    // While true, PlayMusic / PlayAmbience are ignored. The title card uses this so the
+    // Reef's own MusicStarter can't cut the theme off. FadeMusicTo still works.
+    public static bool MusicLocked;
+    private Coroutine musicFade;
+    private float BaseMusicVolume => mixer != null ? 1f : (musicEnabled ? musicVolume : 0f);
+    // Fades the current music out, then the given track in (looping). Ignores MusicLocked.
+    public static void FadeMusicTo(AudioClip clip, float outSeconds, float inSeconds)
+    {
+        if (Instance == null || clip == null || Instance.musicSource == null) return;
+        if (Instance.musicFade != null) Instance.StopCoroutine(Instance.musicFade);
+        Instance.musicFade = Instance.StartCoroutine(Instance.FadeMusicRoutine(clip, outSeconds, inSeconds));
+    }
+    // Like FadeMusicTo, but does nothing if that track is already playing (no dip on reloads).
+    public static void EnsureMusic(AudioClip clip, float outSeconds, float inSeconds)
+    {
+        if (Instance == null || clip == null || Instance.musicSource == null) return;
+        if (Instance.musicSource.isPlaying && Instance.musicSource.clip == clip) return;
+        FadeMusicTo(clip, outSeconds, inSeconds);
+    }
+    public static void FadeToAmbience(float outSeconds, float inSeconds)
+    {
+        if (Instance != null) FadeMusicTo(Instance.underwaterAmbience, outSeconds, inSeconds);
+    }
+    // The theme used for the title card (same track as the main menu for now).
+    public static AudioClip TitleTheme => Resources.Load<AudioClip>("Music/menu_theme");
+    System.Collections.IEnumerator FadeMusicRoutine(AudioClip clip, float outSeconds, float inSeconds)
+    {
+        float from = musicSource.isPlaying ? musicSource.volume : 0f;
+        for (float t = 0f; t < outSeconds; t += Time.unscaledDeltaTime)
+        {
+            musicSource.volume = Mathf.Lerp(from, 0f, t / outSeconds);
+            yield return null;
+        }
+        musicSource.volume = 0f;
+        if (!musicSource.isPlaying || musicSource.clip != clip)
+        {
+            musicSource.clip = clip;
+            musicSource.Play();
+        }
+        for (float t = 0f; t < inSeconds; t += Time.unscaledDeltaTime)
+        {
+            musicSource.volume = Mathf.Lerp(0f, BaseMusicVolume, t / inSeconds);
+            yield return null;
+        }
+        musicSource.volume = BaseMusicVolume;
+        musicFade = null;
+    }
     public void StopMusic()
     {
         if (musicSource != null) musicSource.Stop();
@@ -294,6 +342,7 @@ public class AudioManager : MonoBehaviour
     {
         bank.Clear();
         lastPlayed.Clear();
+        MusicLocked = false;
         Instance = null;
     }
 

@@ -43,8 +43,12 @@ public static class SceneFlow
 
     // Domain reload is off in this project, so statics survive pressing Stop.
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetOnPlay() => ClearEndless();
+    static void ResetOnPlay() { ClearEndless(); TitleCardPending = false; }
 
+    // Set by the chase ending; the Reef reads it to play the OCEANUS title card once.
+    public static bool TitleCardPending;
+    public const string DevForceTitleCardKey = "Oceanus.Dev.ForceTitleCard";   // EditorPrefs, editor only
+    public static bool DevForceTitleCard => EditorPref(DevForceTitleCardKey);
     public static bool DevSkipChase => EditorPref(DevSkipChaseKey);
     public static bool DevSkipChaseTutorial => EditorPref(DevSkipChaseTutorialKey);
 

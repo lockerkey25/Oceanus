@@ -106,6 +106,15 @@ public class ChaseDirector : MonoBehaviour
     [Tooltip("Scene loaded after the cutscene.")]
     public string nextScene = "Reef";
     public string safeText = "ESCAPED!";
+    [Tooltip("After the chase: the fish swims out to the right, a bubble wipe covers the screen, and the Reef opens with the OCEANUS title card. Off = plain fade to black.")]
+    public bool titleCardAfterChase = true;
+    [Tooltip("Seconds the fish swims off before the bubble wipe starts.")]
+    public float swimOutSeconds = 1.6f;
+    [Tooltip("Extra speed of the fish on top of the camera scrolling (world units per second).")]
+    public float swimOutFishSpeed = 3.5f;
+    public float swimOutCameraSpeed = 3f;
+    [Tooltip("Seconds for the bubbles to cover the screen.")]
+    public float wipeSeconds = 1.1f;
     public string placeholderHint = "[CUTSCENE PLACEHOLDER]";
 
     private Stage stage = Stage.Intro;
@@ -644,11 +653,45 @@ public class ChaseDirector : MonoBehaviour
         ui.Hint(firstClear ? "ENDLESS MODE UNLOCKED" : placeholderHint, 3f);
         yield return new WaitForSeconds(2.2f);
 
+        if (titleCardAfterChase)
+        {
+            yield return SwimOutAndWipe();
+            Time.timeScale = 1f;
+            SceneManager.LoadScene(nextScene);
+            yield break;
+        }
+
         // Fade out and load the next level.
         ui.FadeTo(1f, 1f);
         yield return new WaitForSecondsRealtime(1.2f);
         Time.timeScale = 1f;
         SceneManager.LoadScene(nextScene);
+    }
+
+    // The fish leaves the coral and swims off to the right while the camera scrolls on, the
+    // title theme fades in, and a bubble wipe sweeps across and covers the screen. The Reef
+    // then plays the OCEANUS title card from under the same bubbles (see TitleCardSequence).
+    IEnumerator SwimOutAndWipe()
+    {
+        SceneFlow.TitleCardPending = true;
+        AudioManager.MusicLocked = true;
+        AudioManager.FadeMusicTo(AudioManager.TitleTheme, 0.8f, 2.5f);
+
+        speedTarget = swimOutCameraSpeed;
+        float swimTime = 0f;
+        player.constrainPosition = p =>
+        {
+            swimTime += Time.deltaTime;
+            float push = Mathf.Lerp(0.8f, swimOutFishSpeed, Mathf.Clamp01(swimTime / 1.2f));
+            float bob = Mathf.Sin(swimTime * 3f) * 0.25f;
+            return p + new Vector2(chaseCamera.speed + push, bob) * Time.deltaTime;
+        };
+
+        yield return new WaitForSeconds(swimOutSeconds);
+
+        BubbleWipe wipe = BubbleWipe.Get();
+        yield return wipe.Cover(wipeSeconds);
+        yield return new WaitForSecondsRealtime(0.15f);
     }
 
     Transform SpawnCoral(float x)

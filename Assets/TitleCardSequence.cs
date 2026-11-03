@@ -1,0 +1,528 @@
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+// The OCEANUS title card at the start of the Reef (stage 2), right after the shark chase.
+//   1. The chase ends with a bubble wipe that covers the screen. The Reef loads under it.
+//   2. The bubbles pop and show the sky with cinematic bars. OCEANUS slams in letter by
+//      letter, the title theme swells.
+//   3. The camera rolls down out of the sky, splashes through the water line, and settles
+//      on the fish. The bars open, the HUD slides back and the player gets control.
+// Nothing here is saved in the scene: the sequence builds itself when the Reef loads
+// (see Hook), and only after the chase (SceneFlow.TitleCardPending) or when the dev
+// toggle "Oceanus > Dev > Play Title Card When Reef Starts" is on.
+// Everything is a public field below so it is easy to tune.
+public class TitleCardSequence : MonoBehaviour
+{
+    [Header("Text")]
+    public string title = "OCEANUS";
+    public int titleSize = 150;
+    public Color titleColor = Color.white;
+    public Color shadowColor = new Color(0.02f, 0.12f, 0.3f, 1f);
+    [Header("Fish drop point")]
+    [Tooltip("The fish is placed here (X) when the title card plays, so the camera lands inside the map instead of past its left edge. Y is kept.")]
+    public bool moveFishToDrop = true;
+    public float dropX = -14.5f;
+    [Header("Camera")]
+    [Tooltip("Height of the camera at the start, up in the sky (world units).")]
+    public float skyY = 8f;
+    [Tooltip("Camera zoom (orthographic size) at the start. It pulls back to the normal size while rolling down.")]
+    public float startSize = 2.4f;
+    [Header("Timing (seconds)")]
+    public float revealSeconds = 1.3f;
+    public float titleDelay = 0.55f;
+    public float letterStagger = 0.09f;
+    public float holdSeconds = 3.2f;
+    public float rollSeconds = 5.5f;
+    [Header("Cinematic")]
+    public float letterboxHeight = 130f;
+    public float skipDelay = 0.8f;
+
+    // ------------------------------------------------------------------ hook
+    // Domain reload is off in this project, so unsubscribe before subscribing.
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void Hook()
+    {
+        SceneManager.sceneLoaded -= OnSceneLoaded;
+        SceneManager.sceneLoaded += OnSceneLoaded;
+    }
+
+    static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        bool pending = SceneFlow.TitleCardPending;
+        SceneFlow.TitleCardPending = false;
+        bool isReef = scene.name == SceneFlow.Game;
+        if (isReef && (pending || SceneFlow.DevForceTitleCard))
+        {
+            new GameObject("Title Card Sequence").AddComponent<TitleCardSequence>();
+            return;
+        }
+        // The title theme plays for the whole Reef stage. Locking stops the Reef's own
+        // MusicStarter from swapping it for the ambience; leaving the Reef unlocks it again.
+        AudioManager.MusicLocked = isReef;
+        if (isReef) AudioManager.EnsureMusic(AudioManager.TitleTheme, 0.4f, 1.5f);
+        if (BubbleWipe.Exists)
+        {
+            GameObject go = new GameObject("Bubble Reveal");
+            go.AddComponent<BubbleRevealOnly>();
+        }
+    }
+
+    // Runs a plain bubble reveal, for when a wipe was left over but there is no title card.
+    class BubbleRevealOnly : MonoBehaviour
+    {
+        IEnumerator Start()
+        {
+            yield return BubbleWipe.Get().Reveal(0.9f);
+            Destroy(gameObject);
+        }
+    }
+
+    // ------------------------------------------------------------------ state
+    private Camera cam;
+    private Behaviour brain;            // Cinemachine's brain, switched off while we drive the camera
+    private PlayerMovement player;
+    private FishHealth health;
+    private ReefTutorial tutorial;
+    private bool prevDecay;
+    private float camZ;
+    private float origSize;
+    private Vector2 endPos;
+    private Vector2 camBase;
+    private float camSize;
+    private float shake;
+    private Vector2 titleWorld;
+
+    private readonly List<Canvas> hiddenCanvases = new List<Canvas>();
+    private readonly List<Collider2D> hiddenColliders = new List<Collider2D>();
+
+    private Canvas canvas;
+    private RectTransform barTop, barBottom, titleRoot;
+    private Text[] letters;
+    private RectTransform[] letterRects;
+    private float[] letterScale;
+    private Image flash;
+    private RectTransform skipRect;
+    private Image skipFace;
+    private Text skipLabel;
+    private bool skipped, revealDone, finishing;
+    private float startedAt;
+    private float titleStart = -1f;
+
+    private class Bit { public RectTransform rt; public Image img; public float vy, wob, phase, age, life, baseX; }
+    private readonly List<Bit> bits = new List<Bit>();
+
+    // ------------------------------------------------------------------ setup
+    void Awake()
+    {
+        startedAt = Time.unscaledTime;
+        cam = Camera.main != null ? Camera.main : FindAnyObjectByType<Camera>();
+        player = FindAnyObjectByType<PlayerMovement>();
+        if (cam == null || player == null)
+        {
+            Debug.LogWarning("TitleCardSequence: no camera or player in this scene, skipping the title card.");
+            AudioManager.MusicLocked = false;
+            if (BubbleWipe.Exists) gameObject.AddComponent<BubbleRevealOnly>();
+            else Destroy(gameObject);
+            enabled = false;
+            return;
+        }
+
+        // Take over the camera from Cinemachine for the duration.
+        foreach (Behaviour b in cam.GetComponents<Behaviour>())
+            if (b != null && b.GetType().Name == "CinemachineBrain") { brain = b; b.enabled = false; }
+        camZ = cam.transform.position.z;
+        origSize = cam.orthographicSize;
+        if (moveFishToDrop)
+        {
+            Vector3 fp = player.transform.position;
+            player.transform.position = new Vector3(dropX, fp.y, fp.z);
+        }
+        FindBounds();
+        camSize = startSize;
+        endPos = ClampToBounds(player.transform.position, origSize);
+        camBase = new Vector2(endPos.x, skyY);
+        titleWorld = camBase + new Vector2(0f, 0.15f);
+        ApplyCamera(0f);
+
+        // Keep the fish safe and the HUD out of the shot.
+        player.inputEnabled = false;
+        health = player.GetComponent<FishHealth>();
+        if (health != null) { prevDecay = health.decayOverTime; health.decayOverTime = false; }
+        foreach (Collider2D c in player.GetComponentsInChildren<Collider2D>())
+            if (c.enabled) { c.enabled = false; hiddenColliders.Add(c); }
+        tutorial = FindAnyObjectByType<ReefTutorial>();
+        if (tutorial != null) tutorial.enabled = false;   // its start-up delay then begins after the title
+        foreach (Canvas c in FindObjectsByType<Canvas>())
+            if (c.isRootCanvas && c.enabled) { c.enabled = false; hiddenCanvases.Add(c); }
+
+        BuildUi();
+        BubbleWipe.Get().SetCovered();   // the screen stays covered until Run reveals it
+
+        // Title theme (the chase normally has already started fading it in).
+        AudioManager.MusicLocked = true;
+        AudioManager.EnsureMusic(AudioManager.TitleTheme, 0.3f, 1.5f);   // no restart if the chase already faded it in
+    }
+
+    // The same area the Cinemachine confiner keeps the normal camera inside.
+    private bool hasBounds;
+    private Bounds bounds;
+    void FindBounds()
+    {
+        GameObject go = GameObject.Find("CameraBounds");
+        Collider2D c = go != null ? go.GetComponent<Collider2D>() : null;
+        if (c == null) return;
+        hasBounds = true;
+        bounds = c.bounds;
+    }
+
+    Vector2 ClampToBounds(Vector2 p, float size)
+    {
+        if (!hasBounds) return p;
+        float halfH = size, halfW = size * cam.aspect;
+        if (bounds.size.x > halfW * 2f) p.x = Mathf.Clamp(p.x, bounds.min.x + halfW, bounds.max.x - halfW);
+        if (bounds.size.y > halfH * 2f) p.y = Mathf.Clamp(p.y, bounds.min.y + halfH, bounds.max.y - halfH);
+        return p;
+    }
+
+    void Start()
+    {
+        if (enabled) StartCoroutine(Run());
+    }
+
+    void BuildUi()
+    {
+        canvas = UIKit.NewCanvas("Title Card", 800, transform);
+
+        barTop = MakeBar("Bar Top", true);
+        barBottom = MakeBar("Bar Bottom", false);
+        barTop.sizeDelta = barBottom.sizeDelta = new Vector2(0f, letterboxHeight);   // bars are already in, like the chase
+
+        titleRoot = UIKit.Rect("Title", canvas.transform);
+        titleRoot.anchorMin = titleRoot.anchorMax = new Vector2(0.5f, 0.5f);
+        titleRoot.sizeDelta = Vector2.zero;
+
+        int n = title.Length;
+        letters = new Text[n];
+        letterRects = new RectTransform[n];
+        letterScale = new float[n];
+        float step = titleSize * 1.06f;
+        for (int i = 0; i < n; i++)
+        {
+            Text t = UIKit.Text("Letter " + title[i], titleRoot, title[i].ToString(), titleSize, titleColor);
+            Shadow sh = t.gameObject.AddComponent<Shadow>();
+            sh.effectColor = shadowColor;
+            sh.effectDistance = new Vector2(titleSize * 0.06f, -titleSize * 0.06f);
+            RectTransform rt = t.rectTransform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.sizeDelta = new Vector2(titleSize * 1.2f, titleSize * 1.4f);
+            rt.anchoredPosition = new Vector2((i - (n - 1) * 0.5f) * step, 0f);
+            rt.localScale = Vector3.zero;
+            letters[i] = t;
+            letterRects[i] = rt;
+        }
+
+        flash = UIKit.Image("Flash", canvas.transform, new Color(1f, 1f, 1f, 0f));
+        UIKit.Stretch(flash.rectTransform);
+
+        Image border = UIKit.Image("Skip Button", canvas.transform, Color.black);
+        skipRect = border.rectTransform;
+        skipRect.anchorMin = skipRect.anchorMax = skipRect.pivot = new Vector2(1f, 0f);
+        skipRect.sizeDelta = new Vector2(220f, 64f);
+        skipRect.anchoredPosition = new Vector2(-48f, 40f);
+        skipFace = UIKit.Image("Face", skipRect, new Color(0.03f, 0.09f, 0.19f, 0.85f));
+        UIKit.Stretch(skipFace.rectTransform, 4f);
+        skipLabel = UIKit.Text("Label", skipFace.rectTransform, "SKIP >>", 20, UIKit.LightBlue);
+        UIKit.Stretch(skipLabel.rectTransform);
+        skipRect.gameObject.SetActive(false);   // appears after the first moments
+    }
+
+    RectTransform MakeBar(string name, bool top)
+    {
+        Image bar = UIKit.Image(name, canvas.transform, Color.black);
+        RectTransform r = bar.rectTransform;
+        float y = top ? 1f : 0f;
+        r.anchorMin = new Vector2(0f, y);
+        r.anchorMax = new Vector2(1f, y);
+        r.pivot = new Vector2(0.5f, y);
+        r.anchoredPosition = Vector2.zero;
+        r.sizeDelta = Vector2.zero;
+        return r;
+    }
+
+    // ------------------------------------------------------------------ the show
+    IEnumerator Run()
+    {
+        // 1. Pop the bubbles.
+        StartCoroutine(RevealWipe());
+        yield return Wait(titleDelay);
+
+        // 2. OCEANUS slams in, letter by letter.
+        titleStart = Time.unscaledTime;
+        AudioManager.Sfx("chase_start", 0.8f, 0f);
+        for (int i = 0; i < letters.Length && !skipped; i++)
+        {
+            StartCoroutine(PopLetter(i));
+            AudioManager.Sfx("coral_break", 0.4f, 0.12f, 0.02f);
+            shake = Mathf.Max(shake, 0.05f);
+            yield return Wait(letterStagger);
+        }
+        yield return Wait(0.35f);
+        shake = Mathf.Max(shake, 0.12f);
+
+        // Hold on the title, camera barely drifting up.
+        float holdEnd = Time.unscaledTime + holdSeconds;
+        while (Time.unscaledTime < holdEnd && !skipped)
+        {
+            camBase.y += 0.05f * Time.unscaledDeltaTime;
+            yield return null;
+        }
+
+        // 3. Roll down out of the sky.
+        float startY = camBase.y;
+        Vector2 startPos = camBase;
+        bool crossed = false;
+        for (float t = 0f; t < rollSeconds && !skipped; t += Time.unscaledDeltaTime)
+        {
+            float e = EaseInOutCubic(t / rollSeconds);
+            camBase = Vector2.Lerp(startPos, endPos, e);
+            camSize = Mathf.Lerp(startSize, origSize, e);
+            float water = WaterSurface.SurfaceY(camBase.x, player.waterLevelY);
+            if (!crossed && camBase.y <= water + 0.25f)
+            {
+                crossed = true;
+                SplashDown();
+            }
+            yield return null;
+        }
+        if (!crossed) SplashDown(skipped);   // skipped: no big show, just switch the music
+
+        camBase = endPos;
+        camSize = origSize;
+        yield return Finish();
+    }
+
+    IEnumerator RevealWipe()
+    {
+        yield return BubbleWipe.Get().Reveal(revealSeconds);
+        revealDone = true;
+    }
+
+    void SplashDown(bool quiet = false)
+    {
+        if (quiet) return;
+        shake = Mathf.Max(shake, 0.25f);
+        AudioManager.Sfx("splash_in", 1f, 0.03f);
+        if (WaterSurface.Active != null)
+        {
+            float x = camBase.x;
+            WaterSurface.Active.Splash(x - 1.4f, -2.5f, 1.1f);
+            WaterSurface.Active.Splash(x + 1.4f, -2.2f, 1.0f);
+            WaterSurface.Active.Splash(x, -2.5f, 1.4f);
+        }
+        StartCoroutine(FlashScreen(0.35f, 0.3f));
+        SpawnBubbleBurst(34);
+    }
+
+    IEnumerator Finish()
+    {
+        if (finishing) yield break;
+        finishing = true;
+        while (!revealDone) yield return null;   // never leave bubbles hanging
+
+        // Bars open, fish gets control back.
+        float open = skipped ? 0.25f : 0.7f;
+        if (skipRect != null) skipRect.gameObject.SetActive(false);
+        Vector2 end = endPos;
+        for (float t = 0f; t < open; t += Time.unscaledDeltaTime)
+        {
+            float h = Mathf.Lerp(letterboxHeight, 0f, Mathf.SmoothStep(0f, 1f, t / open));
+            barTop.sizeDelta = barBottom.sizeDelta = new Vector2(0f, h);
+            camBase = end;
+            yield return null;
+        }
+
+        Restore();
+        Destroy(gameObject);
+    }
+
+    void Restore()
+    {
+        foreach (Canvas c in hiddenCanvases) if (c != null) c.enabled = true;
+        foreach (Collider2D c in hiddenColliders) if (c != null) c.enabled = true;
+        if (health != null) health.decayOverTime = prevDecay;
+        if (tutorial != null) tutorial.enabled = true;
+        if (player != null) player.inputEnabled = true;
+        if (cam != null) cam.orthographicSize = origSize;
+        WarpVirtualCamera();
+        if (brain != null) brain.enabled = true;   // Cinemachine takes over again, from where we stopped
+    }
+
+    // Cinemachine's camera still thinks the fish is at its old spot. Put it where the camera is
+    // now and tell it not to blend from its old state, so control returns with no swing.
+    void WarpVirtualCamera()
+    {
+        if (cam == null) return;
+        foreach (Behaviour b in FindObjectsByType<Behaviour>())
+        {
+            if (b == null || b.GetType().Name != "CinemachineCamera") continue;
+            Vector3 p = cam.transform.position;
+            b.transform.position = new Vector3(p.x, p.y, b.transform.position.z);
+            System.Reflection.PropertyInfo prop = b.GetType().GetProperty("PreviousStateIsValid");
+            if (prop != null && prop.CanWrite) prop.SetValue(b, false);
+        }
+    }
+
+    // If the object is destroyed early (scene change), give everything back.
+    void OnDestroy()
+    {
+        if (!finishing && enabled && cam != null) { finishing = true; Restore(); }
+    }
+
+    // ------------------------------------------------------------------ frame updates
+    void ApplyCamera(float dt)
+    {
+        Vector2 off = Vector2.zero;
+        if (shake > 0.002f)
+        {
+            off = Random.insideUnitCircle * shake;
+            shake *= Mathf.Exp(-7f * dt);
+        }
+        Vector2 pos = ClampToBounds(camBase, camSize);
+        cam.transform.position = new Vector3(pos.x + off.x, pos.y + off.y, camZ);
+        cam.orthographicSize = camSize;
+    }
+
+    void LateUpdate()
+    {
+        if (cam == null || canvas == null) return;
+        ApplyCamera(Time.unscaledDeltaTime);
+
+        // The title lives in the world: it moves with the sky as the camera rolls down.
+        float px = 540f / camSize;
+        Vector3 cp = cam.transform.position;
+        titleRoot.anchoredPosition = new Vector2((titleWorld.x - cp.x) * px, (titleWorld.y - cp.y) * px);
+        titleRoot.localScale = Vector3.one * (px / (540f / startSize));
+
+        // Gentle wave through the letters, plus the pop scale.
+        float now = Time.unscaledTime;
+        for (int i = 0; i < letterRects.Length; i++)
+        {
+            Vector2 p = letterRects[i].anchoredPosition;
+            p.y = titleStart < 0f ? 0f : Mathf.Sin(now * 2.4f + i * 0.75f) * titleSize * 0.05f;
+            letterRects[i].anchoredPosition = p;
+            letterRects[i].localScale = Vector3.one * letterScale[i];
+        }
+
+        UpdateBits(Time.unscaledDeltaTime);
+        UpdateSkip();
+    }
+
+    void UpdateSkip()
+    {
+        if (finishing || skipRect == null) return;
+        if (!skipRect.gameObject.activeSelf)
+        {
+            if (Time.unscaledTime - startedAt >= skipDelay) skipRect.gameObject.SetActive(true);
+            return;
+        }
+        Mouse mouse = Mouse.current;
+        if (mouse == null) return;
+        bool over = RectTransformUtility.RectangleContainsScreenPoint(skipRect, mouse.position.ReadValue(), null);
+        skipFace.color = over ? UIKit.Blue : new Color(0.03f, 0.09f, 0.19f, 0.85f);
+        skipLabel.color = over ? Color.white : UIKit.LightBlue;
+        if (over && mouse.leftButton.wasPressedThisFrame)
+        {
+            AudioManager.PlaySelect();
+            skipped = true;
+        }
+    }
+
+    // ------------------------------------------------------------------ little animations
+    IEnumerator PopLetter(int i)
+    {
+        const float time = 0.38f;
+        for (float t = 0f; t < time; t += Time.unscaledDeltaTime)
+        {
+            float k = t / time;
+            // Starts huge, slams down a little past 1 and settles.
+            letterScale[i] = Mathf.Lerp(2.6f, 1f, EaseOutBack(t / time));
+            yield return null;
+        }
+        letterScale[i] = 1f;
+    }
+
+    IEnumerator FlashScreen(float peak, float seconds)
+    {
+        for (float t = 0f; t < seconds; t += Time.unscaledDeltaTime)
+        {
+            flash.color = new Color(1f, 1f, 1f, peak * (1f - t / seconds));
+            yield return null;
+        }
+        flash.color = new Color(1f, 1f, 1f, 0f);
+    }
+
+    void SpawnBubbleBurst(int count)
+    {
+        Sprite sprite = BubbleWipe.MakeBubbleSprite();
+        for (int i = 0; i < count; i++)
+        {
+            Image img = UIKit.Image("Bit", canvas.transform, new Color(1f, 1f, 1f, 0.9f));
+            img.sprite = sprite;
+            RectTransform rt = img.rectTransform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0f);
+            float size = Random.Range(18f, 70f);
+            rt.sizeDelta = new Vector2(size, size);
+            float x = Random.Range(-900f, 900f);
+            rt.anchoredPosition = new Vector2(x, -40f);
+            rt.SetSiblingIndex(rt.parent.childCount - 4);   // under the skip button and the flash
+            bits.Add(new Bit
+            {
+                rt = rt, img = img, baseX = x,
+                vy = Random.Range(500f, 1100f) * (1.4f - size / 100f),
+                wob = Random.Range(20f, 60f), phase = Random.value * 6.28f,
+                life = Random.Range(1.4f, 2.4f),
+            });
+        }
+    }
+
+    void UpdateBits(float dt)
+    {
+        for (int i = bits.Count - 1; i >= 0; i--)
+        {
+            Bit b = bits[i];
+            b.age += dt;
+            if (b.age >= b.life) { Destroy(b.rt.gameObject); bits.RemoveAt(i); continue; }
+            Vector2 p = b.rt.anchoredPosition;
+            p.y += b.vy * dt;
+            p.x = b.baseX + Mathf.Sin(b.age * 5f + b.phase) * b.wob;
+            b.rt.anchoredPosition = p;
+            b.img.color = new Color(1f, 1f, 1f, 0.9f * (1f - Mathf.Pow(b.age / b.life, 2f)));
+        }
+    }
+
+    // ------------------------------------------------------------------ helpers
+    // Waits in real time but ends early if the player skips.
+    IEnumerator Wait(float seconds)
+    {
+        for (float t = 0f; t < seconds && !skipped; t += Time.unscaledDeltaTime) yield return null;
+    }
+
+    static float EaseInOutCubic(float t)
+    {
+        t = Mathf.Clamp01(t);
+        return t < 0.5f ? 4f * t * t * t : 1f - Mathf.Pow(-2f * t + 2f, 3f) / 2f;
+    }
+
+    static float EaseOutBack(float t)
+    {
+        t = Mathf.Clamp01(t);
+        const float c1 = 1.9f;
+        const float c3 = c1 + 1f;
+        float u = t - 1f;
+        return 1f + c3 * u * u * u + c1 * u * u;
+    }
+}
