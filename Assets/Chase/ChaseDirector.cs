@@ -83,15 +83,20 @@ public class ChaseDirector : MonoBehaviour
 
     [Header("Easy start (so the first moments are forgiving)")]
     [Tooltip("Seconds after the tutorial with no lunges at all.")]
-    public float calmStartSeconds = 22f;
+    public float calmStartSeconds = 8f;
     [Tooltip("Seconds over which the chase eases up from the gentle start to full difficulty.")]
     public float easeInSeconds = 100f;
     [Tooltip("Lunges come this many times further apart at the start (1 = no change).")]
-    public float earlyLungeSpacing = 1.8f;
+    public float earlyLungeSpacing = 1.15f;
     [Tooltip("Extra warning time before a lunge at the start, in seconds (fades to 0).")]
-    public float earlyTelegraphBonus = 0.55f;
+    public float earlyTelegraphBonus = 0.35f;
     [Tooltip("The chase scrolls this much slower at the start (0.88 = 12% slower, fades to normal).")]
-    [Range(0.6f, 1f)] public float earlySpeedScale = 0.88f;
+    [Range(0.6f, 1f)] public float earlySpeedScale = 0.93f;
+    [Header("Lunge pace")]
+    [Tooltip("How often the shark lunges. 1 = the lunge intervals below, 1.5 = a third more often, 2 = twice as often.")]
+    public float lungeFrequency = 1.5f;
+    [Tooltip("How fast the chase climbs to full difficulty. 1 = Ramp Time, 1.5 = 50% faster.")]
+    public float rampSpeedUp = 1.4f;
     [Header("Lunges (endless)")]
     [Tooltip("Seconds between lunges at the start (min, max).")]
     public Vector2 lungeInterval = new Vector2(6.5f, 10f);
@@ -240,7 +245,7 @@ public class ChaseDirector : MonoBehaviour
         if (stage == Stage.Endless)
         {
             endlessTime += dt;
-            float d = Mathf.Clamp01(endlessTime / Mathf.Max(1f, rampTime));
+            float d = Mathf.Clamp01(endlessTime * rampSpeedUp / Mathf.Max(1f, rampTime));
             level.difficulty = d;
             float easeT = Mathf.Clamp01(endlessTime / Mathf.Max(1f, easeInSeconds));
             shark.telegraphBonus = earlyTelegraphBonus * (1f - easeT);
@@ -254,7 +259,7 @@ public class ChaseDirector : MonoBehaviour
                     shark.StartLunge();
                     Vector2 a = lungeInterval, b = lungeIntervalLate;
                     float spacing = Mathf.Lerp(earlyLungeSpacing, 1f, easeT);
-                    lungeTimer = Random.Range(Mathf.Lerp(a.x, b.x, d), Mathf.Lerp(a.y, b.y, d)) * spacing;
+                    lungeTimer = Random.Range(Mathf.Lerp(a.x, b.x, d), Mathf.Lerp(a.y, b.y, d)) * spacing / Mathf.Max(0.1f, lungeFrequency);
                 }
             }
 
@@ -560,7 +565,7 @@ public class ChaseDirector : MonoBehaviour
         stage = Stage.Endless;
         level.content = ChaseLevel.Content.Full;
         player.inputEnabled = true;
-        lungeTimer = calmStartSeconds + Random.Range(lungeInterval.x * 0.6f, lungeInterval.y * 0.6f);
+        lungeTimer = calmStartSeconds + Random.Range(lungeInterval.x * 0.6f, lungeInterval.y * 0.6f) / Mathf.Max(0.1f, lungeFrequency);
         distanceStartX = chaseCamera.Center.x;
         showDistance = showDistanceCounter || endless;
         ui.ShowDistance(showDistance);

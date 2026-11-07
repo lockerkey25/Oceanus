@@ -19,9 +19,9 @@ public class TitleCardSequence : MonoBehaviour
 {
     [Header("Text")]
     public string title = "OCEANUS";
-    public int titleSize = 150;
+    [Tooltip("Same size and look as the OCEANUS title on the main menu.")]
+    public int titleSize = 200;
     public Color titleColor = Color.white;
-    public Color shadowColor = new Color(0.02f, 0.12f, 0.3f, 1f);
     [Header("Fish drop point")]
     [Tooltip("The fish is placed here (X) when the title card plays, so the camera lands inside the map instead of past its left edge. Y is kept.")]
     public bool moveFishToDrop = true;
@@ -222,17 +222,35 @@ public class TitleCardSequence : MonoBehaviour
         letters = new Text[n];
         letterRects = new RectTransform[n];
         letterScale = new float[n];
-        float step = titleSize * 1.06f;
+        // Exactly the main menu's title: Jersey 10, white, a dark outline and a soft drop shadow. Each letter
+        // is its own Text so it can slam in, but they are laid out with the font's own letter widths, so
+        // together they read as the same word.
+        Font font = UIKit.TitleFont();
+        font.RequestCharactersInTexture(title, titleSize, FontStyle.Normal);
+        float[] advance = new float[n];
+        float total = 0f;
+        for (int i = 0; i < n; i++)
+        {
+            font.GetCharacterInfo(title[i], out CharacterInfo info, titleSize, FontStyle.Normal);
+            advance[i] = Mathf.Max(8f, info.advance);
+            total += advance[i];
+        }
+        float cursor = -total * 0.5f;
         for (int i = 0; i < n; i++)
         {
             Text t = UIKit.Text("Letter " + title[i], titleRoot, title[i].ToString(), titleSize, titleColor);
+            t.font = font;
+            Outline outline = t.gameObject.AddComponent<Outline>();
+            outline.effectColor = new Color(0.02f, 0.07f, 0.16f, 1f);
+            outline.effectDistance = new Vector2(6f, -6f);
             Shadow sh = t.gameObject.AddComponent<Shadow>();
-            sh.effectColor = shadowColor;
-            sh.effectDistance = new Vector2(titleSize * 0.06f, -titleSize * 0.06f);
+            sh.effectColor = new Color(0f, 0f, 0f, 0.55f);
+            sh.effectDistance = new Vector2(0f, -14f);
             RectTransform rt = t.rectTransform;
             rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
-            rt.sizeDelta = new Vector2(titleSize * 1.2f, titleSize * 1.4f);
-            rt.anchoredPosition = new Vector2((i - (n - 1) * 0.5f) * step, 0f);
+            rt.sizeDelta = new Vector2(advance[i] + 24f, titleSize * 1.3f);
+            rt.anchoredPosition = new Vector2(cursor + advance[i] * 0.5f, 0f);
+            cursor += advance[i];
             rt.localScale = Vector3.zero;
             letters[i] = t;
             letterRects[i] = rt;

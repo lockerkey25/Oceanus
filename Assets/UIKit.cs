@@ -12,6 +12,15 @@ public static class UIKit
     private static Font cached;
 
     // Press Start 2P (copied to Resources/Fonts), or Unity's built-in font if it's missing.
+    // The font of the OCEANUS title on the main menu (Jersey 10, copied to Resources/Fonts).
+    private static Font titleCached;
+    public static Font TitleFont()
+    {
+        if (titleCached == null) titleCached = Resources.Load<Font>("Fonts/Jersey10-Regular");
+        if (titleCached == null) titleCached = PixelFont();
+        return titleCached;
+    }
+
     public static Font PixelFont()
     {
         if (cached == null) cached = Resources.Load<Font>("Fonts/PressStart2P");

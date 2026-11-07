@@ -205,6 +205,25 @@ public class Pred : MonoBehaviour
             }
         }
 
+        // Hiding corals are a safe space: a predator never swims into one. It stops at the edge and
+        // turns away (and if it ever finds itself inside one, it is pushed straight out).
+        float coralPad = Mathf.Max(0.1f, TerrainBlocker.RadiusOf(this) * 0.8f);
+        Vector2 here = transform.position;
+        if (ShelterZones.Contains(here + step, coralPad))
+        {
+            Vector2 away = ShelterZones.AwayFrom(here + step);
+            if (ShelterZones.Contains(here, coralPad))
+            {
+                step = away * Mathf.Max(speed, chaseSpeed) * 1.5f * Time.deltaTime;   // already inside: out
+            }
+            else
+            {
+                step = Vector2.zero;                                                    // blocked at the edge
+                targetDirection = away;
+                currentDirection = away * 0.5f;
+                if (currentPrey != null) { currentPrey = null; giveUpTimer = giveUpCooldown; }   // no use chasing in there
+            }
+        }
         transform.position += (Vector3)step;
 
         // Bounce off the border (and the surface) when wandering

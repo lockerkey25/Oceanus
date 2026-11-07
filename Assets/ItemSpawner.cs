@@ -360,6 +360,8 @@ public class ItemSpawner : MonoBehaviour
     // Seafloor items are meant to touch the floor, so the floor doesn't count for them.
     bool IsBlocked(Vector2 point, float radius)
     {
+        // Hiding corals are a safe space: no trash or microplastics are ever placed in one.
+        if (countTag == "Trash" && ShelterZones.Contains(point, radius + 0.25f)) return true;
         foreach (Collider2D other in Physics2D.OverlapCircleAll(point, radius))
         {
             if (other.isTrigger) continue;

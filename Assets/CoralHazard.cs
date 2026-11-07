@@ -12,7 +12,7 @@ using UnityEngine.SceneManagement;
 public class CoralHazard : MonoBehaviour
 {
     [Header("Which corals hurt")]
-    public List<string> hazardTypes = new List<string> { "staghorn", "red" };
+    public List<string> hazardTypes = new List<string>();   // empty: no coral hurts in the Reef. Add "staghorn" / "red" to bring it back.
     [Header("Damage")]
     public float damage = 6f;
     [Tooltip("While you stay inside a coral, it hurts again after this many seconds.")]
@@ -53,6 +53,7 @@ public class CoralHazard : MonoBehaviour
 
     void Awake()
     {
+        if (hazardTypes.Count == 0) { Destroy(gameObject); return; }   // nothing hurts: switched off
         player = FindAnyObjectByType<PlayerMovement>();
         if (player != null) health = player.GetComponent<FishHealth>();
         TextAsset json = Resources.Load<TextAsset>("ReefCorals");

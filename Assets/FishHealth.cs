@@ -18,6 +18,8 @@ public class FishHealth : MonoBehaviour
     public bool decayOverTime = true;
     [Tooltip("Eating food also refills the hunger timer, so the next hunger bite is a full interval away.")]
     public bool foodRefillsHunger = true;
+    [Tooltip("Hunger only counts down while the player has control (not in cutscenes, tutorial cards or the title card). The very first bite also comes this many seconds later than usual.")]
+    public float firstBiteGrace = 10f;
 
     [Tooltip("How much HP is lost each interval.")]
     public float decayAmount = 5f;
@@ -46,6 +48,14 @@ public class FishHealth : MonoBehaviour
     public event Action<float, string> OnHpChangedBy;
 
     private float decayTimer;
+    private PlayerMovement reefPlayer;
+    private PlayerMovement_chase chasePlayer;
+    bool HasControl()
+    {
+        if (reefPlayer != null) return reefPlayer.inputEnabled;
+        if (chasePlayer != null) return chasePlayer.inputEnabled;
+        return true;
+    }
     private bool dead;
 
     public float Current => currentHealth;
@@ -60,7 +70,9 @@ public class FishHealth : MonoBehaviour
         // Set HP in Awake (not Start) so other scripts reading it in their own
         // Start, like the HP bar, always see a full bar instead of 0.
         currentHealth = maxHealth;
-        decayTimer = decayInterval;
+        decayTimer = decayInterval + firstBiteGrace;   // a gentle start: the first bite is later
+        reefPlayer = GetComponent<PlayerMovement>();
+        chasePlayer = GetComponent<PlayerMovement_chase>();
         if (GetComponent<HpPopups>() == null) gameObject.AddComponent<HpPopups>();   // floating +/- numbers
     }
 
@@ -74,6 +86,7 @@ public class FishHealth : MonoBehaviour
     {
         if (dead || !decayOverTime) return;
 
+        if (!HasControl()) return;   // the hunger clock waits while the player cannot act
         decayTimer -= Time.deltaTime;
         if (decayTimer <= 0f)
         {

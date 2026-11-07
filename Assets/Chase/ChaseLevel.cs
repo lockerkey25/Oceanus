@@ -57,15 +57,16 @@ public class ChaseLevel : MonoBehaviour
     [Tooltip("Gap kept clear between the floor and the lowest trash, and below the surface.")]
     public float trashClearance = 0.5f;
 
-    [Header("Obstacles (spiky floor coral that hurts)")]
-    [Tooltip("Chance a floor coral is a hurting obstacle, at difficulty 0 and at difficulty 1. Only in Full content, never in the tutorial.")]
+    [Header("Obstacles (solid bumps of sand on the floor)")]
+    [Tooltip("Chance a piece of floor is a sand bump (an obstacle), at difficulty 0 and at difficulty 1. Only in Full content, never in the tutorial.")]
     public Vector2 obstacleChance = new Vector2(0.15f, 0.6f);
-    [Tooltip("Obstacles are drawn bigger than the harmless decor, so they block the floor.")]
+    [Tooltip("Height of the sand bumps in world units.")]
     public Vector2 obstacleHeight = new Vector2(1.3f, 1.9f);
-    public float obstacleDamage = 8f;
     [Tooltip("Chance a piece of food grows right next to an obstacle (a risk to take).")]
     [Range(0f, 1f)] public float foodByObstacleChance = 0.6f;
     [Header("Decor (coral on the floor, no collisions)")]
+    [Tooltip("Off: only the spiky obstacle corals are placed. The harmless coral that can't be hidden in looked like a hiding spot, so it is gone.")]
+    public bool harmlessDecor = false;
     public Sprite[] decorSprites;
     [Tooltip("Decor height range in world units.")]
     public Vector2 decorHeight = new Vector2(0.7f, 1.3f);
@@ -312,22 +313,47 @@ public class ChaseLevel : MonoBehaviour
         spawned.Add(go.transform);
     }
 
+    // A solid bump of sand, drawn in the floor's own colours, sitting on the floor.
+    void SpawnMound(float x)
+    {
+        ChaseSandMound.Shape shape = ChaseSandMound.Random(new System.Random(Random.Range(0, int.MaxValue)));
+        float height = Random.Range(obstacleHeight.x, obstacleHeight.y);
+        float scale = height / Mathf.Max(0.01f, shape.height);
+        GameObject go = new GameObject("Sand Mound");
+        go.transform.SetParent(itemRoot, false);
+        go.transform.position = new Vector3(x, FloorY(x) - 0.12f, 0f);          // sunk in a little, so it grows out of the floor
+        go.transform.localScale = new Vector3(Random.value < 0.5f ? -scale : scale, scale, 1f);
+        SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
+        sr.sprite = shape.sprite;
+        if (spriteMaterial != null) sr.sharedMaterial = spriteMaterial;
+        sr.sortingLayerName = groundSortingLayer;
+        sr.sortingOrder = groundSortingOrder + 1;
+        // Solid, on the same "terrain" tag as the floor and rock: the fish slides round it.
+        go.tag = "terrain";
+        PolygonCollider2D col = go.AddComponent<PolygonCollider2D>();
+        col.pathCount = 1;
+        col.SetPath(0, shape.outline);
+        // Bait: food grows beside it, so reaching it is a choice between going round and going hungry.
+        if (Random.value < foodByObstacleChance)
+            Food(x + (Random.value < 0.5f ? -1f : 1f) * Random.Range(1.0f, 1.6f));
+        spawned.Add(go.transform);
+    }
+
     void PlaceDecor(float x0, float x1)
     {
-        if (decorSprites == null || decorSprites.Length == 0) return;
-
+        bool haveSprites = decorSprites != null && decorSprites.Length > 0;
         int count = Random.Range(0, 3);
         for (int i = 0; i < count; i++)
         {
-            Sprite sprite = decorSprites[Random.Range(0, decorSprites.Length)];
-            if (sprite == null) continue;
-
+            Sprite sprite = haveSprites ? decorSprites[Random.Range(0, decorSprites.Length)] : null;
             float x = Random.Range(x0, x1);
-            // Some floor coral hurts. Never during the tutorial's easy water.
+            // Some of the floor is a solid bump of sand (an obstacle). Never during the tutorial's easy water.
             bool obstacle = content == Content.Full && Random.value < Mathf.Lerp(obstacleChance.x, obstacleChance.y, difficulty);
-            float height = obstacle ? Random.Range(obstacleHeight.x, obstacleHeight.y) : Random.Range(decorHeight.x, decorHeight.y);
+            if (obstacle) { SpawnMound(x); continue; }
+            if (!harmlessDecor || sprite == null) continue;
+            float height = Random.Range(decorHeight.x, decorHeight.y);
             float scale = height / Mathf.Max(0.01f, sprite.bounds.size.y);
-            bool front = !obstacle && Random.value < decorInFrontChance;
+            bool front = Random.value < decorInFrontChance;
 
             GameObject go = new GameObject("Decor");
             go.transform.SetParent(itemRoot, false);
@@ -340,16 +366,8 @@ public class ChaseLevel : MonoBehaviour
             if (spriteMaterial != null) sr.sharedMaterial = spriteMaterial;
             // Behind: on the ground layer, a little darker. In front: drawn over the fish.
             sr.sortingLayerName = front ? "shelter" : groundSortingLayer;
-            sr.sortingOrder = front ? 0 : groundSortingOrder + (obstacle ? 3 : 2);
-            sr.color = front || obstacle ? Color.white : new Color(0.8f, 0.85f, 0.9f, 1f);
-            if (obstacle)
-            {
-                go.name = "Coral Obstacle";
-                go.AddComponent<ChaseCoralObstacle>().damage = obstacleDamage;
-                // Bait: food grows beside it, so reaching it is a choice between HP and hunger.
-                if (Random.value < foodByObstacleChance)
-                    Food(x + (Random.value < 0.5f ? -1f : 1f) * Random.Range(1.0f, 1.6f));
-            }
+            sr.sortingOrder = front ? 0 : groundSortingOrder + 2;
+            sr.color = front ? Color.white : new Color(0.8f, 0.85f, 0.9f, 1f);
             spawned.Add(go.transform);
         }
     }
