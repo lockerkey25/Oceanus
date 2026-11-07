@@ -58,6 +58,8 @@ public class ChaseLevel : MonoBehaviour
     public float trashClearance = 0.5f;
 
     [Header("Obstacles (solid bumps of sand on the floor)")]
+    [Tooltip("Off: no sand bumps (they did not look right). On brings them back.")]
+    public bool sandMounds = false;
     [Tooltip("Chance a piece of floor is a sand bump (an obstacle), at difficulty 0 and at difficulty 1. Only in Full content, never in the tutorial.")]
     public Vector2 obstacleChance = new Vector2(0.15f, 0.6f);
     [Tooltip("Height of the sand bumps in world units.")]
@@ -348,7 +350,7 @@ public class ChaseLevel : MonoBehaviour
             Sprite sprite = haveSprites ? decorSprites[Random.Range(0, decorSprites.Length)] : null;
             float x = Random.Range(x0, x1);
             // Some of the floor is a solid bump of sand (an obstacle). Never during the tutorial's easy water.
-            bool obstacle = content == Content.Full && Random.value < Mathf.Lerp(obstacleChance.x, obstacleChance.y, difficulty);
+            bool obstacle = sandMounds && content == Content.Full && Random.value < Mathf.Lerp(obstacleChance.x, obstacleChance.y, difficulty);
             if (obstacle) { SpawnMound(x); continue; }
             if (!harmlessDecor || sprite == null) continue;
             float height = Random.Range(decorHeight.x, decorHeight.y);

@@ -744,6 +744,13 @@ public class ChaseDirector : MonoBehaviour
         if (level.spriteMaterial != null) sr.sharedMaterial = level.spriteMaterial;
         sr.sortingLayerName = "shelter";  // drawn in front of the fish, so it hides inside
         sr.sortingOrder = 5;
+        // The same glow the Reef's corals get: a pulsing halo behind it and twinkling sparkles.
+        CoralGlow glow = go.AddComponent<CoralGlow>();
+        glow.haloLayer = level.groundSortingLayer;        // behind the fish
+        glow.haloOrder = level.groundSortingOrder + 1;
+        glow.sparkleLayer = "shelter";                    // in front of the coral
+        glow.sparkleOrder = 6;
+        glow.material = level.spriteMaterial;
         return go.transform;
     }
 

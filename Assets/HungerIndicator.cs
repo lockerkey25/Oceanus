@@ -52,12 +52,22 @@ public class HungerIndicator : MonoBehaviour
     private float shown = 1f;   // the fill the player sees
     private float lastF = 1f;
 
+    [Header("Tutorial card")]
+    [Tooltip("The first time the bar starts to drain, pause once and explain it.")]
+    public bool showTutorialCard = true;
+    public string cardTitle = "HUNGER";
+    [TextArea] public string cardBody = "Eat food to refill it.\nWhen it empties, you lose HP.";
+    private static bool taught;             // once per play session
+    private GameObject cardRoot;
+    private float cardOpenedAt, savedScale = 1f;
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void Hook()
     {
         SceneManager.sceneLoaded -= OnSceneLoaded;
         SceneManager.sceneLoaded += OnSceneLoaded;
         bone = null;
+        taught = false;
     }
 
     static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
@@ -80,6 +90,7 @@ public class HungerIndicator : MonoBehaviour
 
     void OnDestroy()
     {
+        if (cardRoot != null) { Time.timeScale = savedScale > 0f ? savedScale : 1f; CatalogUI.CardClosed(); }
         if (health != null) health.OnDamaged -= OnDamaged;
     }
 
@@ -186,10 +197,13 @@ public class HungerIndicator : MonoBehaviour
         bool hpVisible = hpRect == null || (hpRect.gameObject.activeInHierarchy && (hpBar.GetComponentInParent<Canvas>() == null || hpBar.GetComponentInParent<Canvas>().enabled));
         bool show = hpVisible && HasControl() && !health.IsDead && health.decayOverTime;
         group.alpha = Mathf.MoveTowards(group.alpha, show ? 1f : 0f, 4f * dt);
+        if (cardRoot != null) UpdateCard();
         if (group.alpha <= 0.001f) return;
         Place();
 
         float f = health.TimeToNextDecayFraction;
+        if (!taught && showTutorialCard && show && group.alpha > 0.9f && f < 0.9f && Time.timeScale > 0f && !CatalogUI.SwallowsKeys)
+            OpenCard();
         if (f > lastF + 0.15f && flash <= 0f) eatFlash = 1f;     // jumped up: food refilled the clock
         lastF = f;
         flash = Mathf.MoveTowards(flash, 0f, 3f * dt);
@@ -222,9 +236,66 @@ public class HungerIndicator : MonoBehaviour
         }
 
         // The skeleton and bar swell slightly when something happens to them (kept in whole steps, like pixels).
-        float pop = 1f + Mathf.Round(Mathf.Max(flash, eatFlash) * 3f) * 0.08f;
+        float spotlight = cardRoot != null ? 0.5f + 0.5f * Mathf.Sin(now * 8f) : 0f;   // the bar throbs while its card is open
+        float pop = 1f + Mathf.Round(Mathf.Max(Mathf.Max(flash, eatFlash), spotlight) * 3f) * 0.08f;
         root.localScale = new Vector3(pop, pop, 1f);
         boneRect.GetComponent<Image>().color = Color.Lerp(Color.white, c, Mathf.Max(flash, eatFlash) * 0.6f);
+    }
+
+    // ------------------------------------------------------------------ tutorial card
+    // Pauses the game once, dims everything except the bar, and explains it in two short lines.
+    void OpenCard()
+    {
+        taught = true;
+        savedScale = Time.timeScale;
+        Time.timeScale = 0f;
+        cardOpenedAt = Time.unscaledTime;
+        CatalogUI.CardOpened();   // a catalog toast steps aside while the card is up
+        AudioManager.Sfx("card_show", 0.7f, 0.02f);
+
+        // The dim sits on a canvas BELOW the hunger bar's, so the bar stays bright above it.
+        GameObject go = new GameObject("Hunger Card");
+        go.transform.SetParent(transform, false);
+        cardRoot = go;
+        Canvas dimCanvas = UIKit.NewCanvas("Dim", 104, go.transform);
+        UIKit.Stretch(UIKit.Image("Dim", dimCanvas.transform, new Color(0f, 0.03f, 0.08f, 0.55f)).rectTransform);
+        Canvas cardCanvas = UIKit.NewCanvas("Card", 110, go.transform);
+        cardCanvas.pixelPerfect = false;
+
+        Vector2 bar = root.anchoredPosition;                    // top-left of the bar, canvas coordinates
+        Vector2 size = new Vector2(620f, 190f);
+        Vector2 centre = new Vector2(bar.x + size.x * 0.5f - 20f, bar.y - 60f - size.y * 0.5f);
+        Image border;
+        Image face = UIKit.Box("Panel", cardCanvas.transform, size, centre, UIKit.Navy, 6f, out border);
+        Text title = UIKit.Text("Title", face.rectTransform, cardTitle, 34, UIKit.LightBlue);
+        UIKit.Center(title.rectTransform, new Vector2(size.x - 40f, 44f), new Vector2(0f, 48f));
+        Text body = UIKit.Text("Body", face.rectTransform, cardBody.Replace("\\n", "\n"), 22, Color.white);
+        body.lineSpacing = 1.3f;
+        UIKit.Center(body.rectTransform, new Vector2(size.x - 40f, 80f), new Vector2(0f, -20f));
+        ContinueIndicator.AddTo(face.rectTransform, UIKit.PixelFont());
+
+        // A pointer from the card up to the bar.
+        Image arrow = UIKit.Image("Pointer", cardCanvas.transform, new Color(1f, 0.88f, 0.3f, 1f));
+        arrow.rectTransform.sizeDelta = new Vector2(26f, 26f);
+        arrow.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
+        arrow.rectTransform.anchoredPosition = new Vector2(bar.x + 40f, bar.y - 36f);
+    }
+
+    void UpdateCard()
+    {
+        Time.timeScale = 0f;   // stay paused even if a slow-motion effect is still easing
+        if (Time.unscaledTime - cardOpenedAt < 0.8f) return;
+        if (!ContinueIndicator.Pressed()) return;
+        CloseCard();
+    }
+
+    void CloseCard()
+    {
+        if (cardRoot != null) Destroy(cardRoot);
+        cardRoot = null;
+        Time.timeScale = savedScale > 0f ? savedScale : 1f;
+        CatalogUI.CardClosed();
+        AudioManager.Sfx("ui_select", 0.7f, 0.03f);
     }
 
     // Tiny pixel fish skeleton (head, spine, ribs, tail) with a dark pixel outline.
