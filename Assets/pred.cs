@@ -25,7 +25,9 @@ public class Pred : MonoBehaviour
     public float maxFallSpeed = 8f;
 
     [Header("Area")]
-    public float wanderRadius = 5f;     // how far it can roam from its starting point
+    [Tooltip("Off: roams the whole map freely (walls and the water surface still stop it). On: stays within Wander Radius of where it started.")]
+    public bool limitWander = false;
+    public float wanderRadius = 5f;     // how far it can roam from its starting point (only when Limit Wander is on)
 
     [Header("Chasing")]
     public string preyTag = "prey";
@@ -82,6 +84,13 @@ public class Pred : MonoBehaviour
         }
     }
 
+    // Move this predator somewhere else and make that its new home (used to clear the player's start area).
+    public void Relocate(Vector3 position)
+    {
+        transform.position = position;
+        startPosition = position;
+    }
+
     void Start()
     {
         startPosition = transform.position;
@@ -133,9 +142,9 @@ public class Pred : MonoBehaviour
                 PickNewDirection();
             }
 
-            // If it wandered too far, steer back toward the start
+            // If it wandered too far, steer back toward the start (only when the limit is on)
             Vector2 offset = transform.position - startPosition;
-            if (offset.magnitude > wanderRadius)
+            if (limitWander && offset.magnitude > wanderRadius)
             {
                 targetDirection = -offset.normalized;
             }
@@ -275,7 +284,7 @@ public class Pred : MonoBehaviour
             nextBiteTime = Time.time + biteCooldown;
             AudioManager.Sfx("predator_bite", 1f);
             HurtFlash.Play();
-            fishHealth.Damage(fishHealth.Max * biteDamageFraction);
+            fishHealth.Damage(fishHealth.Max * biteDamageFraction, "Predator bite");
             // Back off: swim away from the fish and ignore it for the cooldown.
             lastPreyPosition = other.transform.position;
             currentPrey = null;

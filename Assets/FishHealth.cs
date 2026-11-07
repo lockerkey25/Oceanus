@@ -39,6 +39,10 @@ public class FishHealth : MonoBehaviour
     // Fired once when HP reaches zero.
     public event Action OnDied;
 
+    // Fired on every change with the signed amount (+ healed, - lost) and what caused it
+    // ("Food", "Trash", "Hunger", ...). HpPopups uses it for the floating numbers.
+    public event Action<float, string> OnHpChangedBy;
+
     private float decayTimer;
     private bool dead;
 
@@ -55,6 +59,7 @@ public class FishHealth : MonoBehaviour
         // Start, like the HP bar, always see a full bar instead of 0.
         currentHealth = maxHealth;
         decayTimer = decayInterval;
+        if (GetComponent<HpPopups>() == null) gameObject.AddComponent<HpPopups>();   // floating +/- numbers
     }
 
     void Start()
@@ -71,12 +76,14 @@ public class FishHealth : MonoBehaviour
         if (decayTimer <= 0f)
         {
             decayTimer += decayInterval;   // += (not =) keeps timing steady across frames
-            ApplyDamage(decayAmount, true);
+            ApplyDamage(decayAmount, true, "Hunger");
         }
     }
 
     // Restore HP (from eating food). Clamped to maxHealth.
-    public void Heal(float amount)
+    public void Heal(float amount) => Heal(amount, "Food");
+
+    public void Heal(float amount, string cause)
     {
         if (dead || amount <= 0f) return;
 
@@ -84,16 +91,22 @@ public class FishHealth : MonoBehaviour
         SetHealth(currentHealth + amount);
 
         float gained = currentHealth - before;
-        if (gained > 0f) OnHealed?.Invoke(gained);
+        if (gained > 0f)
+        {
+            OnHealed?.Invoke(gained);
+            OnHpChangedBy?.Invoke(gained, cause);
+        }
     }
 
-    // Lose HP (from trash). Clamped to zero, triggers death at zero.
-    public void Damage(float amount)
+    // Lose HP (from trash, bites...). Clamped to zero, triggers death at zero.
+    public void Damage(float amount) => Damage(amount, "Hurt");
+
+    public void Damage(float amount, string cause)
     {
-        ApplyDamage(amount, false);
+        ApplyDamage(amount, false, cause);
     }
 
-    private void ApplyDamage(float amount, bool fromDecay)
+    private void ApplyDamage(float amount, bool fromDecay, string cause)
     {
         if (dead || amount <= 0f) return;
 
@@ -101,7 +114,11 @@ public class FishHealth : MonoBehaviour
         SetHealth(currentHealth - amount);
 
         float lost = before - currentHealth;
-        if (lost > 0f) OnDamaged?.Invoke(lost, fromDecay);
+        if (lost > 0f)
+        {
+            OnDamaged?.Invoke(lost, fromDecay);
+            OnHpChangedBy?.Invoke(-lost, cause);
+        }
 
         if (currentHealth <= 0f && !dead)
         {

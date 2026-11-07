@@ -56,11 +56,14 @@ public class ChaseShark : MonoBehaviour
     public float telegraphTime = 0.7f;
     [Tooltip("How far it pulls back while winding up.")]
     public float pullBack = 0.6f;
-    public float surgeTime = 0.3f;
+    [Tooltip("Seconds the bite dash takes. Longer = slower dash (0.375 = 80% of the old 0.3 speed).")]
+    public float surgeTime = 0.375f;
     public float holdTime = 0.25f;
     public float retreatTime = 1.1f;
     [Tooltip("Furthest the mouth can reach in from the left edge of the screen.")]
     public float maxReach = 5.6f;
+    [Tooltip("Every normal lunge reaches at least this far across the screen (0.6 = 60% of the screen width), even if the fish is further back. Also lifts Max Reach if that is shorter.")]
+    [Range(0f, 1f)] public float minReachFraction = 0.6f;
     [Tooltip("How far past the fish a normal lunge aims.")]
     public float overshoot = 0.4f;
 
@@ -205,13 +208,21 @@ public class ChaseShark : MonoBehaviour
     private SpriteRenderer crossA, crossB;
     private Sprite lineSprite;
 
+    // Normal lunges: at least Min Reach Fraction of the screen width, at most Max Reach
+    // (or the minimum, if Max Reach is shorter than it).
+    float ClampToReach(float to)
+    {
+        float minReach = minReachFraction * chaseCamera.HalfWidth * 2f;
+        return Mathf.Clamp(to, minReach, Mathf.Max(maxReach, minReach));
+    }
+
     // Where (in from the left edge) the lunge would reach if it fired now.
     float PredictReach()
     {
         float fishReach = player.transform.position.x - chaseCamera.Left;
         float over = float.IsNaN(lunge.overshoot) ? overshoot : lunge.overshoot;
         float to = fishReach + over;
-        if (!lunge.ignoreMaxReach) to = Mathf.Min(to, maxReach);
+        if (!lunge.ignoreMaxReach) to = ClampToReach(to);
         return Mathf.Max(to, cruiseReach + 0.8f);
     }
 
@@ -362,7 +373,7 @@ public class ChaseShark : MonoBehaviour
                     float fishReach = player.transform.position.x - chaseCamera.Left;
                     float over = float.IsNaN(lunge.overshoot) ? overshoot : lunge.overshoot;
                     lungeTo = fishReach + over;
-                    if (!lunge.ignoreMaxReach) lungeTo = Mathf.Min(lungeTo, maxReach);
+                    if (!lunge.ignoreMaxReach) lungeTo = ClampToReach(lungeTo);
                     lungeTo = Mathf.Max(lungeTo, cruiseReach + 0.8f);
                     lungeFrom = reach;
                     lungeY = y;

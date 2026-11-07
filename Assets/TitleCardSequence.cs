@@ -369,6 +369,7 @@ public class TitleCardSequence : MonoBehaviour
         if (health != null) health.decayOverTime = prevDecay;
         if (tutorial != null) tutorial.enabled = true;
         if (player != null) player.inputEnabled = true;
+        EcosystemKeeper.KeepPredatorsAwayFromPlayer();   // nothing waiting right on top of the fish
         if (cam != null) cam.orthographicSize = origSize;
         WarpVirtualCamera();
         if (brain != null) brain.enabled = true;   // Cinemachine takes over again, from where we stopped

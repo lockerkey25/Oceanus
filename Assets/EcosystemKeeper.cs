@@ -40,7 +40,7 @@ public class EcosystemKeeper : MonoBehaviour
     [Tooltip("Random size variation for spawned corals (0.1 = +-10% size).")]
     public float coralSizeVariation = 0.1f;
     [Tooltip("Predators never spawn closer than this to the player at the start.")]
-    public float minPredatorDistanceFromPlayer = 4f;
+    public float minPredatorDistanceFromPlayer = 7f;
     [Tooltip("Minimum spacing between spawned corals, and between spawned predators.")]
     public float minSpawnSpacing = 2.5f;
     public string terrainTag = "terrain";
@@ -78,6 +78,47 @@ public class EcosystemKeeper : MonoBehaviour
     private Camera cam;
     private Rect mapArea;
     private float waterSurfaceY;
+
+    // The fish may be moved after the predators spawn (the title card drops it at its own
+    // start point), so check again once everything has woken up.
+    void Start()
+    {
+        MovePredatorsAwayFromPlayer(minPredatorDistanceFromPlayer);
+    }
+
+    // Call when the player is about to get control (e.g. the end of the title card). Only
+    // predators that are really close get moved, so nothing visibly pops away on screen.
+    public static void KeepPredatorsAwayFromPlayer(float distance = 2.5f)
+    {
+        EcosystemKeeper k = FindAnyObjectByType<EcosystemKeeper>();
+        if (k != null) k.MovePredatorsAwayFromPlayer(distance);
+    }
+
+    // Any predator closer than `distance` to the player is moved to a free spot in open water
+    // at least Min Predator Distance From Player away (and away from the other predators).
+    public void MovePredatorsAwayFromPlayer(float distance)
+    {
+        PlayerMovement player = FindAnyObjectByType<PlayerMovement>();
+        if (player == null) return;
+        Vector2 pp = player.transform.position;
+        Pred[] preds = FindObjectsByType<Pred>();
+        var others = new List<Vector2>();
+        foreach (Pred p in preds) others.Add(p.transform.position);
+        for (int i = 0; i < preds.Length; i++)
+        {
+            Pred p = preds[i];
+            if (p == null || Vector2.Distance(p.transform.position, pp) >= distance) continue;
+            GetSpriteMetrics(p.gameObject, out float radius, out _);
+            int own = others.IndexOf(p.transform.position);
+            if (own >= 0) others.RemoveAt(own);
+            if (TryPickPredatorSpot(mapArea, waterSurfaceY, radius, player, others, out Vector2 spot))
+            {
+                p.Relocate(spot);
+                others.Add(spot);
+            }
+            else others.Add(p.transform.position);
+        }
+    }
 
     void Awake()
     {

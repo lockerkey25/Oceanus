@@ -17755,7 +17755,7 @@ MonoBehaviour:
   spawnCoralsAndPredatorsOnStart: 1
   coralCount: 15
   coralSizeVariation: 0.1
-  minPredatorDistanceFromPlayer: 4
+  minPredatorDistanceFromPlayer: 7
   minSpawnSpacing: 2.5
   terrainTag: terrain
   initialPreyCount: 45

@@ -9,7 +9,9 @@ public class Prey : MonoBehaviour
     public float turnSmoothness = 2f;   // higher = turns faster
 
     [Header("Area")]
-    public float wanderRadius = 5f;     // how far it can roam from its starting point
+    [Tooltip("Off: roams the whole map freely (walls and the water surface still stop it). On: stays within Wander Radius of where it started.")]
+    public bool limitWander = false;
+    public float wanderRadius = 5f;     // how far it can roam from its starting point (only when Limit Wander is on)
 
     [Header("Border")]
     public string terrainTag = "terrain";
@@ -146,9 +148,9 @@ public class Prey : MonoBehaviour
                 PickNewDirection();
             }
 
-            // If it wandered too far, steer back toward the start
+            // If it wandered too far, steer back toward the start (only when the limit is on)
             Vector2 offset = transform.position - startPosition;
-            if (offset.magnitude > wanderRadius)
+            if (limitWander && offset.magnitude > wanderRadius)
             {
                 targetDirection = -offset.normalized;
             }

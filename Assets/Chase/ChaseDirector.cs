@@ -107,7 +107,7 @@ public class ChaseDirector : MonoBehaviour
     public string nextScene = "Reef";
     [Header("Shark Bite")]
     [Tooltip("Share of max HP a shark bite takes away. 1 = instant death.")]
-    [Range(0f, 1f)] public float biteDamageFraction = 0.8f;
+    [Range(0f, 1f)] public float biteDamageFraction = 1f;
     [Header("Ending")]
     public string safeText = "ESCAPED!";
     [Tooltip("After the chase: the fish swims out to the right, a bubble wipe covers the screen, and the Reef opens with the OCEANUS title card. Off = plain fade to black.")]
@@ -348,24 +348,27 @@ public class ChaseDirector : MonoBehaviour
         float start = Time.time;
 
         // First food, then trash: when each first swims into view, stop and point it out.
+        // (If the fish eats one before the card shows, the card still shows, so it can't be missed.)
         GameObject[] food = null;
-        for (float until = Time.time + 8f; Time.time < until; )
+        int foodAtStart = player.foodEaten;
+        for (float until = Time.time + 20f; Time.time < until; )
         {
             food = OnScreen(player.foodTag);
-            if (food.Length > 0) break;
+            if (food.Length > 0 || player.foodEaten > foodAtStart) break;
             yield return null;
         }
-        if (food != null && food.Length > 0)
+        if (food != null && (food.Length > 0 || player.foodEaten > foodAtStart))
             yield return HighlightLesson(player.foodTag, foodFlashColor, ChaseTutorialUI.Prompt.Food, food);
 
         GameObject[] trash = null;
-        for (float until = Time.time + 8f; Time.time < until; )
+        int trashAtStart = player.trashEaten;
+        for (float until = Time.time + 20f; Time.time < until; )
         {
             trash = OnScreen(player.trashTag);
-            if (trash.Length > 0) break;
+            if (trash.Length > 0 || player.trashEaten > trashAtStart) break;
             yield return null;
         }
-        if (trash != null && trash.Length > 0)
+        if (trash != null && (trash.Length > 0 || player.trashEaten > trashAtStart))
             yield return HighlightLesson(player.trashTag, trashFlashColor, ChaseTutorialUI.Prompt.Trash, trash);
 
         float left = openWaterTime - (Time.time - start);
@@ -733,7 +736,7 @@ public class ChaseDirector : MonoBehaviour
         ui.FlashWarning();
         ui.FlashHurt();
         // A bite hurts a lot but is not instant death (unless the fish was already low).
-        if (health != null) health.Damage(health.Max * biteDamageFraction);
+        if (health != null) health.Damage(health.Max * biteDamageFraction, "Shark bite");
     }
 
     void OnFishDied()

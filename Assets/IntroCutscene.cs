@@ -69,8 +69,12 @@ public class IntroCutscene : MonoBehaviour
         BuildSkipButton();
 
         bool videoPlayed = false;
-        string path = Path.Combine(Application.streamingAssetsPath, videoPath ?? "");
-        if (!string.IsNullOrEmpty(videoPath) && File.Exists(path))
+        // On the web, StreamingAssets is a URL on the server, not a folder: File.Exists can't see it
+        // (it always says false), so there we skip the check and let the VideoPlayer load the URL.
+        bool web = Application.platform == RuntimePlatform.WebGLPlayer;
+        string path = web ? Application.streamingAssetsPath + "/" + (videoPath ?? "")
+                          : Path.Combine(Application.streamingAssetsPath, videoPath ?? "");
+        if (!string.IsNullOrEmpty(videoPath) && (web || File.Exists(path)))
         {
             if (AudioManager.Instance != null) AudioManager.Instance.StopMusic();  // the video has its own sound
             yield return PlayVideo(path);
@@ -142,25 +146,37 @@ public class IntroCutscene : MonoBehaviour
             barBottom = MakeBar("Letterbox Bottom", canvas.transform, false);
         }
 
-        AudioSource audio = go.AddComponent<AudioSource>();
-        audio.playOnAwake = false;
-        audio.volume = videoVolume;
-
+        bool web = Application.platform == RuntimePlatform.WebGLPlayer;
         VideoPlayer vp = go.AddComponent<VideoPlayer>();
         vp.playOnAwake = false;
         vp.source = VideoSource.Url;
-        vp.url = "file://" + path.Replace('\\', '/');
+        vp.url = web ? path : "file://" + path.Replace('\\', '/');   // the web build loads it over http
         vp.isLooping = false;
-        vp.audioOutputMode = VideoAudioOutputMode.AudioSource;
-        vp.controlledAudioTrackCount = 1;
-        vp.SetTargetAudioSource(0, audio);
+        if (web)
+        {
+            // Web builds can't route video sound through an AudioSource; play it directly.
+            vp.audioOutputMode = VideoAudioOutputMode.Direct;
+            vp.controlledAudioTrackCount = 1;
+            vp.EnableAudioTrack(0, true);
+            vp.SetDirectAudioVolume(0, videoVolume);
+        }
+        else
+        {
+            AudioSource audio = go.AddComponent<AudioSource>();
+            audio.playOnAwake = false;
+            audio.volume = videoVolume;
+            vp.audioOutputMode = VideoAudioOutputMode.AudioSource;
+            vp.controlledAudioTrackCount = 1;
+            vp.SetTargetAudioSource(0, audio);
+        }
         vp.renderMode = VideoRenderMode.RenderTexture;
         vp.errorReceived += (v, msg) => { Debug.LogWarning("IntroCutscene video: " + msg); videoFailed = true; };
         vp.loopPointReached += v => videoDone = true;
         vp.Prepare();
 
         float waited = 0f;
-        while (!vp.isPrepared && !videoFailed && waited < videoLoadTimeout)
+        float timeout = web ? Mathf.Max(videoLoadTimeout, 20f) : videoLoadTimeout;  // it downloads first on the web
+        while (!vp.isPrepared && !videoFailed && waited < timeout)
         {
             waited += Time.unscaledDeltaTime;
             yield return null;

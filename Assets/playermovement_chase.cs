@@ -114,6 +114,8 @@ public class PlayerMovement_chase : MonoBehaviour, IDashCooldown
     private float deathTimer;
     private float deathStartTilt;
     private float deathStartY;
+    private float deathRadius;      // body size for wall checks, measured before the roll shrinks the collider
+    private bool deathBlocked;      // the body hit rock on the way up: it stays put and bobs
     private bool wasAirborne;
     const float SurfaceBand = 0.03f;  // world units of slack around the surface
 
@@ -423,7 +425,7 @@ public class PlayerMovement_chase : MonoBehaviour, IDashCooldown
             Destroy(other.gameObject);
             size = Mathf.Min(size + growthPerFood, maxFoodScale);
             ApplyScale();
-            if (health != null) health.Heal(healPerFood);   // food restores HP
+            if (health != null) health.Heal(healPerFood, "Food");   // food restores HP
         }
         else if (other.CompareTag(trashTag))
         {
@@ -436,7 +438,7 @@ public class PlayerMovement_chase : MonoBehaviour, IDashCooldown
             Destroy(other.gameObject);
             size = Mathf.Max(size - shrinkPerTrash, minTrashScale);
             ApplyScale();
-            if (health != null) health.Damage(damagePerTrash);  // trash hurts
+            if (health != null) health.Damage(damagePerTrash, micro ? "Microplastic" : "Trash");  // trash hurts
         }
     }
 
@@ -451,6 +453,8 @@ public class PlayerMovement_chase : MonoBehaviour, IDashCooldown
         deathTimer = 0f;
         deathStartTilt = tiltAngle;
         deathStartY = basePosition.y;
+        deathRadius = Mathf.Max(0.08f, TerrainBlocker.RadiusOf(this));
+        deathBlocked = false;
 
         // Stop predators from chasing a dead fish
         gameObject.tag = "Untagged";
@@ -482,10 +486,16 @@ public class PlayerMovement_chase : MonoBehaviour, IDashCooldown
         // The target is the moving wave, so once it arrives the body bobs on the waves.
         float surfaceY = WaterSurface.SurfaceY(basePosition.x, waterLevelY);
         float newY = Mathf.Lerp(deathStartY, surfaceY, rise);
-        Vector2 delta = new Vector2(0f, newY - basePosition.y);
-        Vector2 step = TerrainBlocker.Move(basePosition, delta, TerrainBlocker.RadiusOf(this),
-                                           terrainTag, out _);
-        basePosition += (Vector3)step;
+        // Rolling belly-up squashes the collider flat for a moment, which used to shrink the wall check
+        // to almost nothing and let the body slip into rock. Use the size measured at the moment of death,
+        // and if rock is in the way, stay where it stopped instead of pushing against it.
+        if (!deathBlocked)
+        {
+            Vector2 delta = new Vector2(0f, newY - basePosition.y);
+            Vector2 step = TerrainBlocker.Move(basePosition, delta, deathRadius, terrainTag, out _);
+            basePosition += (Vector3)step;
+            if (Mathf.Abs(delta.y) > 0.02f && Mathf.Abs(step.y) < Mathf.Abs(delta.y) * 0.5f) deathBlocked = true;
+        }
 
         // Gentle bob while floating
         float bob = Mathf.Sin(Time.time * floatFrequency * Mathf.PI * 2f) * floatAmplitude;

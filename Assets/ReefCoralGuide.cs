@@ -88,8 +88,19 @@ public class ReefCoralGuide : MonoBehaviour
     public float bubbleGap = 0.28f;
     [Tooltip("Extra reach around a coral where [F] works, on top of half its size.")]
     public float reach = 1.4f;
-    public Color bubbleColor = new Color(0.55f, 0.82f, 1f, 1f);
-    public Color readColor = new Color(0.55f, 0.65f, 0.75f, 1f);
+    [Tooltip("Bubble colour for a species the player hasn't read yet.")]
+    public Color bubbleColor = new Color(1f, 0.86f, 0.25f, 1f);   // yellow: new species
+    public Color readColor = new Color(0.3f, 0.45f, 0.66f, 1f);   // muted blue: already read
+
+    [Header("Glow on the coral F will open")]
+    [Tooltip("Soft pixel halo behind the coral that pressing F would open, plus a few twinkling sparkles.")]
+    public bool glowTarget = true;
+    public Color glowColor = new Color(1f, 0.95f, 0.62f, 0.6f);
+    [Tooltip("Size of the halo compared with the coral.")]
+    public float glowSize = 1.55f;
+    [Tooltip("Pulses per second.")]
+    public float glowPulseRate = 1.1f;
+    public Color sparkleColor = new Color(1f, 1f, 0.85f, 1f);
 
     // ------------------------------------------------------------------ data
     [Serializable] class SpotData { public string type; public float x, y, w, h; public int tile, px, py, pw, ph; }
@@ -108,7 +119,14 @@ public class ReefCoralGuide : MonoBehaviour
         public Image bubble;
         public Text letter;
         public float pop;             // 0 = far, 1 = in reach (the bubble swells a little)
+        public SpriteRenderer art;    // what the coral is drawn by (its own sprite, or the decor tile)
     }
+
+    private SpriteRenderer glow;
+    private readonly List<SpriteRenderer> sparkles = new List<SpriteRenderer>();
+    private Spot glowSpot;
+    private float glowAlpha;
+    private SpriteRenderer behindFish;   // a decor tile: the halo goes on its layer so it never covers the fish
 
     private readonly List<Spot> spots = new List<Spot>();
     private PlayerMovement player;
@@ -165,6 +183,7 @@ public class ReefCoralGuide : MonoBehaviour
         if (player == null || cam == null) { Destroy(gameObject); return; }
         LoadSpots();
         BuildMarkers();
+        BuildGlow();
         BuildCatalogHint();
     }
 
@@ -172,10 +191,13 @@ public class ReefCoralGuide : MonoBehaviour
     {
         // The two decor tiles, so the card can show the coral exactly as painted on the map.
         Texture2D[] tiles = new Texture2D[2];
+        SpriteRenderer[] tileRenderers = new SpriteRenderer[2];
         for (int i = 0; i < 2; i++)
         {
             GameObject go = GameObject.Find("ReefMaze_Decor_" + i + "_0");
             SpriteRenderer sr = go != null ? go.GetComponent<SpriteRenderer>() : null;
+            tileRenderers[i] = sr;
+            if (sr != null && behindFish == null) behindFish = sr;
             if (sr != null && sr.sprite != null) tiles[i] = sr.sprite.texture;
         }
 
@@ -188,6 +210,7 @@ public class ReefCoralGuide : MonoBehaviour
                 Kind kind = KindOf(d.type);
                 if (kind == null) continue;
                 Spot s = new Spot { kind = kind, center = new Vector2(d.x, d.y), size = new Vector2(d.w, d.h) };
+                if (d.tile >= 0 && d.tile < tileRenderers.Length) s.art = tileRenderers[d.tile];
                 Texture2D tex = d.tile >= 0 && d.tile < tiles.Length ? tiles[d.tile] : null;
                 if (tex != null)
                     s.picture = Sprite.Create(tex, new Rect(d.px, d.py, d.pw, d.ph), new Vector2(0.5f, 0.5f), 60f);
@@ -195,7 +218,15 @@ public class ReefCoralGuide : MonoBehaviour
             }
         }
 
-        // The hiding corals placed in the scene.
+    }
+
+    // The hiding corals in the scene (placed by hand, or spread around at random by the
+    // EcosystemKeeper when the Reef loads). Runs in Start so the random ones exist by then.
+    // A hiding coral whose [F] zone overlaps a coral painted on the map gets no [F] of its own,
+    // so the two never fight over the same key press. It still works as a shelter.
+    void AddSceneShelters()
+    {
+        int mapSpots = spots.Count;
         Kind fan = KindOf("seafan");
         if (fan != null)
         {
@@ -211,21 +242,51 @@ public class ReefCoralGuide : MonoBehaviour
                     size = new Vector2(b.size.x * 0.80f, b.size.y * 0.79f);
                     center = new Vector2(b.min.x + b.size.x * 0.5f, b.min.y + b.size.y * 0.5057f);
                 }
+                if (OverlapsMapCoral(center, size, mapSpots)) continue;
                 spots.Add(new Spot
                 {
-                    kind = fan, center = center, size = size, fromScene = true, live = sr.transform, picture = sr.sprite,
+                    kind = fan, center = center, size = size, fromScene = true, live = sr.transform, picture = sr.sprite, art = sr,
                 });
             }
         }
     }
+
+    // True if a coral at (center, size) would have its [F] zone overlap one of the first
+    // `count` spots (the corals painted on the map).
+    bool OverlapsMapCoral(Vector2 center, Vector2 size, int count)
+    {
+        float r = Mathf.Max(size.x, size.y) * 0.5f;
+        for (int i = 0; i < count; i++)
+        {
+            Spot m = spots[i];
+            float rm = Mathf.Max(m.size.x, m.size.y) * 0.5f;
+            if (Vector2.Distance(center, m.center) < (r + reach) + (rm + reach)) return true;   // the two [F] circles touch
+        }
+        return false;
+    }
+
+    void Start()
+    {
+        int before = spots.Count;
+        AddSceneShelters();
+        for (int i = before; i < spots.Count; i++) MakeMarker(spots[i]);
+    }
+
+    private Sprite bubbleSprite;
 
     void BuildMarkers()
     {
         canvas = UIKit.NewCanvas("Coral Markers", 120, transform);
         canvas.pixelPerfect = false;
         canvasRect = (RectTransform)canvas.transform;
-        Sprite bubble = BubbleWipe.MakeBubbleSprite();
-        foreach (Spot s in spots)
+        foreach (Spot s in spots) MakeMarker(s);
+    }
+
+    void MakeMarker(Spot s)
+    {
+        if (canvas == null) return;
+        if (bubbleSprite == null) bubbleSprite = MakeMarkerBubble();
+        Sprite bubble = bubbleSprite;
         {
             s.root = UIKit.Rect("Coral Marker", canvas.transform);
             s.root.anchorMin = s.root.anchorMax = new Vector2(0.5f, 0.5f);
@@ -247,8 +308,8 @@ public class ReefCoralGuide : MonoBehaviour
     void Update()
     {
         if (cam == null || player == null) { return; }
-        if (cardRoot != null) { UpdateCard(); return; }
-        if (UpdateCatalog()) return;
+        if (cardRoot != null) { UpdateGlow(null); UpdateCard(); return; }
+        if (UpdateCatalog()) { UpdateGlow(null); return; }
 
         bool canInteract = Time.timeScale > 0f && player.inputEnabled && !player.IsDead && !CatalogUI.SwallowsKeys;
         if (catalogHint != null) catalogHint.gameObject.SetActive(canInteract);
@@ -289,8 +350,162 @@ public class ReefCoralGuide : MonoBehaviour
         }
 
         target = nearest;
+        UpdateGlow(target);
         if (target != null && Keyboard.current != null && Keyboard.current.fKey.wasPressedThisFrame)
             OpenCard(target);
+    }
+
+    // ------------------------------------------------------------------ glow on the current target
+    // A soft, stepped pixel halo just behind the coral F would open, pulsing gently, and a few
+    // sparkles twinkling around its edge, drawn just in front of it. It fades between corals.
+    void BuildGlow()
+    {
+        GameObject g = new GameObject("Coral Glow");
+        g.transform.SetParent(transform, false);
+        glow = g.AddComponent<SpriteRenderer>();
+        glow.sprite = MakeHaloSprite();
+        glow.enabled = false;
+        Sprite star = MakeSparkleSprite();
+        for (int i = 0; i < 5; i++)
+        {
+            GameObject sg = new GameObject("Sparkle");
+            sg.transform.SetParent(g.transform, false);
+            SpriteRenderer sr = sg.AddComponent<SpriteRenderer>();
+            sr.sprite = star;
+            sr.enabled = false;
+            sparkles.Add(sr);
+        }
+    }
+
+    void UpdateGlow(Spot t)
+    {
+        if (glow == null) return;
+        if (!glowTarget) t = null;
+        if (t != null && t != glowSpot)
+        {
+            if (glowAlpha < 0.05f || glowSpot == null) { glowSpot = t; PlaceGlow(t); }   // jump while invisible
+            else t = null;                                                           // fade out first, then move
+        }
+        float want = t != null && t == glowSpot ? 1f : 0f;
+        glowAlpha = Mathf.MoveTowards(glowAlpha, want, 5f * Time.unscaledDeltaTime);
+        bool on = glowAlpha > 0.001f && glowSpot != null && (!glowSpot.fromScene || glowSpot.live != null);
+        glow.enabled = on;
+        foreach (SpriteRenderer sp in sparkles) sp.enabled = on;
+        if (!on) return;
+
+        float now = Time.unscaledTime;
+        Vector2 c = glowSpot.center;
+        Vector2 size = glowSpot.size * glowSize;
+        float pulse = 1f + 0.06f * Mathf.Sin(now * glowPulseRate * Mathf.PI * 2f);
+        glow.transform.position = new Vector3(c.x, c.y, 0f);
+        Vector2 sprSize = glow.sprite.bounds.size;
+        glow.transform.localScale = new Vector3(size.x / sprSize.x * pulse, size.y / sprSize.y * pulse, 1f);
+        Color gc = glowColor;
+        gc.a *= glowAlpha * (0.8f + 0.2f * Mathf.Sin(now * glowPulseRate * Mathf.PI * 2f));
+        glow.color = gc;
+
+        // Sparkles: fixed spots round the edge of the coral that twinkle in turn (they ignore the halo's scale).
+        for (int i = 0; i < sparkles.Count; i++)
+        {
+            SpriteRenderer sp = sparkles[i];
+            float a = i * 2.39996f + now * 0.25f;                      // golden-angle spread, drifting slowly
+            Vector2 pos = c + new Vector2(Mathf.Cos(a) * glowSpot.size.x * 0.55f, Mathf.Sin(a) * glowSpot.size.y * 0.55f + glowSpot.size.y * 0.1f);
+            float tw = Mathf.Max(0f, Mathf.Sin(now * 3.2f + i * 1.7f));
+            sp.transform.position = new Vector3(pos.x, pos.y, 0f);
+            Transform parent = sp.transform.parent;
+            Vector3 ps = parent.lossyScale;
+            float s = (0.6f + 0.5f * tw) * 0.16f / Mathf.Max(0.001f, sp.sprite.bounds.size.y);
+            sp.transform.localScale = new Vector3(s / Mathf.Max(0.001f, ps.x), s / Mathf.Max(0.001f, ps.y), 1f);
+            Color sc = sparkleColor;
+            sc.a *= glowAlpha * tw;
+            sp.color = sc;
+        }
+    }
+
+    // Draw the halo right behind the coral's own art, and the sparkles right in front of it.
+    void PlaceGlow(Spot t)
+    {
+        // Halo: just behind the painted corals (and behind the fish), even for the hiding corals,
+        // which are drawn in front of the fish. Sparkles: just in front of the coral itself.
+        SpriteRenderer art = t.art;
+        SpriteRenderer under = behindFish != null ? behindFish : art;
+        if (under != null)
+        {
+            glow.sortingLayerID = under.sortingLayerID;
+            glow.sortingOrder = under.sortingOrder - 1;
+            if (under.sharedMaterial != null) glow.sharedMaterial = under.sharedMaterial;
+        }
+        foreach (SpriteRenderer sp in sparkles)
+        {
+            sp.sortingLayerID = art != null ? art.sortingLayerID : glow.sortingLayerID;
+            sp.sortingOrder = (art != null ? art.sortingOrder : glow.sortingOrder) + 1;
+            sp.sharedMaterial = glow.sharedMaterial;
+        }
+    }
+
+    // The F bubble: same pixel bubble as the scene-change wipe, but white, so bubbleColor and
+    // readColor show as they are. (The wipe's bubble is blue, and tinting blue yellow gives green.)
+    static Sprite markerBubble;
+    static Sprite MakeMarkerBubble()
+    {
+        if (markerBubble != null) return markerBubble;
+        const int n = 40;
+        Texture2D tex = new Texture2D(n, n, TextureFormat.RGBA32, false);
+        tex.filterMode = FilterMode.Point;
+        tex.wrapMode = TextureWrapMode.Clamp;
+        Color fill = Color.white, rim = new Color(0.72f, 0.72f, 0.72f, 1f), clear = new Color(0, 0, 0, 0);
+        float c = (n - 1) * 0.5f, radius = n * 0.5f - 0.5f;
+        for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                float d = Mathf.Sqrt((x - c) * (x - c) + (y - c) * (y - c));
+                tex.SetPixel(x, y, d <= radius ? (d > radius - 2.2f ? rim : fill) : clear);
+            }
+        for (int k = 0; k < 7; k++) tex.SetPixel(9 + k, 29, rim);   // shine, upper left
+        for (int k = 0; k < 5; k++) tex.SetPixel(8, 25 + k, rim);
+        tex.Apply();
+        markerBubble = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), n);
+        return markerBubble;
+    }
+
+    // A round halo in a few flat rings (pixel art, not a smooth blur), white so it takes glowColor.
+    static Sprite MakeHaloSprite()
+    {
+        const int n = 32;
+        Texture2D tex = new Texture2D(n, n, TextureFormat.RGBA32, false);
+        tex.filterMode = FilterMode.Point;
+        tex.wrapMode = TextureWrapMode.Clamp;
+        Color32[] px = new Color32[n * n];
+        for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(n / 2f, n / 2f)) / (n / 2f);
+                byte a = d < 0.45f ? (byte)200 : d < 0.65f ? (byte)140 : d < 0.82f ? (byte)80 : d < 1f ? (byte)32 : (byte)0;
+                px[y * n + x] = new Color32(255, 255, 255, a);
+            }
+        tex.SetPixels32(px);
+        tex.Apply();
+        return Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), n);
+    }
+
+    // A tiny 5x5 pixel plus-shaped twinkle.
+    static Sprite MakeSparkleSprite()
+    {
+        const int n = 5;
+        Texture2D tex = new Texture2D(n, n, TextureFormat.RGBA32, false);
+        tex.filterMode = FilterMode.Point;
+        tex.wrapMode = TextureWrapMode.Clamp;
+        Color32[] px = new Color32[n * n];
+        for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                bool center = x == 2 && y == 2;
+                bool arm = (x == 2 || y == 2);
+                px[y * n + x] = new Color32(255, 255, 255, center ? (byte)255 : arm ? (byte)190 : (byte)0);
+            }
+        tex.SetPixels32(px);
+        tex.Apply();
+        return Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), n);
     }
 
     // ------------------------------------------------------------------ catalog
@@ -359,6 +574,7 @@ public class ReefCoralGuide : MonoBehaviour
         savedTimeScale = Time.timeScale;
         Time.timeScale = 0f;
         cardOpenedAt = Time.unscaledTime;
+        CatalogUI.CardOpened();   // a Catalog toast on screen steps aside, so this F press isn't read twice
         AudioManager.Sfx("card_show", 0.8f, 0.02f);
         if (firstTime) AudioManager.Sfx("catalog_add", 0.7f, 0f);
 
@@ -437,13 +653,14 @@ public class ReefCoralGuide : MonoBehaviour
         if (cardRoot != null) Destroy(cardRoot);
         cardRoot = null;
         Time.timeScale = savedTimeScale > 0f ? savedTimeScale : 1f;
+        CatalogUI.CardClosed();
         AudioManager.Sfx("ui_select", 0.7f, 0.03f);
     }
 
     void OnDestroy()
     {
         // Never leave the game paused if this goes away with the card open.
-        if (cardRoot != null) Time.timeScale = savedTimeScale > 0f ? savedTimeScale : 1f;
+        if (cardRoot != null) { Time.timeScale = savedTimeScale > 0f ? savedTimeScale : 1f; CatalogUI.CardClosed(); }
         if (catalogMenu != null && catalogMenu.IsOpen) Time.timeScale = catalogSavedScale > 0f ? catalogSavedScale : 1f;
     }
 }

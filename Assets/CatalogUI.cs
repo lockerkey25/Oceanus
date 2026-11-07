@@ -135,7 +135,7 @@ public class CatalogUI : MonoBehaviour
         toastTime += Time.unscaledDeltaTime;
         AnimateToast();
 
-        if (kb != null && kb.fKey.wasPressedThisFrame && toastTime > 0.1f)
+        if (kb != null && kb.fKey.wasPressedThisFrame && toastTime > 0.1f && cardsOpen == 0)
             OpenReader(toastEntry);
     }
 
@@ -244,6 +244,9 @@ public class CatalogUI : MonoBehaviour
     {
         reading = false;
         closedFrame = Time.frameCount;
+        // Hand back exactly the speed it found: normal, slow motion, or paused by a tutorial card
+        // that is still open underneath. (The freeze came from two popups taking the same F press,
+        // which CardOpened / cardsOpen now prevents, not from restoring this value.)
         Time.timeScale = prevTimeScale;
         readerRoot.SetActive(false);
         AudioManager.Sfx("ui_select", 0.7f, 0.03f);
