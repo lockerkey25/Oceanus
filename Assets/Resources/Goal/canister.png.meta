@@ -118,10 +118,10 @@ TextureImporter:
       name: canister_0
       rect:
         serializedVersion: 2
-        x: 1
-        y: 4
-        width: 29
-        height: 17
+        x: 64
+        y: 33
+        width: 270
+        height: 442
       alignment: 0
       pivot: {x: 0, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}

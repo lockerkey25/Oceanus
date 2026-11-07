@@ -21,10 +21,12 @@ public class CanisterGoal : MonoBehaviour
     [Header("Look")]
     [Tooltip("Lean of the canister icon, in degrees.")]
     public float tiltDegrees = 45f;
-    public float markerSize = 60f;       // reference pixels (1080 tall)
-    public float iconHeight = 44f;
-    public Color frameColor = new Color(0.03f, 0.09f, 0.19f, 0.92f);
-    public Color pointerColor = new Color(1f, 0.9f, 0.45f, 1f);
+    public float markerSize = 78f;       // reference pixels (1080 tall)
+    public float iconHeight = 60f;
+    public Color frameColor = new Color(0.08f, 0.16f, 0.32f, 0.96f);
+    public Color pointerColor = new Color(1f, 0.88f, 0.3f, 1f);
+    [Tooltip("Soft golden glow round the marker so it stands out from the water.")]
+    public Color glowColor = new Color(1f, 0.9f, 0.4f, 0.5f);
     public bool showDistance = true;
 
     [Header("Screen edge")]
@@ -41,6 +43,7 @@ public class CanisterGoal : MonoBehaviour
     private RectTransform canvasRect, marker, pointer;
     private Text distanceText;
     private CanvasGroup group;
+    private Image glowImage;
     private PlayerMovement reefPlayer;
     private PlayerMovement_chase chasePlayer;
     private Transform playerT;
@@ -81,8 +84,11 @@ public class CanisterGoal : MonoBehaviour
         group = marker.gameObject.AddComponent<CanvasGroup>();
         group.alpha = 0f;
 
+        glowImage = UIKit.Image("Glow", marker, glowColor);
+        glowImage.sprite = MakeDisc(true);
+        UIKit.Center(glowImage.rectTransform, new Vector2(markerSize * 1.55f, markerSize * 1.55f), Vector2.zero);
         Image ring = UIKit.Image("Ring", marker, frameColor);
-        ring.sprite = BubbleWipe.MakeBubbleSprite();
+        ring.sprite = MakeDisc(false);
         UIKit.Center(ring.rectTransform, new Vector2(markerSize, markerSize), Vector2.zero);
 
         Image iconImage = UIKit.Image("Icon", marker, Color.white);
@@ -96,9 +102,9 @@ public class CanisterGoal : MonoBehaviour
         p.sprite = MakeTriangle();
         pointer = p.rectTransform;
         pointer.anchorMin = pointer.anchorMax = new Vector2(0.5f, 0.5f);
-        pointer.sizeDelta = new Vector2(22f, 18f);
+        pointer.sizeDelta = new Vector2(30f, 25f);
 
-        distanceText = UIKit.Text("Distance", marker, "", 16, Color.white);
+        distanceText = UIKit.Text("Distance", marker, "", 22, Color.white);
         UIKit.Center(distanceText.rectTransform, new Vector2(200f, 24f), new Vector2(0f, -markerSize * 0.5f - 16f));
         Shadow sh = distanceText.gameObject.AddComponent<Shadow>();
         sh.effectColor = Color.black;
@@ -163,7 +169,9 @@ public class CanisterGoal : MonoBehaviour
         pointer.anchoredPosition = aim * (markerSize * 0.5f + 8f + bob);
         pointer.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(aim.y, aim.x) * Mathf.Rad2Deg - 90f);
 
-        float s = 1f + Mathf.Sin(now * 2.2f) * 0.04f;
+        float glowPulse = 0.65f + 0.35f * Mathf.Sin(now * 3f);
+        glowImage.color = new Color(glowColor.r, glowColor.g, glowColor.b, glowColor.a * glowPulse);
+        float s = 1f + Mathf.Sin(now * 2.2f) * 0.05f;
         marker.localScale = new Vector3(s, s, 1f);
 
         if (showDistance)
@@ -172,6 +180,32 @@ public class CanisterGoal : MonoBehaviour
             distanceText.enabled = !chase;                      // a fixed offset has no meaningful distance
             if (!chase) distanceText.text = Mathf.RoundToInt(Vector2.Distance(playerT.position, goal)) + " m";
         }
+    }
+
+    // White round sprites (so the colours set above show as they are): a frame disc with a lighter
+    // rim, and a soft halo made of a few flat rings.
+    static Sprite disc, halo;
+    static Sprite MakeDisc(bool soft)
+    {
+        if (soft && halo != null) return halo;
+        if (!soft && disc != null) return disc;
+        const int n = 40;
+        Texture2D tex = new Texture2D(n, n, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+        Color32[] px = new Color32[n * n];
+        for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(n / 2f, n / 2f)) / (n / 2f);
+                byte v = 255, a = 0;
+                if (soft) a = d < 0.55f ? (byte)255 : d < 0.7f ? (byte)150 : d < 0.85f ? (byte)75 : d < 1f ? (byte)30 : (byte)0;
+                else { a = d <= 1f ? (byte)255 : (byte)0; v = d > 0.88f ? (byte)255 : (byte)150; }
+                px[y * n + x] = new Color32(v, v, v, a);
+            }
+        tex.SetPixels32(px);
+        tex.Apply();
+        Sprite s = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), n);
+        if (soft) halo = s; else disc = s;
+        return s;
     }
 
     // Pixel triangle pointing up (rotated to face the goal).
@@ -196,5 +230,5 @@ public class CanisterGoal : MonoBehaviour
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() { triangle = null; }
+    static void ResetStatics() { triangle = null; disc = null; halo = null; }
 }

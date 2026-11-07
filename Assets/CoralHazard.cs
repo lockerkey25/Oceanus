@@ -93,6 +93,23 @@ public class CoralHazard : MonoBehaviour
         }
     }
 
+    // Select the "Coral Hazard" object while playing to see each spiky zone in the Scene view.
+    void OnDrawGizmosSelected()
+    {
+        Gizmos.color = Color.red;
+        foreach (Zone z in zones)
+        {
+            Vector3 prev = Vector3.zero;
+            for (int i = 0; i <= 24; i++)
+            {
+                float a = i / 24f * Mathf.PI * 2f;
+                Vector3 p = new Vector3(z.center.x + Mathf.Cos(a) * (z.radius.x + 0.12f), z.center.y + Mathf.Sin(a) * (z.radius.y + 0.12f), 0f);
+                if (i > 0) Gizmos.DrawLine(prev, p);
+                prev = p;
+            }
+        }
+    }
+
     void Update()
     {
         if (player == null || health == null) return;

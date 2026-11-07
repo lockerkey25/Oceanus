@@ -7,7 +7,7 @@ using UnityEngine;
 //   Lunge  : warning first (mouth opens, it pulls back, the edge of the screen flashes),
 //            then it commits to a height and surges forward, snaps, and drifts back.
 //   Exit   : after a catch it swims on and leaves the screen.
-// Touching the mouth, or being behind it at the shark's height, is instant death.
+// Only the mouth kills, and only while it is open. Touching the body or a closed mouth is safe.
 // Select the shark in the Scene view to see the bite area (red) and body height (orange).
 [DefaultExecutionOrder(10)]  // after the camera and the fish have moved this frame
 public class ChaseShark : MonoBehaviour
@@ -54,6 +54,8 @@ public class ChaseShark : MonoBehaviour
     [Header("Lunge")]
     [Tooltip("Warning time before the surge. This is the player's reaction window.")]
     public float telegraphTime = 0.7f;
+    [System.NonSerialized] public float telegraphBonus;   // extra warning time early on (set by the ChaseDirector)
+    float Telegraph => telegraphTime + telegraphBonus;
     [Tooltip("How far it pulls back while winding up.")]
     public float pullBack = 0.6f;
     [Tooltip("Seconds the bite dash takes. Longer = slower dash (0.375 = 80% of the old 0.3 speed).")]
@@ -81,6 +83,9 @@ public class ChaseShark : MonoBehaviour
 
     [Tooltip("Off while the tutorial is showing a lunge.")]
     public bool biteEnabled = true;
+    [Tooltip("After a bite the fish survives, the shark cannot bite again for this many seconds.")]
+    public float recoilSeconds = 2.2f;
+    private float biteLock;
 
     public event Action Telegraphed;      // a lunge is winding up
     public event Action<float> Chomped;   // jaws snapped shut, with a strength 0..1
@@ -235,7 +240,7 @@ public class ChaseShark : MonoBehaviour
         {
             if (phase == Phase.Telegraph)
             {
-                float k = Mathf.Clamp01(phaseTime / Mathf.Max(0.01f, telegraphTime));
+                float k = Mathf.Clamp01(phaseTime / Mathf.Max(0.01f, Telegraph));
                 float rate = Mathf.Lerp(5f, 11f, k);  // blinks faster as the strike nears
                 alpha = Mathf.Sin(Time.unscaledTime * rate * Mathf.PI * 2f) > -0.2f ? 1f : 0.15f;
                 endReach = PredictReach();
@@ -363,10 +368,10 @@ public class ChaseShark : MonoBehaviour
             case Phase.Telegraph:
             {
                 // Wind up: pull back with the mouth open, aiming quickly at the fish.
-                float k = Mathf.SmoothStep(0f, 1f, phaseTime / telegraphTime);
+                float k = Mathf.SmoothStep(0f, 1f, phaseTime / Telegraph);
                 reach = Mathf.Lerp(lungeFrom, cruiseReach - pullBack, k);
                 FollowHeight(dt, followTime * 0.35f, TargetY());
-                if (phaseTime >= telegraphTime)
+                if (phaseTime >= Telegraph)
                 {
                     // Commit: from here the height is locked (unless tracking), so the
                     // player can dodge up or down, or dash past the aim point.
@@ -477,6 +482,7 @@ public class ChaseShark : MonoBehaviour
 
     void CheckBite()
     {
+        if (biteLock > 0f) { biteLock -= Time.deltaTime; return; }
         if (!biteEnabled || player == null || player.IsDead) return;
         if (mode != Mode.Cruise && mode != Mode.Lunge) return;
 
@@ -484,13 +490,25 @@ public class ChaseShark : MonoBehaviour
         Vector2 fish = player.transform.position;
         float r = player.Radius;
 
+        if (!mouthOpen) return;   // a closed mouth (and the body) can't hurt
         bool inMouth = Vector2.Distance(mouth, fish) < biteRadius + r * 0.6f;
-        bool behindHead = fish.x + r * 0.3f < mouth.x && Mathf.Abs(fish.y - transform.position.y) < bodyHalfHeight;
-        if (!inMouth && !behindHead) return;
+        if (!inMouth) return;
 
         Chomp(1f);
         Bit?.Invoke();
-        Exit();
+        if (player.IsDead) Exit();   // it swims off with its meal
+        else Recoil();               // the fish survived: it backs off for a moment, then hunts again
+    }
+
+    // After a bite the fish lived. Drop out of the lunge, close the jaws and fall back toward the
+    // cruise position (UpdateCruise pulls the reach back); no bites for a short time so it cannot
+    // chew the fish twice in a row.
+    void Recoil()
+    {
+        SetMouth(false);
+        mode = Mode.Cruise;
+        biteLock = recoilSeconds;
+        chompTimer = UnityEngine.Random.Range(chompInterval.x, chompInterval.y);
     }
 
     void OnDrawGizmosSelected()

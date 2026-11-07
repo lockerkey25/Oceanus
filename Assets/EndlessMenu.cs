@@ -82,15 +82,17 @@ public class EndlessMenu : MonoBehaviour
         // The map: boxes joined by little paths.
         const float boxW = 330f, boxH = 220f, spacing = 400f;
         float startX = -spacing * (Regions.Length - 1) * 0.5f;
+        // The paths go first and run centre to centre, so every box is drawn on top of them: the line
+        // always meets the middle of each box, however much a box grows when selected.
+        for (int i = 1; i < Regions.Length; i++)
+        {
+            Image path = UIKit.Image("Path", face.rectTransform, Locked);
+            UIKit.Center(path.rectTransform, new Vector2(spacing, 8f), new Vector2(startX + (i - 0.5f) * spacing, 100f));
+            paths.Add(path);
+        }
         for (int i = 0; i < Regions.Length; i++)
         {
             Vector2 pos = new Vector2(startX + i * spacing, 100f);
-            if (i > 0)
-            {
-                Image path = UIKit.Image("Path", face.rectTransform, Locked);
-                UIKit.Center(path.rectTransform, new Vector2(spacing - boxW + 8f, 8f), new Vector2(pos.x - spacing * 0.5f, pos.y));
-                paths.Add(path);
-            }
             boxes.Add(BuildBox(face.rectTransform, Regions[i], i, new Vector2(boxW, boxH), pos));
         }
 
@@ -297,7 +299,7 @@ public class EndlessMenu : MonoBehaviour
         description.text = !s.built ? "Coming soon." : (s.unlocked ? s.region.description : s.region.lockedHint);
     }
 
-    // The selected box grows a little and bobs; a locked box shakes when you try to play it.
+    // The selected box grows a little (it no longer bobs, so it stays level with its path); a locked box shakes when you try to play it.
     void AnimateBoxes()
     {
         float t = Time.unscaledTime;
@@ -311,7 +313,6 @@ public class EndlessMenu : MonoBehaviour
             b.rect.localScale = new Vector3(s, s, 1f);
 
             Vector2 pos = b.home;
-            if (on) pos.y += Mathf.Sin(t * 3f) * 4f;
             if (i == shakeIndex && t < shakeUntil)
                 pos.x += Mathf.Sin(t * 70f) * 8f * ((shakeUntil - t) / 0.3f);
             b.rect.anchoredPosition = pos;

@@ -64,7 +64,12 @@ public class FlashHighlight : MonoBehaviour
 
     void Awake()
     {
-        renderers = GetComponentsInChildren<SpriteRenderer>();
+        // Every sprite on this object and its children, except the coloured outline copies
+        // (ItemOutlines), which would otherwise blink and jump to the front with the item.
+        var all = new System.Collections.Generic.List<SpriteRenderer>();
+        foreach (SpriteRenderer r in GetComponentsInChildren<SpriteRenderer>())
+            if (r.gameObject.name != "Outline") all.Add(r);
+        renderers = all.ToArray();
         baseColors = new Color[renderers.Length];
         for (int i = 0; i < renderers.Length; i++) baseColors[i] = renderers[i].color;
         baseScale = transform.localScale;

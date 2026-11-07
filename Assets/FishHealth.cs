@@ -16,6 +16,8 @@ public class FishHealth : MonoBehaviour
     [Header("Decay Over Time")]
     [Tooltip("Lose HP automatically as time passes (hunger).")]
     public bool decayOverTime = true;
+    [Tooltip("Eating food also refills the hunger timer, so the next hunger bite is a full interval away.")]
+    public bool foodRefillsHunger = true;
 
     [Tooltip("How much HP is lost each interval.")]
     public float decayAmount = 5f;
@@ -86,6 +88,7 @@ public class FishHealth : MonoBehaviour
     public void Heal(float amount, string cause)
     {
         if (dead || amount <= 0f) return;
+        if (foodRefillsHunger && cause == "Food") decayTimer = decayInterval;   // fed: the hunger clock starts over
 
         float before = currentHealth;
         SetHealth(currentHealth + amount);

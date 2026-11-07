@@ -2,41 +2,56 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-// A soft coloured outline round every pickup so food and hazards read at a glance:
+// A thin coloured outline round every pickup so food and hazards read at a glance:
 //   green = food (safe to eat),  red = trash (it hurts).
-// Microplastics are left alone. The outline is four faint copies of the sprite behind it, so
-// it follows the item, works for anything spawned later, and needs no art. Not in any scene:
-// it builds itself when the chase or the Reef loads.
+// Microplastics are left alone. The outline is eight faint copies of the sprite just behind it,
+// pushed out by a fixed number of SCREEN pixels, so it stays a crisp 2 px line whatever the
+// item's size or the camera zoom. The copies mirror the item every frame (sprite, flip), hide
+// while a tutorial FlashHighlight is blinking the item, and work for anything spawned later.
+// ItemOutlines.Track(obj, colour) outlines any other object, e.g. the spiky floor corals.
+// Not in any scene: it builds itself when the chase or the Reef loads.
 public class ItemOutlines : MonoBehaviour
 {
     [Header("Look")]
     public Color foodColor = new Color(0.35f, 1f, 0.45f, 1f);
-    public Color trashColor = new Color(1f, 0.25f, 0.2f, 1f);
+    public Color trashColor = new Color(1f, 0.1f, 0.08f, 1f);
     [Tooltip("Opacity of the outline (lower = fainter).")]
-    [Range(0f, 1f)] public float opacity = 0.38f;
+    [Range(0f, 1f)] public float opacity = 0.7f;
     [Tooltip("How much the opacity breathes (0 = steady).")]
-    [Range(0f, 0.5f)] public float pulse = 0.12f;
-    [Tooltip("Outline thickness in world units.")]
-    public float thickness = 0.035f;
+    [Range(0f, 0.5f)] public float pulse = 0.1f;
+    [Tooltip("Outline thickness in screen pixels.")]
+    public float outlinePixels = 2f;
     [Tooltip("How often new items are looked for, in seconds.")]
     public float scanInterval = 0.4f;
 
     private class Outlined
     {
         public Transform owner;
+        public SpriteRenderer ownerRenderer;
         public SpriteRenderer[] copies;
         public Color color;
     }
 
+    // Eight directions: the four sides and the four corners (corners are shorter so the ring is round).
+    private static readonly Vector2[] Dirs =
+    {
+        new Vector2(-1f, 0f), new Vector2(1f, 0f), new Vector2(0f, 1f), new Vector2(0f, -1f),
+        new Vector2(-0.7071f, 0.7071f), new Vector2(0.7071f, 0.7071f), new Vector2(-0.7071f, -0.7071f), new Vector2(0.7071f, -0.7071f),
+    };
+
+    private static ItemOutlines instance;
     private readonly List<Outlined> items = new List<Outlined>();
-    private readonly HashSet<int> done = new HashSet<int>();
+    private readonly HashSet<GameObject> done = new HashSet<GameObject>();
     private string foodTag = "Food", trashTag = "Trash";
     private Sprite microplastic;
+    private Camera cam;
     private float nextScan;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void Hook()
     {
+        instance = null;
+        unlit = null;
         SceneManager.sceneLoaded -= OnSceneLoaded;
         SceneManager.sceneLoaded += OnSceneLoaded;
     }
@@ -47,14 +62,31 @@ public class ItemOutlines : MonoBehaviour
         new GameObject("Item Outlines").AddComponent<ItemOutlines>();
     }
 
+    // Outline any object that has a SpriteRenderer (used for things that are not tagged pickups).
+    public static void Track(GameObject go, Color color)
+    {
+        if (instance == null || go == null) return;
+        SpriteRenderer sr = go.GetComponent<SpriteRenderer>();
+        if (sr == null || sr.sprite == null || instance.done.Contains(go)) return;
+        instance.done.Add(go);
+        instance.items.Add(instance.Make(go.transform, sr, color));
+    }
+
     void Awake()
     {
+        instance = this;
         PlayerMovement reef = FindAnyObjectByType<PlayerMovement>();
         PlayerMovement_chase chase = FindAnyObjectByType<PlayerMovement_chase>();
         if (reef != null) { foodTag = reef.foodTag; trashTag = reef.trashTag; }
         else if (chase != null) { foodTag = chase.foodTag; trashTag = chase.trashTag; }
         ReefTutorial tutorial = FindAnyObjectByType<ReefTutorial>();
         if (tutorial != null) microplastic = tutorial.microplasticSprite;
+        cam = Camera.main != null ? Camera.main : FindAnyObjectByType<Camera>();
+    }
+
+    void OnDestroy()
+    {
+        if (instance == this) instance = null;
     }
 
     void Update()
@@ -67,13 +99,36 @@ public class ItemOutlines : MonoBehaviour
             Scan(trashTag, trashColor);
         }
 
+        // One screen pixel in world units (changes when the camera zooms in or out).
+        float worldPerPixel = cam != null && Screen.height > 0 ? 2f * cam.orthographicSize / Screen.height : 0.01f;
+        float reach = worldPerPixel * outlinePixels;
         float a = opacity * (1f + pulse * Mathf.Sin(now * 3f));
+
         for (int i = items.Count - 1; i >= 0; i--)
         {
             Outlined o = items[i];
-            if (o.owner == null) { RemoveCopies(o); items.RemoveAt(i); continue; }
-            foreach (SpriteRenderer c in o.copies)
-                if (c != null) c.color = new Color(o.color.r, o.color.g, o.color.b, a);
+            if (o.owner == null) { items.RemoveAt(i); continue; }
+
+            // While the tutorial is blinking this item, it blinks by itself; the outline steps aside.
+            bool flashing = o.owner.TryGetComponent(out FlashHighlight _);
+            bool visible = !flashing && o.ownerRenderer != null && o.ownerRenderer.enabled;
+
+            Vector3 s = o.owner.lossyScale;
+            float sx = Mathf.Max(0.0001f, Mathf.Abs(s.x)), sy = Mathf.Max(0.0001f, Mathf.Abs(s.y));
+            for (int k = 0; k < o.copies.Length; k++)
+            {
+                SpriteRenderer c = o.copies[k];
+                if (c == null) continue;
+                c.enabled = visible;
+                if (!visible) continue;
+                // Mirror the item every frame: it swaps and flips its sprite as it drifts.
+                c.sprite = o.ownerRenderer.sprite;
+                c.flipX = o.ownerRenderer.flipX;
+                c.flipY = o.ownerRenderer.flipY;
+                // Offsets are in the item's own units, so divide the world distance by its scale.
+                c.transform.localPosition = new Vector3(Dirs[k].x * reach / sx, Dirs[k].y * reach / sy, 0f);
+                c.color = new Color(o.color.r, o.color.g, o.color.b, a);
+            }
         }
     }
 
@@ -84,11 +139,10 @@ public class ItemOutlines : MonoBehaviour
         catch (UnityException) { return; }   // the tag does not exist in this project
         foreach (GameObject go in found)
         {
-            int id = go.GetInstanceID();
-            if (done.Contains(id)) continue;
+            if (done.Contains(go)) continue;
             SpriteRenderer sr = go.GetComponent<SpriteRenderer>();
             if (sr == null || sr.sprite == null) continue;
-            done.Add(id);
+            done.Add(go);
             if (microplastic != null && sr.sprite == microplastic) continue;   // leave microplastics as they are
             items.Add(Make(go.transform, sr, color));
         }
@@ -96,32 +150,33 @@ public class ItemOutlines : MonoBehaviour
 
     Outlined Make(Transform owner, SpriteRenderer sr, Color color)
     {
-        Vector3 s = owner.lossyScale;
-        float sx = Mathf.Max(0.0001f, Mathf.Abs(s.x)), sy = Mathf.Max(0.0001f, Mathf.Abs(s.y));
-        Vector2[] dirs = { Vector2.left, Vector2.right, Vector2.up, Vector2.down };
-        Outlined o = new Outlined { owner = owner, color = color, copies = new SpriteRenderer[dirs.Length] };
-        for (int i = 0; i < dirs.Length; i++)
+        Outlined o = new Outlined { owner = owner, ownerRenderer = sr, color = color, copies = new SpriteRenderer[Dirs.Length] };
+        Material flat = UnlitMaterial();   // unlit, so the water's blue light cannot turn red into purple
+        for (int i = 0; i < Dirs.Length; i++)
         {
-            GameObject g = new GameObject("Outline");
+            GameObject g = new GameObject("Outline");   // FlashHighlight skips objects with this name
             g.transform.SetParent(owner, false);
-            // Offsets are in the item's own units, so divide the world thickness by its scale.
-            g.transform.localPosition = new Vector3(dirs[i].x * thickness / sx, dirs[i].y * thickness / sy, 0f);
             SpriteRenderer c = g.AddComponent<SpriteRenderer>();
             c.sprite = sr.sprite;
             c.flipX = sr.flipX;
             c.flipY = sr.flipY;
             c.sortingLayerID = sr.sortingLayerID;
             c.sortingOrder = sr.sortingOrder - 1;
-            c.sharedMaterial = sr.sharedMaterial;
+            c.sharedMaterial = flat != null ? flat : sr.sharedMaterial;
             c.color = new Color(color.r, color.g, color.b, 0f);
             o.copies[i] = c;
         }
         return o;
     }
 
-    static void RemoveCopies(Outlined o)
+    static Material unlit;
+    static Material UnlitMaterial()
     {
-        if (o.copies == null) return;
-        foreach (SpriteRenderer c in o.copies) if (c != null) Destroy(c.gameObject);
+        if (unlit != null) return unlit;
+        // Flat-colour shader (Resources/Shaders): the outline is exactly its colour, whatever the item looks like.
+        Shader s = Resources.Load<Shader>("Shaders/OceanusFlatSprite");
+        if (s == null) { Debug.LogWarning("ItemOutlines: Resources/Shaders/OceanusFlatSprite is missing, using the plain sprite shader."); s = Shader.Find("Sprites/Default"); }
+        if (s != null) unlit = new Material(s);
+        return unlit;
     }
 }

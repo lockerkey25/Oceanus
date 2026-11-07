@@ -2264,6 +2264,7 @@ MonoBehaviour:
   minLeapSpeed: 1.2
   leapUpwardScale: 1
   maxFallSpeed: 8
+  limitWander: 0
   wanderRadius: 5
   preyTag: prey
   shelterTag: shelter
@@ -2276,7 +2277,8 @@ MonoBehaviour:
   growthPerPrey: 0
   maxScale: 3
   preyEaten: 0
-  biteDamage: 1000
+  biteDamageFraction: 0.6
+  biteCooldown: 3.5
   tiltWhileSwimming: 1
   maxTiltAngle: 40
   tiltSmoothTime: 0.15
@@ -2646,6 +2648,7 @@ MonoBehaviour:
   minChangeTime: 1
   maxChangeTime: 3
   turnSmoothness: 2
+  limitWander: 0
   wanderRadius: 5
   terrainTag: terrain
   borderBufferPixels: 5
@@ -4192,6 +4195,7 @@ MonoBehaviour:
   minChangeTime: 1
   maxChangeTime: 3
   turnSmoothness: 2
+  limitWander: 0
   wanderRadius: 5
   terrainTag: terrain
   borderBufferPixels: 5
@@ -4501,6 +4505,7 @@ MonoBehaviour:
   minChangeTime: 1
   maxChangeTime: 3
   turnSmoothness: 2
+  limitWander: 0
   wanderRadius: 5
   terrainTag: terrain
   borderBufferPixels: 5
@@ -4906,6 +4911,7 @@ MonoBehaviour:
   minChangeTime: 1
   maxChangeTime: 3
   turnSmoothness: 2
+  limitWander: 0
   wanderRadius: 5
   terrainTag: terrain
   borderBufferPixels: 5
@@ -5814,6 +5820,7 @@ MonoBehaviour:
   minChangeTime: 1
   maxChangeTime: 3
   turnSmoothness: 2
+  limitWander: 0
   wanderRadius: 5
   terrainTag: terrain
   borderBufferPixels: 5
@@ -6206,6 +6213,7 @@ MonoBehaviour:
   minChangeTime: 1
   maxChangeTime: 3
   turnSmoothness: 2
+  limitWander: 0
   wanderRadius: 5
   terrainTag: terrain
   borderBufferPixels: 5
@@ -7199,6 +7207,7 @@ MonoBehaviour:
   minLeapSpeed: 1.2
   leapUpwardScale: 1
   maxFallSpeed: 8
+  limitWander: 0
   wanderRadius: 5
   preyTag: prey
   shelterTag: shelter
@@ -7211,7 +7220,8 @@ MonoBehaviour:
   growthPerPrey: 0
   maxScale: 3
   preyEaten: 0
-  biteDamage: 1000
+  biteDamageFraction: 0.6
+  biteCooldown: 3.5
   tiltWhileSwimming: 1
   maxTiltAngle: 40
   tiltSmoothTime: 0.15
@@ -8169,6 +8179,7 @@ MonoBehaviour:
   minChangeTime: 1
   maxChangeTime: 3
   turnSmoothness: 2
+  limitWander: 0
   wanderRadius: 5
   terrainTag: terrain
   borderBufferPixels: 5
@@ -8835,6 +8846,7 @@ MonoBehaviour:
   minChangeTime: 1
   maxChangeTime: 3
   turnSmoothness: 2
+  limitWander: 0
   wanderRadius: 5
   terrainTag: terrain
   borderBufferPixels: 5
@@ -9171,6 +9183,7 @@ MonoBehaviour:
   minChangeTime: 1
   maxChangeTime: 3
   turnSmoothness: 2
+  limitWander: 0
   wanderRadius: 5
   terrainTag: terrain
   borderBufferPixels: 5
@@ -11027,6 +11040,7 @@ MonoBehaviour:
   minChangeTime: 1
   maxChangeTime: 3
   turnSmoothness: 2
+  limitWander: 0
   wanderRadius: 5
   terrainTag: terrain
   borderBufferPixels: 5
@@ -13073,6 +13087,7 @@ MonoBehaviour:
   minChangeTime: 1
   maxChangeTime: 3
   turnSmoothness: 2
+  limitWander: 0
   wanderRadius: 5
   terrainTag: terrain
   borderBufferPixels: 5
@@ -13436,6 +13451,7 @@ MonoBehaviour:
   minChangeTime: 1
   maxChangeTime: 3
   turnSmoothness: 2
+  limitWander: 0
   wanderRadius: 5
   terrainTag: terrain
   borderBufferPixels: 5
@@ -13892,6 +13908,7 @@ MonoBehaviour:
   minLeapSpeed: 1.2
   leapUpwardScale: 1
   maxFallSpeed: 8
+  limitWander: 0
   wanderRadius: 5
   preyTag: prey
   shelterTag: shelter
@@ -13904,7 +13921,8 @@ MonoBehaviour:
   growthPerPrey: 0
   maxScale: 3
   preyEaten: 0
-  biteDamage: 1000
+  biteDamageFraction: 0.6
+  biteCooldown: 3.5
   tiltWhileSwimming: 1
   maxTiltAngle: 40
   tiltSmoothTime: 0.15

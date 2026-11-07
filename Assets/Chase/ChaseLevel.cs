@@ -57,6 +57,14 @@ public class ChaseLevel : MonoBehaviour
     [Tooltip("Gap kept clear between the floor and the lowest trash, and below the surface.")]
     public float trashClearance = 0.5f;
 
+    [Header("Obstacles (spiky floor coral that hurts)")]
+    [Tooltip("Chance a floor coral is a hurting obstacle, at difficulty 0 and at difficulty 1. Only in Full content, never in the tutorial.")]
+    public Vector2 obstacleChance = new Vector2(0.15f, 0.6f);
+    [Tooltip("Obstacles are drawn bigger than the harmless decor, so they block the floor.")]
+    public Vector2 obstacleHeight = new Vector2(1.3f, 1.9f);
+    public float obstacleDamage = 8f;
+    [Tooltip("Chance a piece of food grows right next to an obstacle (a risk to take).")]
+    [Range(0f, 1f)] public float foodByObstacleChance = 0.6f;
     [Header("Decor (coral on the floor, no collisions)")]
     public Sprite[] decorSprites;
     [Tooltip("Decor height range in world units.")]
@@ -315,9 +323,11 @@ public class ChaseLevel : MonoBehaviour
             if (sprite == null) continue;
 
             float x = Random.Range(x0, x1);
-            float height = Random.Range(decorHeight.x, decorHeight.y);
+            // Some floor coral hurts. Never during the tutorial's easy water.
+            bool obstacle = content == Content.Full && Random.value < Mathf.Lerp(obstacleChance.x, obstacleChance.y, difficulty);
+            float height = obstacle ? Random.Range(obstacleHeight.x, obstacleHeight.y) : Random.Range(decorHeight.x, decorHeight.y);
             float scale = height / Mathf.Max(0.01f, sprite.bounds.size.y);
-            bool front = Random.value < decorInFrontChance;
+            bool front = !obstacle && Random.value < decorInFrontChance;
 
             GameObject go = new GameObject("Decor");
             go.transform.SetParent(itemRoot, false);
@@ -330,8 +340,16 @@ public class ChaseLevel : MonoBehaviour
             if (spriteMaterial != null) sr.sharedMaterial = spriteMaterial;
             // Behind: on the ground layer, a little darker. In front: drawn over the fish.
             sr.sortingLayerName = front ? "shelter" : groundSortingLayer;
-            sr.sortingOrder = front ? 0 : groundSortingOrder + 2;
-            sr.color = front ? Color.white : new Color(0.8f, 0.85f, 0.9f, 1f);
+            sr.sortingOrder = front ? 0 : groundSortingOrder + (obstacle ? 3 : 2);
+            sr.color = front || obstacle ? Color.white : new Color(0.8f, 0.85f, 0.9f, 1f);
+            if (obstacle)
+            {
+                go.name = "Coral Obstacle";
+                go.AddComponent<ChaseCoralObstacle>().damage = obstacleDamage;
+                // Bait: food grows beside it, so reaching it is a choice between HP and hunger.
+                if (Random.value < foodByObstacleChance)
+                    Food(x + (Random.value < 0.5f ? -1f : 1f) * Random.Range(1.0f, 1.6f));
+            }
             spawned.Add(go.transform);
         }
     }

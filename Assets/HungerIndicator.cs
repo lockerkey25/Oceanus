@@ -2,38 +2,62 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
-// Hunger indicator at the top middle of the screen (Reef and shark chase).
-//   The bar shows how long until the next hunger bite (the 5 HP drain). It empties, the fish
-//   loses HP, and it refills. When it is nearly empty it blinks red and "HUNGRY!" shows, so
-//   players see that hunger is why their HP is dropping. Eating food heals HP as before.
-// It only reads FishHealth, so the difficulty is unchanged. Not in any scene: it builds
-// itself when the Reef or the chase loads.
+// Hunger bar, a thin pixel-art bar tucked under the HP bar (Reef and shark chase).
+//   The bar is made of chunky pixel blocks inside a black outline, with a little fish skeleton
+//   at its left end. It shows how long until the next hunger bite (the 5 HP drain): the blocks
+//   go out one by one, the fish loses HP, and they light up again. Eating food refills it at once
+//   (FishHealth, Food Refills Hunger) with a green flash. When it is nearly empty the blocks blink
+//   and "HUNGRY!" shows, so players see that hunger is why their HP is dropping.
+// It only reads FishHealth. Not in any scene: it builds itself when the Reef or the chase loads.
 public class HungerIndicator : MonoBehaviour
 {
-    public Vector2 barSize = new Vector2(300f, 20f);
-    [Tooltip("Distance from the top edge, in reference pixels (1080 tall).")]
-    public float topOffset = 46f;
+    [Header("Size and place")]
+    [Tooltip("Height of the bar including its outline, in reference pixels (1080 tall).")]
+    public float barHeight = 13f;
+    [Tooltip("Gap between the bottom of the HP bar and this bar.")]
+    public float gap = 2f;
+    [Tooltip("Nudge the bar, in reference pixels (x right, y up).")]
+    public Vector2 nudge = Vector2.zero;
+    [Tooltip("Pixel blocks the bar is made of.")]
+    public int blocks = 20;
+    [Tooltip("Thickness of the black outline, in reference pixels.")]
+    public float outline = 2f;
+    [Tooltip("Used only if there is no HP bar: size and distance from the top middle of the screen.")]
+    public Vector2 fallbackSize = new Vector2(240f, 13f);
+    public float fallbackTop = 46f;
+
+    [Header("Look")]
     [Tooltip("The warning starts when this share of the timer is left.")]
     [Range(0.05f, 0.6f)] public float warnAt = 0.3f;
-    public Color fullColor = new Color(0.35f, 0.85f, 0.4f, 1f);
-    public Color midColor = new Color(0.95f, 0.8f, 0.25f, 1f);
-    public Color lowColor = new Color(0.95f, 0.25f, 0.2f, 1f);
+    public Color fullColor = new Color(0.62f, 0.96f, 0.72f, 1f);
+    public Color midColor = new Color(1f, 0.93f, 0.55f, 1f);
+    public Color lowColor = new Color(1f, 0.58f, 0.52f, 1f);
+    public Color backColor = new Color(0.85f, 0.95f, 1f, 0.3f);
+    public Color outlineColor = new Color(0.02f, 0.06f, 0.14f, 1f);
+    [Tooltip("How fast the bar fills back up after eating (bars per second).")]
+    public float refillSpeed = 3f;
 
     private FishHealth health;
+    private HPBar hpBar;
+    private RectTransform hpRect;
     private PlayerMovement reefPlayer;
     private PlayerMovement_chase chasePlayer;
+    private Canvas canvas;
+    private RectTransform canvasRect, root, blockRoot, boneRect;
     private CanvasGroup group;
-    private RectTransform root;
-    private Image fill, back;
+    private Image[] block;
     private Text warning;
-    private float flash;       // set to 1 on a hunger bite, fades to 0
-    private float lastFraction = 1f;
+    private float flash;        // set to 1 on a hunger bite, fades to 0
+    private float eatFlash;     // set to 1 when food refills the bar
+    private float shown = 1f;   // the fill the player sees
+    private float lastF = 1f;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void Hook()
     {
         SceneManager.sceneLoaded -= OnSceneLoaded;
         SceneManager.sceneLoaded += OnSceneLoaded;
+        bone = null;
     }
 
     static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
@@ -48,6 +72,8 @@ public class HungerIndicator : MonoBehaviour
         if (health == null) { Destroy(gameObject); return; }
         reefPlayer = health.GetComponent<PlayerMovement>();
         chasePlayer = health.GetComponent<PlayerMovement_chase>();
+        hpBar = FindAnyObjectByType<HPBar>();
+        hpRect = hpBar != null ? hpBar.transform as RectTransform : null;
         health.OnDamaged += OnDamaged;
         Build();
     }
@@ -64,42 +90,64 @@ public class HungerIndicator : MonoBehaviour
 
     void Build()
     {
-        Canvas canvas = UIKit.NewCanvas("Hunger", 105, transform);
+        canvas = UIKit.NewCanvas("Hunger", 105, transform);
         canvas.pixelPerfect = false;
+        canvasRect = (RectTransform)canvas.transform;
+
         root = UIKit.Rect("Root", canvas.transform);
-        root.anchorMin = root.anchorMax = root.pivot = new Vector2(0.5f, 1f);
-        root.sizeDelta = barSize;
-        root.anchoredPosition = new Vector2(0f, -topOffset);
+        root.anchorMin = root.anchorMax = new Vector2(0.5f, 0.5f);
+        root.pivot = new Vector2(0f, 1f);                     // placed by its top-left corner
+        root.sizeDelta = fallbackSize;
         group = root.gameObject.AddComponent<CanvasGroup>();
         group.alpha = 0f;
 
-        Image border = UIKit.Image("Border", root, Color.black);
+        // Black pixel outline, then the pale track, then the blocks.
+        Image border = UIKit.Image("Outline", root, outlineColor);
         UIKit.Stretch(border.rectTransform);
-        back = UIKit.Image("Back", root, new Color(0.05f, 0.1f, 0.2f, 0.9f));
-        UIKit.Stretch(back.rectTransform, 3f);
-        fill = UIKit.Image("Fill", back.rectTransform, fullColor);
-        RectTransform fr = fill.rectTransform;
-        fr.anchorMin = new Vector2(0f, 0f);
-        fr.anchorMax = new Vector2(1f, 1f);
-        fr.pivot = new Vector2(0f, 0.5f);
-        fr.offsetMin = fr.offsetMax = Vector2.zero;
+        Image back = UIKit.Image("Track", root, backColor);
+        UIKit.Stretch(back.rectTransform, outline);
+        blockRoot = back.rectTransform;
 
-        // Fish-bone icon on the left end of the bar.
-        Image icon = UIKit.Image("Icon", root, Color.white);
+        int n = Mathf.Max(4, blocks);
+        block = new Image[n];
+        for (int i = 0; i < n; i++)
+        {
+            Image b = UIKit.Image("Block", blockRoot, fullColor);
+            RectTransform r = b.rectTransform;
+            float x0 = i / (float)n, x1 = (i + 1) / (float)n;
+            r.anchorMin = new Vector2(x0, 0f);
+            r.anchorMax = new Vector2(x1, 1f);
+            r.offsetMin = new Vector2(1f, 1f);                 // a 1 px gap between blocks, like pixel art cells
+            r.offsetMax = new Vector2(-1f, -1f);
+            // A lighter top edge on each block gives it a little pixel-art shading.
+            Image shine = UIKit.Image("Shine", r, new Color(1f, 1f, 1f, 0.35f));
+            RectTransform sr = shine.rectTransform;
+            sr.anchorMin = new Vector2(0f, 0.6f);
+            sr.anchorMax = new Vector2(1f, 1f);
+            sr.offsetMin = sr.offsetMax = Vector2.zero;
+            block[i] = b;
+        }
+
+        // The fish skeleton, to the left of the bar.
+        Image icon = UIKit.Image("Skeleton", root, Color.white);
         icon.sprite = MakeBoneSprite();
         icon.preserveAspect = true;
-        icon.rectTransform.anchorMin = icon.rectTransform.anchorMax = new Vector2(0f, 0.5f);
-        icon.rectTransform.pivot = new Vector2(1f, 0.5f);
-        icon.rectTransform.sizeDelta = new Vector2(56f, 28f);
-        icon.rectTransform.anchoredPosition = new Vector2(-10f, 0f);
+        boneRect = icon.rectTransform;
+        boneRect.anchorMin = boneRect.anchorMax = new Vector2(0f, 0.5f);
+        boneRect.pivot = new Vector2(1f, 0.5f);
+        boneRect.sizeDelta = new Vector2(46f, 24f);
+        boneRect.anchoredPosition = new Vector2(-6f, 0f);
 
-        warning = UIKit.Text("Warning", root, "HUNGRY!", 26, lowColor);
+        warning = UIKit.Text("Warning", root, "HUNGRY!", 18, lowColor, TextAnchor.MiddleLeft);
         Shadow sh = warning.gameObject.AddComponent<Shadow>();
         sh.effectColor = Color.black;
-        sh.effectDistance = new Vector2(3f, -3f);
-        UIKit.Center(warning.rectTransform, new Vector2(400f, 36f), new Vector2(0f, -barSize.y - 22f));
-        warning.rectTransform.anchorMin = warning.rectTransform.anchorMax = new Vector2(0.5f, 0f);
-        warning.rectTransform.anchoredPosition = new Vector2(0f, -26f);
+        sh.effectDistance = new Vector2(2f, -2f);
+        RectTransform wr = warning.rectTransform;
+        wr.anchorMin = new Vector2(0f, 0f);
+        wr.anchorMax = new Vector2(0f, 0f);
+        wr.pivot = new Vector2(0f, 1f);
+        wr.sizeDelta = new Vector2(300f, 24f);
+        wr.anchoredPosition = new Vector2(0f, -2f);
         warning.enabled = false;
     }
 
@@ -110,65 +158,109 @@ public class HungerIndicator : MonoBehaviour
         return true;
     }
 
+    // Sits under the HP bar's fill area, and follows it if the HP bar moves (it slides in during the chase intro).
+    void Place()
+    {
+        if (hpRect == null || !hpRect.gameObject.activeInHierarchy)
+        {
+            root.anchoredPosition = new Vector2(-fallbackSize.x * 0.5f, canvasRect.rect.height * 0.5f - fallbackTop);
+            root.sizeDelta = fallbackSize;
+            return;
+        }
+        Vector3[] c = new Vector3[4];
+        hpRect.GetWorldCorners(c);                            // 0 bottom-left, 2 top-right (screen space for an overlay canvas)
+        RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, c[0], null, out Vector2 bl);
+        RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, c[2], null, out Vector2 tr);
+        float width = tr.x - bl.x;
+        float x0 = bl.x + width * hpBar.fillStart;
+        float x1 = bl.x + width * hpBar.fillEnd;
+        root.sizeDelta = new Vector2(Mathf.Max(60f, x1 - x0), barHeight);
+        root.anchoredPosition = new Vector2(x0, bl.y - gap) + nudge;
+    }
+
     void Update()
     {
         if (health == null || group == null) return;
         float dt = Time.unscaledDeltaTime;
         float now = Time.unscaledTime;
-        bool show = HasControl() && !health.IsDead && health.decayOverTime;
+        bool hpVisible = hpRect == null || (hpRect.gameObject.activeInHierarchy && (hpBar.GetComponentInParent<Canvas>() == null || hpBar.GetComponentInParent<Canvas>().enabled));
+        bool show = hpVisible && HasControl() && !health.IsDead && health.decayOverTime;
         group.alpha = Mathf.MoveTowards(group.alpha, show ? 1f : 0f, 4f * dt);
         if (group.alpha <= 0.001f) return;
+        Place();
 
         float f = health.TimeToNextDecayFraction;
+        if (f > lastF + 0.15f && flash <= 0f) eatFlash = 1f;     // jumped up: food refilled the clock
+        lastF = f;
         flash = Mathf.MoveTowards(flash, 0f, 3f * dt);
-        lastFraction = f;
+        eatFlash = Mathf.MoveTowards(eatFlash, 0f, 2.5f * dt);
+        shown = f > shown ? Mathf.MoveTowards(shown, f, refillSpeed * dt) : f;   // visible refill after food
 
-        // Fill: from the left, shrinking as the next bite gets closer.
-        RectTransform fr = fill.rectTransform;
-        fr.anchorMax = new Vector2(Mathf.Clamp01(f), 1f);
-        Color c = f > 0.5f ? Color.Lerp(midColor, fullColor, (f - 0.5f) / 0.5f) : Color.Lerp(lowColor, midColor, f / 0.5f);
-
+        Color c = shown > 0.5f ? Color.Lerp(midColor, fullColor, (shown - 0.5f) / 0.5f) : Color.Lerp(lowColor, midColor, shown / 0.5f);
         bool warn = f < warnAt || health.Fraction < 0.3f;
-        if (warn)
-        {
-            float blink = 0.5f + 0.5f * Mathf.Sin(now * 14f);
-            c = Color.Lerp(c, Color.white, blink * 0.35f);
-        }
-        if (flash > 0f) c = Color.Lerp(c, Color.white, flash);   // flash on the bite itself
-        fill.color = c;
+        if (warn) c = Color.Lerp(c, Color.white, (0.5f + 0.5f * Mathf.Sin(now * 14f)) * 0.4f);
+        if (flash > 0f) c = Color.Lerp(c, Color.white, flash);                       // hunger bite
+        if (eatFlash > 0f) c = Color.Lerp(c, new Color(0.45f, 1f, 0.55f, 1f), eatFlash);   // food refill
 
-        // Warning word: shows while a bite is near (or HP is low), with a little shake.
+        // Blocks light up from the left; the one being used up is the last lit block.
+        int lit = Mathf.CeilToInt(shown * block.Length - 0.001f);
+        for (int i = 0; i < block.Length; i++)
+        {
+            bool on = i < lit;
+            block[i].enabled = on;
+            if (on) block[i].color = c;
+            Transform shine = block[i].transform.childCount > 0 ? block[i].transform.GetChild(0) : null;
+            if (shine != null) shine.gameObject.SetActive(on);
+        }
+
         warning.enabled = warn;
         if (warn)
         {
-            float shake = Mathf.Sin(now * 30f) * 2f;
-            warning.rectTransform.anchoredPosition = new Vector2(shake, -26f);
-            float a = 0.7f + 0.3f * Mathf.Sin(now * 10f);
-            Color wc = lowColor; wc.a = a; warning.color = wc;
+            Color wc = lowColor;
+            wc.a = 0.75f + 0.25f * Mathf.Sin(now * 10f);
+            warning.color = wc;
         }
 
-        // The whole bar jolts when a bite lands.
-        float pop = 1f + flash * 0.12f;
+        // The skeleton and bar swell slightly when something happens to them (kept in whole steps, like pixels).
+        float pop = 1f + Mathf.Round(Mathf.Max(flash, eatFlash) * 3f) * 0.08f;
         root.localScale = new Vector3(pop, pop, 1f);
+        boneRect.GetComponent<Image>().color = Color.Lerp(Color.white, c, Mathf.Max(flash, eatFlash) * 0.6f);
     }
 
-    // Tiny pixel fish skeleton: head circle, spine, ribs, tail.
+    // Tiny pixel fish skeleton (head, spine, ribs, tail) with a dark pixel outline.
+    static Sprite bone;
     static Sprite MakeBoneSprite()
     {
-        const int w = 28, h = 14;
+        if (bone != null) return bone;
+        const int w = 30, h = 16;
         Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
-        Color clear = new Color(0, 0, 0, 0);
-        Color[] px = new Color[w * h];
-        for (int i = 0; i < px.Length; i++) px[i] = clear;
-        Color bone = new Color(0.92f, 0.95f, 1f, 1f);
-        System.Action<int, int> set = (x, y) => { if (x >= 0 && x < w && y >= 0 && y < h) px[y * w + x] = bone; };
-        for (int x = 7; x <= 22; x++) set(x, 7);                       // spine
-        for (int x = 9; x <= 19; x += 3) { for (int d = 1; d <= 4; d++) { set(x, 7 + d); set(x, 7 - d); } }   // ribs
-        for (int y = 5; y <= 9; y++) for (int x = 1; x <= 6; x++) if ((x - 3) * (x - 3) + (y - 7) * (y - 7) <= 9) set(x, y); // head
-        for (int d = 0; d < 4; d++) { set(23 + d, 7 + d); set(23 + d, 7 - d); }   // tail
-        set(3, 8); // eye gap
-        tex.SetPixels(px);
+        bool[] on = new bool[w * h];
+        System.Action<int, int> set = (x, y) => { if (x >= 0 && x < w && y >= 0 && y < h) on[y * w + x] = true; };
+        int cy = h / 2;
+        for (int x = 8; x <= 23; x++) set(x, cy);                                                     // spine
+        for (int x = 10; x <= 20; x += 3) for (int d = 1; d <= 4; d++) { set(x, cy + d); set(x, cy - d); }   // ribs
+        for (int y = cy - 3; y <= cy + 3; y++)                                                        // head
+            for (int x = 2; x <= 7; x++)
+                if ((x - 4) * (x - 4) + (y - cy) * (y - cy) <= 9 && !(x == 4 && y == cy + 1)) set(x, y);
+        for (int d = 0; d < 4; d++) { set(24 + d, cy + d); set(24 + d, cy - d); }                      // tail
+        Color32[] px = new Color32[w * h];
+        Color32 boneColor = new Color32(235, 242, 255, 255), dark = new Color32(5, 15, 36, 255), clear = new Color32(0, 0, 0, 0);
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                if (on[y * w + x]) { px[y * w + x] = boneColor; continue; }
+                bool edge = false;
+                for (int dx = -1; dx <= 1 && !edge; dx++)
+                    for (int dy = -1; dy <= 1 && !edge; dy++)
+                    {
+                        int nx = x + dx, ny = y + dy;
+                        if (nx >= 0 && nx < w && ny >= 0 && ny < h && on[ny * w + nx]) edge = true;
+                    }
+                px[y * w + x] = edge ? dark : clear;
+            }
+        tex.SetPixels32(px);
         tex.Apply();
-        return Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 100f);
+        bone = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 100f);
+        return bone;
     }
 }

@@ -119,6 +119,71 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
+--- !u!1 &25363940
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 25363942}
+  - component: {fileID: 25363941}
+  m_Layer: 0
+  m_Name: Reef Tutorial
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &25363941
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 25363940}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7eca37941791147a19c7665629e6ae26, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ReefTutorial
+  player: {fileID: 2059976634}
+  microplasticSprite: {fileID: 2113174751799535366, guid: 066e86a8d2ad24c9aa8baa25592a593d, type: 3}
+  titleFont: {fileID: 12800000, guid: 4eec1e400f5d44a198d23d2781f81745, type: 3}
+  bodyFont: {fileID: 12800000, guid: 4eec1e400f5d44a198d23d2781f81745, type: 3}
+  useCatalogNames: 1
+  showPredatorCard: 1
+  predatorTitle: PREDATORS!
+  predatorBody: 'Will chase you.
+
+    Hide in coral reefs.'
+  showMicroplasticCard: 1
+  microplasticTitle: MICROPLASTICS!
+  microplasticBody: Decreases HP.
+  flashColor: {r: 1, g: 0.1, b: 0.1, a: 1}
+  flashRate: 1.2
+  dim: 0.7
+  cardOpacity: 0.55
+  introAlpha: 0.95
+  dimSortingLayer: overlay
+  dimSortingOrder: 50
+  startDelay: 1.5
+--- !u!4 &25363942
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 25363940}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &33545343
 GameObject:
   m_ObjectHideFlags: 1
@@ -190,6 +255,12 @@ MonoBehaviour:
   spinSpeed: 0
   pieceGravity: 5
   pieceLifetime: 0.4
+  wearColor: {r: 0.8, g: 0.84, b: 0.8, a: 1}
+  shrinkAmount: 0.14
+  crumbleRate: {x: 0.8, y: 8}
+  flickerSeconds: 3
+  showTimerBar: 1
+  timerBarShowDistance: 7
 --- !u!60 &62485230
 PolygonCollider2D:
   m_ObjectHideFlags: 0
@@ -1020,7 +1091,7 @@ SpriteRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_Sprite: {fileID: 2113174751799535366, guid: 066e86a8d2ad24c9aa8baa25592a593d, type: 3}
-  m_Color: {r: 1, g: 1, b: 1, a: 0.26}
+  m_Color: {r: 1, g: 1, b: 1, a: 0.14}
   m_FlipX: 0
   m_FlipY: 0
   m_DrawMode: 0
@@ -1324,6 +1395,12 @@ MonoBehaviour:
   spinSpeed: 0
   pieceGravity: 5
   pieceLifetime: 0.4
+  wearColor: {r: 0.8, g: 0.84, b: 0.8, a: 1}
+  shrinkAmount: 0.14
+  crumbleRate: {x: 0.8, y: 8}
+  flickerSeconds: 3
+  showTimerBar: 1
+  timerBarShowDistance: 7
 --- !u!60 &114258275
 PolygonCollider2D:
   m_ObjectHideFlags: 0
@@ -2124,6 +2201,7 @@ MonoBehaviour:
   minLeapSpeed: 1.2
   leapUpwardScale: 1
   maxFallSpeed: 8
+  limitWander: 0
   wanderRadius: 5
   preyTag: prey
   shelterTag: shelter
@@ -2136,7 +2214,8 @@ MonoBehaviour:
   growthPerPrey: 0
   maxScale: 3
   preyEaten: 0
-  biteDamage: 1000
+  biteDamageFraction: 0.6
+  biteCooldown: 3.5
   tiltWhileSwimming: 1
   maxTiltAngle: 40
   tiltSmoothTime: 0.15
@@ -2675,7 +2754,7 @@ SpriteRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_Sprite: {fileID: 2113174751799535366, guid: 066e86a8d2ad24c9aa8baa25592a593d, type: 3}
-  m_Color: {r: 1, g: 1, b: 1, a: 0.26}
+  m_Color: {r: 1, g: 1, b: 1, a: 0.14}
   m_FlipX: 0
   m_FlipY: 0
   m_DrawMode: 0
@@ -2756,6 +2835,7 @@ MonoBehaviour:
   minChangeTime: 1
   maxChangeTime: 3
   turnSmoothness: 2
+  limitWander: 0
   wanderRadius: 5
   terrainTag: terrain
   borderBufferPixels: 1
@@ -3060,7 +3140,7 @@ SpriteRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_Sprite: {fileID: 2113174751799535366, guid: 066e86a8d2ad24c9aa8baa25592a593d, type: 3}
-  m_Color: {r: 1, g: 1, b: 1, a: 0.26}
+  m_Color: {r: 1, g: 1, b: 1, a: 0.14}
   m_FlipX: 0
   m_FlipY: 0
   m_DrawMode: 0
@@ -3211,7 +3291,7 @@ SpriteRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_Sprite: {fileID: 2113174751799535366, guid: 066e86a8d2ad24c9aa8baa25592a593d, type: 3}
-  m_Color: {r: 1, g: 1, b: 1, a: 0.26}
+  m_Color: {r: 1, g: 1, b: 1, a: 0.14}
   m_FlipX: 0
   m_FlipY: 0
   m_DrawMode: 0
@@ -3362,7 +3442,7 @@ SpriteRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_Sprite: {fileID: 2113174751799535366, guid: 066e86a8d2ad24c9aa8baa25592a593d, type: 3}
-  m_Color: {r: 1, g: 1, b: 1, a: 0.26}
+  m_Color: {r: 1, g: 1, b: 1, a: 0.14}
   m_FlipX: 0
   m_FlipY: 0
   m_DrawMode: 0
@@ -3876,7 +3956,7 @@ SpriteRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_Sprite: {fileID: 2113174751799535366, guid: 066e86a8d2ad24c9aa8baa25592a593d, type: 3}
-  m_Color: {r: 1, g: 1, b: 1, a: 0.26}
+  m_Color: {r: 1, g: 1, b: 1, a: 0.14}
   m_FlipX: 0
   m_FlipY: 0
   m_DrawMode: 0
@@ -5121,6 +5201,7 @@ MonoBehaviour:
   minChangeTime: 1
   maxChangeTime: 3
   turnSmoothness: 2
+  limitWander: 0
   wanderRadius: 5
   terrainTag: terrain
   borderBufferPixels: 1
@@ -5430,6 +5511,7 @@ MonoBehaviour:
   minChangeTime: 1
   maxChangeTime: 3
   turnSmoothness: 2
+  limitWander: 0
   wanderRadius: 5
   terrainTag: terrain
   borderBufferPixels: 1
@@ -5488,65 +5570,6 @@ CircleCollider2D:
   m_CompositeOrder: 0
   m_Offset: {x: -0.05698022, y: 0.033982955}
   m_Radius: 0.94914347
---- !u!1 &612402814
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 612402816}
-  - component: {fileID: 612402815}
-  m_Layer: 0
-  m_Name: Predator Warning
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!114 &612402815
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 612402814}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 52b0627e86b5046ccbca4e6332a10b3b, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::PredatorWarning
-  player: {fileID: 2059976634}
-  showCircles: 1
-  showDistance: 2
-  circleColor: {r: 1, g: 0.35, b: 0.3, a: 1}
-  circleOpacity: 0.3
-  chasingOpacity: 0.5
-  circleScale: 0.6
-  sortingLayer: overlay
-  sortingOrder: 2
-  showVignette: 1
-  vignetteColor: {r: 0.85, g: 0, b: 0.05, a: 1}
-  maxVignette: 0.6
-  vignetteDistance: 2
-  edgeThickness: 0.08
-  edgeSharpness: 2
---- !u!4 &612402816
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 612402814}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &614704616
 GameObject:
   m_ObjectHideFlags: 0
@@ -5852,7 +5875,7 @@ SpriteRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_Sprite: {fileID: 2113174751799535366, guid: 066e86a8d2ad24c9aa8baa25592a593d, type: 3}
-  m_Color: {r: 1, g: 1, b: 1, a: 0.26}
+  m_Color: {r: 1, g: 1, b: 1, a: 0.14}
   m_FlipX: 0
   m_FlipY: 0
   m_DrawMode: 0
@@ -6062,6 +6085,7 @@ MonoBehaviour:
   minChangeTime: 1
   maxChangeTime: 3
   turnSmoothness: 2
+  limitWander: 0
   wanderRadius: 5
   terrainTag: terrain
   borderBufferPixels: 1
@@ -7408,6 +7432,7 @@ MonoBehaviour:
   minChangeTime: 1
   maxChangeTime: 3
   turnSmoothness: 2
+  limitWander: 0
   wanderRadius: 5
   terrainTag: terrain
   borderBufferPixels: 1
@@ -7647,6 +7672,7 @@ MonoBehaviour:
   minChangeTime: 1
   maxChangeTime: 3
   turnSmoothness: 2
+  limitWander: 0
   wanderRadius: 5
   terrainTag: terrain
   borderBufferPixels: 1
@@ -8295,6 +8321,7 @@ MonoBehaviour:
   minLeapSpeed: 1.2
   leapUpwardScale: 1
   maxFallSpeed: 8
+  limitWander: 0
   wanderRadius: 5
   preyTag: prey
   shelterTag: shelter
@@ -8307,7 +8334,8 @@ MonoBehaviour:
   growthPerPrey: 0
   maxScale: 3
   preyEaten: 0
-  biteDamage: 1000
+  biteDamageFraction: 0.6
+  biteCooldown: 3.5
   tiltWhileSwimming: 1
   maxTiltAngle: 40
   tiltSmoothTime: 0.15
@@ -8914,7 +8942,7 @@ SpriteRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_Sprite: {fileID: 2113174751799535366, guid: 066e86a8d2ad24c9aa8baa25592a593d, type: 3}
-  m_Color: {r: 1, g: 1, b: 1, a: 0.26}
+  m_Color: {r: 1, g: 1, b: 1, a: 0.14}
   m_FlipX: 0
   m_FlipY: 0
   m_DrawMode: 0
@@ -9174,7 +9202,7 @@ SpriteRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_Sprite: {fileID: 2113174751799535366, guid: 066e86a8d2ad24c9aa8baa25592a593d, type: 3}
-  m_Color: {r: 1, g: 1, b: 1, a: 0.26}
+  m_Color: {r: 1, g: 1, b: 1, a: 0.14}
   m_FlipX: 0
   m_FlipY: 0
   m_DrawMode: 0
@@ -9658,6 +9686,65 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1005801452}
   m_CullTransparentMesh: 1
+--- !u!1 &1031463660
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1031463662}
+  - component: {fileID: 1031463661}
+  m_Layer: 0
+  m_Name: Predator Warning
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1031463661
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1031463660}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 52b0627e86b5046ccbca4e6332a10b3b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PredatorWarning
+  player: {fileID: 2059976634}
+  showCircles: 1
+  showDistance: 2
+  circleColor: {r: 1, g: 0.35, b: 0.3, a: 1}
+  circleOpacity: 0.3
+  chasingOpacity: 0.5
+  circleScale: 0.6
+  sortingLayer: overlay
+  sortingOrder: 2
+  showVignette: 1
+  vignetteColor: {r: 0.85, g: 0, b: 0.05, a: 1}
+  maxVignette: 0.6
+  vignetteDistance: 2
+  edgeThickness: 0.08
+  edgeSharpness: 2
+--- !u!4 &1031463662
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1031463660}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1032391194
 GameObject:
   m_ObjectHideFlags: 0
@@ -10252,7 +10339,7 @@ SpriteRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_Sprite: {fileID: 2113174751799535366, guid: 066e86a8d2ad24c9aa8baa25592a593d, type: 3}
-  m_Color: {r: 1, g: 1, b: 1, a: 0.26}
+  m_Color: {r: 1, g: 1, b: 1, a: 0.14}
   m_FlipX: 0
   m_FlipY: 0
   m_DrawMode: 0
@@ -10333,6 +10420,7 @@ MonoBehaviour:
   minChangeTime: 1
   maxChangeTime: 3
   turnSmoothness: 2
+  limitWander: 0
   wanderRadius: 5
   terrainTag: terrain
   borderBufferPixels: 1
@@ -10919,6 +11007,7 @@ MonoBehaviour:
   minChangeTime: 1
   maxChangeTime: 3
   turnSmoothness: 2
+  limitWander: 0
   wanderRadius: 5
   terrainTag: terrain
   borderBufferPixels: 1
@@ -11213,6 +11302,7 @@ MonoBehaviour:
   minChangeTime: 1
   maxChangeTime: 3
   turnSmoothness: 2
+  limitWander: 0
   wanderRadius: 5
   terrainTag: terrain
   borderBufferPixels: 1
@@ -12075,6 +12165,12 @@ MonoBehaviour:
   spinSpeed: 0
   pieceGravity: 5
   pieceLifetime: 0.4
+  wearColor: {r: 0.8, g: 0.84, b: 0.8, a: 1}
+  shrinkAmount: 0.14
+  crumbleRate: {x: 0.8, y: 8}
+  flickerSeconds: 3
+  showTimerBar: 1
+  timerBarShowDistance: 7
 --- !u!1 &1379799116
 GameObject:
   m_ObjectHideFlags: 0
@@ -12115,6 +12211,12 @@ MonoBehaviour:
   spinSpeed: 0
   pieceGravity: 5
   pieceLifetime: 0.4
+  wearColor: {r: 0.8, g: 0.84, b: 0.8, a: 1}
+  shrinkAmount: 0.14
+  crumbleRate: {x: 0.8, y: 8}
+  flickerSeconds: 3
+  showTimerBar: 1
+  timerBarShowDistance: 7
 --- !u!60 &1379799118
 PolygonCollider2D:
   m_ObjectHideFlags: 0
@@ -13073,6 +13175,7 @@ MonoBehaviour:
   minChangeTime: 1
   maxChangeTime: 3
   turnSmoothness: 2
+  limitWander: 0
   wanderRadius: 5
   terrainTag: terrain
   borderBufferPixels: 1
@@ -13328,7 +13431,7 @@ SpriteRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_Sprite: {fileID: 2113174751799535366, guid: 066e86a8d2ad24c9aa8baa25592a593d, type: 3}
-  m_Color: {r: 1, g: 1, b: 1, a: 0.26}
+  m_Color: {r: 1, g: 1, b: 1, a: 0.14}
   m_FlipX: 0
   m_FlipY: 0
   m_DrawMode: 0
@@ -13558,7 +13661,7 @@ SpriteRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_Sprite: {fileID: 2113174751799535366, guid: 066e86a8d2ad24c9aa8baa25592a593d, type: 3}
-  m_Color: {r: 1, g: 1, b: 1, a: 0.26}
+  m_Color: {r: 1, g: 1, b: 1, a: 0.14}
   m_FlipX: 0
   m_FlipY: 0
   m_DrawMode: 0
@@ -14066,6 +14169,12 @@ MonoBehaviour:
   spinSpeed: 0
   pieceGravity: 5
   pieceLifetime: 0.4
+  wearColor: {r: 0.8, g: 0.84, b: 0.8, a: 1}
+  shrinkAmount: 0.14
+  crumbleRate: {x: 0.8, y: 8}
+  flickerSeconds: 3
+  showTimerBar: 1
+  timerBarShowDistance: 7
 --- !u!60 &1505354398
 PolygonCollider2D:
   m_ObjectHideFlags: 0
@@ -14988,7 +15097,7 @@ SpriteRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_Sprite: {fileID: 2113174751799535366, guid: 066e86a8d2ad24c9aa8baa25592a593d, type: 3}
-  m_Color: {r: 1, g: 1, b: 1, a: 0.26}
+  m_Color: {r: 1, g: 1, b: 1, a: 0.14}
   m_FlipX: 0
   m_FlipY: 0
   m_DrawMode: 0
@@ -15874,6 +15983,12 @@ MonoBehaviour:
   spinSpeed: 0
   pieceGravity: 5
   pieceLifetime: 0.4
+  wearColor: {r: 0.8, g: 0.84, b: 0.8, a: 1}
+  shrinkAmount: 0.14
+  crumbleRate: {x: 0.8, y: 8}
+  flickerSeconds: 3
+  showTimerBar: 1
+  timerBarShowDistance: 7
 --- !u!1 &1579398686
 GameObject:
   m_ObjectHideFlags: 0
@@ -15909,6 +16024,7 @@ MonoBehaviour:
   minChangeTime: 1
   maxChangeTime: 3
   turnSmoothness: 2
+  limitWander: 0
   wanderRadius: 5
   terrainTag: terrain
   borderBufferPixels: 1
@@ -16272,6 +16388,7 @@ MonoBehaviour:
   minChangeTime: 1
   maxChangeTime: 3
   turnSmoothness: 2
+  limitWander: 0
   wanderRadius: 5
   terrainTag: terrain
   borderBufferPixels: 1
@@ -16748,7 +16865,7 @@ SpriteRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_Sprite: {fileID: 2113174751799535366, guid: 066e86a8d2ad24c9aa8baa25592a593d, type: 3}
-  m_Color: {r: 1, g: 1, b: 1, a: 0.26}
+  m_Color: {r: 1, g: 1, b: 1, a: 0.14}
   m_FlipX: 0
   m_FlipY: 0
   m_DrawMode: 0
@@ -16899,7 +17016,7 @@ SpriteRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_Sprite: {fileID: 2113174751799535366, guid: 066e86a8d2ad24c9aa8baa25592a593d, type: 3}
-  m_Color: {r: 1, g: 1, b: 1, a: 0.26}
+  m_Color: {r: 1, g: 1, b: 1, a: 0.14}
   m_FlipX: 0
   m_FlipY: 0
   m_DrawMode: 0
@@ -17066,6 +17183,7 @@ MonoBehaviour:
   minLeapSpeed: 1.2
   leapUpwardScale: 1
   maxFallSpeed: 8
+  limitWander: 0
   wanderRadius: 5
   preyTag: prey
   shelterTag: shelter
@@ -17078,7 +17196,8 @@ MonoBehaviour:
   growthPerPrey: 0
   maxScale: 3
   preyEaten: 0
-  biteDamage: 1000
+  biteDamageFraction: 0.6
+  biteCooldown: 3.5
   tiltWhileSwimming: 1
   maxTiltAngle: 40
   tiltSmoothTime: 0.15
@@ -17885,7 +18004,7 @@ SpriteRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_Sprite: {fileID: 2113174751799535366, guid: 066e86a8d2ad24c9aa8baa25592a593d, type: 3}
-  m_Color: {r: 1, g: 1, b: 1, a: 0.26}
+  m_Color: {r: 1, g: 1, b: 1, a: 0.14}
   m_FlipX: 0
   m_FlipY: 0
   m_DrawMode: 0
@@ -18370,6 +18489,9 @@ MonoBehaviour:
   tiltWhileSwimming: 1
   maxTiltAngle: 40
   tiltSmoothTime: 0.15
+  doubleDash: 1
+  doubleDashWindow: 0.6
+  dashBufferTime: 0.25
 --- !u!114 &2059976635
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -18770,71 +18892,6 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &2119614836
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 2119614838}
-  - component: {fileID: 2119614837}
-  m_Layer: 0
-  m_Name: Reef Tutorial
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!114 &2119614837
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2119614836}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7eca37941791147a19c7665629e6ae26, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::ReefTutorial
-  player: {fileID: 2059976634}
-  microplasticSprite: {fileID: 2113174751799535366, guid: 066e86a8d2ad24c9aa8baa25592a593d, type: 3}
-  titleFont: {fileID: 12800000, guid: 4eec1e400f5d44a198d23d2781f81745, type: 3}
-  bodyFont: {fileID: 12800000, guid: 4eec1e400f5d44a198d23d2781f81745, type: 3}
-  useCatalogNames: 1
-  showPredatorCard: 1
-  predatorTitle: PREDATORS!
-  predatorBody: 'Will chase you.
-
-    Hide in coral reefs.'
-  showMicroplasticCard: 1
-  microplasticTitle: MICROPLASTICS!
-  microplasticBody: Decreases HP.
-  flashColor: {r: 1, g: 0.1, b: 0.1, a: 1}
-  flashRate: 1.2
-  dim: 0.7
-  cardOpacity: 0.55
-  introAlpha: 0.95
-  dimSortingLayer: overlay
-  dimSortingOrder: 50
-  startDelay: 1.5
---- !u!4 &2119614838
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2119614836}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
@@ -18912,5 +18969,5 @@ SceneRoots:
   - {fileID: 1068621566}
   - {fileID: 1987029523}
   - {fileID: 2041831257}
-  - {fileID: 2119614838}
-  - {fileID: 612402816}
+  - {fileID: 25363942}
+  - {fileID: 1031463662}
