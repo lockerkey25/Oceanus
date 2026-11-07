@@ -44,6 +44,9 @@ public class FishHealth : MonoBehaviour
 
     public float Current => currentHealth;
     public float Max => maxHealth;
+    // 1 right after a hunger tick, falling to 0 when the next one hits. 1 if hunger is switched off.
+    public float TimeToNextDecayFraction => decayOverTime && decayInterval > 0f ? Mathf.Clamp01(decayTimer / decayInterval) : 1f;
+    public bool IsDead => dead;
     public float Fraction => maxHealth > 0f ? currentHealth / maxHealth : 0f;
 
     void Awake()

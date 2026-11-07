@@ -165,6 +165,7 @@ public class ReefCoralGuide : MonoBehaviour
         if (player == null || cam == null) { Destroy(gameObject); return; }
         LoadSpots();
         BuildMarkers();
+        BuildCatalogHint();
     }
 
     void LoadSpots()
@@ -247,8 +248,10 @@ public class ReefCoralGuide : MonoBehaviour
     {
         if (cam == null || player == null) { return; }
         if (cardRoot != null) { UpdateCard(); return; }
+        if (UpdateCatalog()) return;
 
         bool canInteract = Time.timeScale > 0f && player.inputEnabled && !player.IsDead && !CatalogUI.SwallowsKeys;
+        if (catalogHint != null) catalogHint.gameObject.SetActive(canInteract);
         Vector2 p = player.transform.position;
         float now = Time.unscaledTime;
         Spot nearest = null;
@@ -288,6 +291,59 @@ public class ReefCoralGuide : MonoBehaviour
         target = nearest;
         if (target != null && Keyboard.current != null && Keyboard.current.fKey.wasPressedThisFrame)
             OpenCard(target);
+    }
+
+    // ------------------------------------------------------------------ catalog
+    // C opens the Catalog (the same screen as the main menu) and pauses the game. C or Esc closes it.
+    [Header("Catalog")]
+    public Key catalogKey = Key.C;
+    private CatalogMenu catalogMenu;
+    private Text catalogHint;
+    private float catalogSavedScale = 1f;
+    private float catalogOpenedAt;
+
+    void BuildCatalogHint()
+    {
+        catalogHint = UIKit.Text("Catalog Hint", canvas.transform, "[C] CATALOG", 16, new Color(1f, 1f, 1f, 0.55f), TextAnchor.LowerLeft);
+        RectTransform r = catalogHint.rectTransform;
+        r.anchorMin = r.anchorMax = r.pivot = new Vector2(0f, 0f);
+        r.sizeDelta = new Vector2(400f, 30f);
+        r.anchoredPosition = new Vector2(36f, 28f);
+    }
+
+    // Returns true while the catalog is open (so the rest of Update is skipped).
+    bool UpdateCatalog()
+    {
+        Keyboard kb = Keyboard.current;
+        if (catalogMenu != null && catalogMenu.IsOpen)
+        {
+            Time.timeScale = 0f;   // keep it paused even if another effect (slow-motion easing) tries to change it
+            if (kb != null && kb[catalogKey].wasPressedThisFrame && Time.unscaledTime - catalogOpenedAt > 0.3f)
+                catalogMenu.Close();
+            return true;
+        }
+        bool free = Time.timeScale > 0f && player.inputEnabled && !player.IsDead && !CatalogUI.SwallowsKeys;
+        if (free && kb != null && kb[catalogKey].wasPressedThisFrame)
+        {
+            if (catalogMenu == null)
+            {
+                catalogMenu = new GameObject("Catalog Menu").AddComponent<CatalogMenu>();
+                catalogMenu.transform.SetParent(transform, false);
+                catalogMenu.Closed += OnCatalogClosed;
+            }
+            catalogSavedScale = Time.timeScale;
+            Time.timeScale = 0f;
+            catalogOpenedAt = Time.unscaledTime;
+            AudioManager.Sfx("card_show", 0.7f, 0.02f);
+            catalogMenu.Open();
+            return true;
+        }
+        return false;
+    }
+
+    void OnCatalogClosed()
+    {
+        Time.timeScale = catalogSavedScale > 0f ? catalogSavedScale : 1f;
     }
 
     // ------------------------------------------------------------------ the card
@@ -362,6 +418,7 @@ public class ReefCoralGuide : MonoBehaviour
 
     void UpdateCard()
     {
+        Time.timeScale = 0f;   // same: stay paused while the coral card is open
         if (newTag != null)
         {
             float pulse = 0.75f + 0.25f * Mathf.Sin(Time.unscaledTime * 8f);
@@ -387,5 +444,6 @@ public class ReefCoralGuide : MonoBehaviour
     {
         // Never leave the game paused if this goes away with the card open.
         if (cardRoot != null) Time.timeScale = savedTimeScale > 0f ? savedTimeScale : 1f;
+        if (catalogMenu != null && catalogMenu.IsOpen) Time.timeScale = catalogSavedScale > 0f ? catalogSavedScale : 1f;
     }
 }
