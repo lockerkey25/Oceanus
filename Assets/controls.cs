@@ -182,6 +182,15 @@ public class PlayerMovement : MonoBehaviour, IDashCooldown  // NEW: lets the Das
         ApplyScale();
     }
 
+    // Collisions with other fish (see FishCollisions): a knock adds to the swimming velocity, which then
+    // settles back as usual, and a push moves the fish out of the one it overlaps (without entering a wall).
+    public void Bump(Vector2 deltaVelocity) { if (!isDead) velocity += (Vector3)deltaVelocity; }
+    public void PushBy(Vector2 offset)
+    {
+        if (isDead) return;
+        Vector2 moved = TerrainBlocker.Move(basePosition, offset, TerrainBlocker.RadiusOf(this), terrainTag, out _);
+        basePosition += (Vector3)moved;
+    }
     void Update()
     {
         if (isDead)

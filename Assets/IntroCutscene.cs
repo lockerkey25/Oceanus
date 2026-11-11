@@ -35,7 +35,6 @@ public class IntroCutscene : MonoBehaviour
     [TextArea]
     public string[] lines =
     {
-        "[ CUTSCENE PLACEHOLDER ]",
         "The reef was quiet, once.",
         "Then the trash started falling.",
         "Eat. Hide. Survive.",
@@ -44,7 +43,6 @@ public class IntroCutscene : MonoBehaviour
     [TextArea]
     public string[] afterVideoLines =
     {
-        "[ CUTSCENE PLACEHOLDER ]",
         "The main character turns into a fish.",
     };
 

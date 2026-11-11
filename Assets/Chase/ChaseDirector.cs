@@ -30,7 +30,11 @@ public class ChaseDirector : MonoBehaviour
     // The project has domain reload off (faster Play), so statics survive between Play
     // sessions. Clear this one each time Play is pressed.
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetOnPlay() => tutorialDone = false;
+    static void ResetOnPlay() { tutorialDone = false; pauseAllowed = false; }
+
+    // Esc pauses only once the dash has been taught (and not during the ending or after a death).
+    static bool pauseAllowed;
+    public static bool PauseAllowed => pauseAllowed;
 
     enum Stage { Intro, Tutorial, Endless, Shelter, Cutscene, Over }
 
@@ -83,7 +87,7 @@ public class ChaseDirector : MonoBehaviour
 
     [Header("Easy start (so the first moments are forgiving)")]
     [Tooltip("Seconds after the tutorial with no lunges at all.")]
-    public float calmStartSeconds = 8f;
+    public float calmStartSeconds = 5f;
     [Tooltip("Seconds over which the chase eases up from the gentle start to full difficulty.")]
     public float easeInSeconds = 100f;
     [Tooltip("Lunges come this many times further apart at the start (1 = no change).")]
@@ -94,9 +98,11 @@ public class ChaseDirector : MonoBehaviour
     [Range(0.6f, 1f)] public float earlySpeedScale = 0.93f;
     [Header("Lunge pace")]
     [Tooltip("How often the shark lunges. 1 = the lunge intervals below, 1.5 = a third more often, 2 = twice as often.")]
-    public float lungeFrequency = 1.5f;
+    public float lungeFrequency = 2.4f;
     [Tooltip("How fast the chase climbs to full difficulty. 1 = Ramp Time, 1.5 = 50% faster.")]
-    public float rampSpeedUp = 1.4f;
+    public float rampSpeedUp = 1.6f;
+    [Tooltip("Chance, at difficulty 0 and at difficulty 1, that a lunge is followed almost at once by another.")]
+    public Vector2 chainLungeChance = new Vector2(0.15f, 0.45f);
     [Header("Lunges (endless)")]
     [Tooltip("Seconds between lunges at the start (min, max).")]
     public Vector2 lungeInterval = new Vector2(6.5f, 10f);
@@ -197,6 +203,7 @@ public class ChaseDirector : MonoBehaviour
         // runs before the fish's own Start, so it starts from the right spot).
         endless = SceneFlow.Endless && SceneFlow.EndlessRegion == SceneFlow.Chase;
         bool fullTutorial = !endless && !tutorialDone && !SceneFlow.DevSkipChaseTutorial;
+        pauseAllowed = !fullTutorial;   // no tutorial to wait for: pausing is available from the start
         player.dashEnabled = !fullTutorial;  // no dashing until the dash lesson teaches it
         ui.SetFade(1f);
         ui.SetLetterbox(fullTutorial ? 1f : 0f, true);
@@ -226,6 +233,7 @@ public class ChaseDirector : MonoBehaviour
             yield return OpenWater();
             yield return DashLesson();
             tutorialDone = true;
+            pauseAllowed = true;            // the dash is taught: Esc can pause now
         }
         else
         {
@@ -260,6 +268,8 @@ public class ChaseDirector : MonoBehaviour
                     Vector2 a = lungeInterval, b = lungeIntervalLate;
                     float spacing = Mathf.Lerp(earlyLungeSpacing, 1f, easeT);
                     lungeTimer = Random.Range(Mathf.Lerp(a.x, b.x, d), Mathf.Lerp(a.y, b.y, d)) * spacing / Mathf.Max(0.1f, lungeFrequency);
+                    if (Random.value < Mathf.Lerp(chainLungeChance.x, chainLungeChance.y, d))
+                        lungeTimer = Random.Range(0.6f, 1.2f);   // a quick second strike
                 }
             }
 
@@ -635,6 +645,7 @@ public class ChaseDirector : MonoBehaviour
     IEnumerator Cutscene(Vector2 hidePoint)
     {
         stage = Stage.Cutscene;
+        pauseAllowed = false;
         AudioManager.FadeOutMusic(3f, false);   // the chase theme dies away as the fish hides
         bool firstClear = !Progress.IsCompletedSaved(SceneFlow.Chase);
         Progress.Complete(SceneFlow.Chase);  // unlocks Shark Chase in ENDLESS
@@ -771,6 +782,7 @@ public class ChaseDirector : MonoBehaviour
 
         bool counted = endless && stage == Stage.Endless;
         stage = Stage.Over;
+        pauseAllowed = false;
         AudioManager.FadeOutMusic(1.6f, true);   // chase theme fades out, reef ambience returns
         StopAllCoroutines();
         Time.timeScale = 1f;  // the game over menu waits in game time, so time has to run

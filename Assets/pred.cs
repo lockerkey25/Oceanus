@@ -99,6 +99,21 @@ public class Pred : MonoBehaviour
         currentDirection = targetDirection;
     }
 
+    // Collisions with other fish (see FishCollisions): a knock changes the swimming direction and speed for a
+    // moment, and a push moves the fish out of the one it overlaps (without going into a wall).
+    public void Bump(Vector2 deltaVelocity)
+    {
+        float s = Mathf.Max(0.3f, speed);
+        currentDirection = Vector2.ClampMagnitude(currentDirection + deltaVelocity / s, 2.2f);
+        // Head away from the impact for a moment, rather than straight back into it.
+        if (deltaVelocity.sqrMagnitude > 0.0001f && !airborne)
+            targetDirection = Vector2.Lerp(targetDirection, deltaVelocity.normalized, 0.6f).normalized;
+    }
+    public void PushBy(Vector2 offset)
+    {
+        Vector2 moved = TerrainBlocker.Move(transform.position, offset, TerrainBlocker.RadiusOf(this), terrainTag, out _);
+        transform.position += (Vector3)moved;
+    }
     void Update()
     {
         // Count down the give-up cooldown

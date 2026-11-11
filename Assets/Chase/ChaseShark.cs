@@ -211,7 +211,6 @@ public class ChaseShark : MonoBehaviour
 
     private readonly System.Collections.Generic.List<SpriteRenderer> dashes = new System.Collections.Generic.List<SpriteRenderer>();
     private SpriteRenderer crossA, crossB;
-    private Sprite lineSprite;
 
     // Normal lunges: at least Min Reach Fraction of the screen width, at most Max Reach
     // (or the minimum, if Max Reach is shorter than it).
@@ -231,94 +230,129 @@ public class ChaseShark : MonoBehaviour
         return Mathf.Max(to, cruiseReach + 0.8f);
     }
 
-    // Dashed line from the mouth to where the bite lands, with an X at the end.
-    // Blinks on and off while the shark winds up, then fades as it strikes.
+    // Where the bite will land, drawn as pixel art: a row of chunky square dashes from the mouth and a
+    // pixel X at the end, both with a dark outline, snapped to one art-pixel grid. It blinks in steps
+    // while the shark winds up (faster as the strike nears) and is gone as the strike hits.
+    [Header("Lunge marker (pixel art)")]
+    [Tooltip("Size of one art pixel of the marker, in world units. Bigger = chunkier.")]
+    public float markerPixel = 0.03f;
+    [Tooltip("Length of one dash and the gap between dashes, in art pixels.")]
+    public int dashPixels = 4;
+    public int gapPixels = 3;
+    private Sprite dashSprite, crossSprite;
+
+    static float Snap(float v, float step) => Mathf.Round(v / step) * step;
+
     void UpdateLungeLine()
     {
-        float alpha = 0f, endReach = 0f;
+        bool on = false;
+        float endReach = 0f;
         if (showLungeLine && player != null && mode == Mode.Lunge)
         {
             if (phase == Phase.Telegraph)
             {
                 float k = Mathf.Clamp01(phaseTime / Mathf.Max(0.01f, Telegraph));
                 float rate = Mathf.Lerp(5f, 11f, k);  // blinks faster as the strike nears
-                alpha = Mathf.Sin(Time.unscaledTime * rate * Mathf.PI * 2f) > -0.2f ? 1f : 0.15f;
+                on = Mathf.Sin(Time.unscaledTime * rate * Mathf.PI * 2f) > -0.2f;
                 endReach = PredictReach();
             }
             else if (phase == Phase.Surge)
             {
                 float surge = lunge.surgeTime > 0f ? lunge.surgeTime : surgeTime;
-                alpha = 1f - Mathf.Clamp01(phaseTime / Mathf.Max(0.01f, surge));
+                on = phaseTime / Mathf.Max(0.01f, surge) < 0.55f;   // stays solid, then cuts off (no fading)
                 endReach = lungeTo;
             }
         }
-
-        if (alpha <= 0.001f) { HideLine(); return; }
-        EnsureCross();
-
-        float y = MouthWorld.y;
-        float x0 = MouthWorld.x;
-        float x1 = Mathf.Max(x0, chaseCamera.Left + endReach);
-        float cross = Mathf.Max(0.15f, bodyHalfHeight * 0.55f);
-        float lineEnd = x1 - cross * 0.6f;  // stop short of the X
-
+        if (!on) { HideLine(); return; }
+        EnsureMarkerSprites();
+        float px = Mathf.Max(0.02f, markerPixel);
+        float y = Snap(MouthWorld.y, px);
+        float x0 = Snap(MouthWorld.x + px * 2f, px);
+        float x1 = Snap(Mathf.Max(x0, chaseCamera.Left + endReach), px);
+        float lineEnd = x1 - 7f * px;                              // stop short of the X
+        float dashLen = Mathf.Max(1, dashPixels) * px;
+        float step = (Mathf.Max(1, dashPixels) + Mathf.Max(1, gapPixels)) * px;
         int i = 0;
-        for (float x = x0; x + lungeDash * 0.5f < lineEnd; x += lungeDash + lungeGap, i++)
+        for (float x = x0; x + dashLen <= lineEnd; x += step, i++)
         {
-            float len = Mathf.Min(lungeDash, lineEnd - x);
             SpriteRenderer d = Dash(i);
-            d.transform.SetPositionAndRotation(new Vector3(x + len * 0.5f, y, 0f), Quaternion.identity);
-            d.transform.localScale = new Vector3(len, lungeLineThickness, 1f);
-            Tint(d, alpha);
+            d.transform.position = new Vector3(x + dashLen * 0.5f, y, 0f);
+            d.color = Color.white;
+            d.enabled = true;
         }
         for (; i < dashes.Count; i++) dashes[i].enabled = false;
-
-        Vector3 end = new Vector3(x1, y, 0f);
-        Vector3 armScale = new Vector3(cross * 1.4f, lungeLineThickness * 1.6f, 1f);
-        crossA.transform.SetPositionAndRotation(end, Quaternion.Euler(0f, 0f, 45f));
-        crossB.transform.SetPositionAndRotation(end, Quaternion.Euler(0f, 0f, -45f));
-        crossA.transform.localScale = crossB.transform.localScale = armScale;
-        Tint(crossA, alpha);
-        Tint(crossB, alpha);
-    }
-
-    void Tint(SpriteRenderer r, float alpha)
-    {
-        Color c = lungeLineColor;
-        c.a *= alpha;
-        r.color = c;
-        r.enabled = true;
+        crossA.transform.position = new Vector3(x1, y, 0f);
+        crossA.color = Color.white;
+        crossA.enabled = true;
     }
 
     void HideLine()
     {
         foreach (SpriteRenderer d in dashes) if (d != null) d.enabled = false;
-        if (crossA != null) { crossA.enabled = false; crossB.enabled = false; }
+        if (crossA != null) crossA.enabled = false;
     }
 
     SpriteRenderer Dash(int i)
     {
-        while (dashes.Count <= i) dashes.Add(NewLinePart("Lunge Dash"));
+        while (dashes.Count <= i) dashes.Add(NewLinePart("Lunge Dash", dashSprite));
         return dashes[i];
     }
 
-    void EnsureCross()
+    void EnsureMarkerSprites()
     {
-        if (crossA != null) return;
-        crossA = NewLinePart("Lunge X");
-        crossB = NewLinePart("Lunge X");
+        if (dashSprite != null) return;
+        Color32 fill = new Color32((byte)(lungeLineColor.r * 255f), (byte)(lungeLineColor.g * 255f), (byte)(lungeLineColor.b * 255f), 255);
+        Color32 edge = new Color32((byte)(fill.r * 0.22f), (byte)(fill.g * 0.22f), (byte)(fill.b * 0.3f), 255);
+        float ppu = 1f / Mathf.Max(0.02f, markerPixel);
+
+        // Dash: a solid block (dashPixels x 2) inside a one-pixel dark outline.
+        int dw = Mathf.Max(1, dashPixels) + 2, dh = 4;
+        Texture2D dt = NewPixelTexture(dw, dh);
+        Color32[] dp = new Color32[dw * dh];
+        for (int y = 0; y < dh; y++)
+            for (int x = 0; x < dw; x++)
+                dp[y * dw + x] = (x == 0 || y == 0 || x == dw - 1 || y == dh - 1) ? edge : fill;
+        dt.SetPixels32(dp);
+        dt.Apply();
+        dashSprite = Sprite.Create(dt, new Rect(0, 0, dw, dh), new Vector2(0.5f, 0.5f), ppu);
+
+        // X: two crossing diagonals two pixels thick, in a one-pixel dark outline.
+        const int n = 11;
+        bool[] on = new bool[n * n];
+        for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+                on[y * n + x] = Mathf.Abs(x - y) <= 1 || Mathf.Abs(x + y - (n - 1)) <= 1;
+        Color32[] cp = new Color32[n * n];
+        for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                if (on[y * n + x]) { cp[y * n + x] = fill; continue; }
+                bool near = false;
+                for (int dx = -1; dx <= 1 && !near; dx++)
+                    for (int dy = -1; dy <= 1 && !near; dy++)
+                    {
+                        int nx = x + dx, ny = y + dy;
+                        if (nx >= 0 && nx < n && ny >= 0 && ny < n && on[ny * n + nx]) near = true;
+                    }
+                cp[y * n + x] = near ? edge : new Color32(0, 0, 0, 0);
+            }
+        Texture2D ct = NewPixelTexture(n, n);
+        ct.SetPixels32(cp);
+        ct.Apply();
+        crossSprite = Sprite.Create(ct, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), ppu);
+        crossA = NewLinePart("Lunge X", crossSprite);
     }
 
-    SpriteRenderer NewLinePart(string name)
+    static Texture2D NewPixelTexture(int w, int h)
     {
-        if (lineSprite == null)
-        {
-            Texture2D white = Texture2D.whiteTexture;
-            lineSprite = Sprite.Create(white, new Rect(0, 0, white.width, white.height), new Vector2(0.5f, 0.5f), white.width);
-        }
+        return new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+    }
+
+    SpriteRenderer NewLinePart(string name, Sprite sprite)
+    {
         GameObject go = new GameObject(name);  // not a child, so the shark's tilt and scale don't affect it
         SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
-        sr.sprite = lineSprite;
+        sr.sprite = sprite;
         if (body != null)
         {
             sr.sharedMaterial = body.sharedMaterial;

@@ -263,22 +263,16 @@ public class HungerIndicator : MonoBehaviour
         cardCanvas.pixelPerfect = false;
 
         Vector2 bar = root.anchoredPosition;                    // top-left of the bar, canvas coordinates
-        Vector2 size = new Vector2(620f, 190f);
+        Vector2 size = new Vector2(800f, 230f);
         Vector2 centre = new Vector2(bar.x + size.x * 0.5f - 20f, bar.y - 60f - size.y * 0.5f);
         Image border;
         Image face = UIKit.Box("Panel", cardCanvas.transform, size, centre, UIKit.Navy, 6f, out border);
         Text title = UIKit.Text("Title", face.rectTransform, cardTitle, 34, UIKit.LightBlue);
-        UIKit.Center(title.rectTransform, new Vector2(size.x - 40f, 44f), new Vector2(0f, 48f));
-        Text body = UIKit.Text("Body", face.rectTransform, cardBody.Replace("\\n", "\n"), 22, Color.white);
+        UIKit.Center(title.rectTransform, new Vector2(size.x - 60f, 44f), new Vector2(0f, 68f));
+        Text body = UIKit.Text("Body", face.rectTransform, cardBody.Replace("\\n", "\n"), 20, Color.white, TextAnchor.MiddleCenter, true);
         body.lineSpacing = 1.3f;
-        UIKit.Center(body.rectTransform, new Vector2(size.x - 40f, 80f), new Vector2(0f, -20f));
+        UIKit.Center(body.rectTransform, new Vector2(size.x - 80f, 100f), new Vector2(0f, -22f));
         ContinueIndicator.AddTo(face.rectTransform, UIKit.PixelFont());
-
-        // A pointer from the card up to the bar.
-        Image arrow = UIKit.Image("Pointer", cardCanvas.transform, new Color(1f, 0.88f, 0.3f, 1f));
-        arrow.rectTransform.sizeDelta = new Vector2(26f, 26f);
-        arrow.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
-        arrow.rectTransform.anchoredPosition = new Vector2(bar.x + 40f, bar.y - 36f);
     }
 
     void UpdateCard()
