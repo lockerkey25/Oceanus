@@ -40,7 +40,8 @@ public class EndlessMenu : MonoBehaviour
             description = "Survive the reef while predators hunt and the coral fades.",
             lockedHint = "Finish the Coral Reef in the story to unlock this stage." },
         new Region { id = "Overfishing", name = "OVERFISHING",
-            description = "", lockedHint = "" },
+            description = "Dive for fish as long as you can. Your score is the distance you fly.",
+            lockedHint = "Finish the Overfishing story to unlock this stage." },
         new Region { id = "Oceanus", name = "OCEANUS",
             description = "", lockedHint = "" },
     };

@@ -17,6 +17,8 @@ public interface IDashCooldown
 // doesn't flip, tilt or roll with the fish.
 public class DashCooldownBar : MonoBehaviour
 {
+    [Tooltip("Add the dash sprite swap (the fish). Off for the bird.")]
+    public bool addDashSprite = true;
     [Header("Size & Position")]
     [Tooltip("Width and height of the bar in world units.")]
     public Vector2 size = new Vector2(0.6f, 0.07f);
@@ -86,7 +88,7 @@ public class DashCooldownBar : MonoBehaviour
             return;
         }
         fishRenderer = GetComponent<SpriteRenderer>();
-        if (GetComponent<FishDashSprite>() == null) gameObject.AddComponent<FishDashSprite>();
+        if (addDashSprite && GetComponent<FishDashSprite>() == null) gameObject.AddComponent<FishDashSprite>();
 
         // A plain 1 x 1 unit white square, tinted for the background and the fill.
         Texture2D white = Texture2D.whiteTexture;

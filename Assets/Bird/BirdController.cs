@@ -1,0 +1,188 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+// The bird of the Overfishing stage. It flies forward on its own (the camera does the moving);
+// Space makes it swoop down into the water along a parabola and back up, so it can catch fish.
+//   - Each swoop costs stamina (the bar under the bird), which refills while flying.
+//   - Hunger drains its health, like the fish (FishHealth). Catching fish is the only way to eat.
+//   - Swooping through an oil slick oils it: it turns dark, flaps slower, tires faster and swoops
+//     shallower. A clean swoop washes some oil off.
+// It implements IDashCooldown, so the same stamina bar the fish uses (DashCooldownBar) works.
+// BirdStage builds and drives it.
+[DefaultExecutionOrder(100)]   // after BirdStage has moved the camera this frame
+public class BirdController : MonoBehaviour, IDashCooldown
+{
+    [Header("Flight")]
+    public float flyHeight = 1.7f;
+    public float bobAmount = 0.12f;
+    [Tooltip("The bird stays this far in from the middle of the screen (negative = left).")]
+    public float screenOffsetX = -4.2f;
+    [Header("Swoop (the parabola)")]
+    [Tooltip("Where the water is entered, in world Y: the near edge of the water surface, seen in perspective.")]
+    public float surfaceY = -1.9f;
+    public float diveBottomY = -4.4f;
+    public float diveTime = 1.05f;
+    [Tooltip("How far forward the bird travels during a swoop (it arcs forward and back).")]
+    public float forwardLunge = 1.3f;
+    [Header("Stamina")]
+    public float staminaMax = 100f;
+    public float diveCost = 35f;
+    public float regenPerSecond = 22f;
+    [Tooltip("A Space press this soon before a swoop is possible is remembered.")]
+    public float inputBuffer = 0.25f;
+    [Header("Oil")]
+    public float oilPerDive = 38f;
+    [Tooltip("How much a swoop through clean water washes off.")]
+    public float washPerCleanDive = 25f;
+    public float oilFadePerSecond = 2f;
+    public Color oiledColor = new Color(0.16f, 0.14f, 0.18f, 1f);
+    [Header("Animation")]
+    public float frameTime = 0.1f;
+    [Tooltip("Which frame is shown while swooping (0-based; the 4th frame is 3).")]
+    public int diveFrame = 3;
+
+    // ---- read by the stage and the UI ----
+    public Sprite[] frames;
+    public bool inputEnabled = true;
+    public bool IsDead { get; private set; }
+    public bool IsDiving => diving;
+    public bool IsUnderwater { get; private set; }
+    public float Oiled01 => Mathf.Clamp01(oiled / 100f);
+    public float Stamina01 => Mathf.Clamp01(stamina / staminaMax);
+    public float DashCooldownFraction => 1f - Stamina01;       // IDashCooldown: 1 = just used, 0 = ready
+    public int DashCount => dives;
+    public Vector2 Velocity { get; private set; }
+
+    // pos, true when entering the water, true when the water there is oily
+    public System.Action<Vector2, bool, bool> WaterCrossed;
+    public System.Action DiveStarted;
+
+    private SpriteRenderer sr;
+    private FishHealth health;
+    private float stamina, oiled;
+    private bool diving, crossedDown, crossedUp, oilyEntry;
+    private float diveT, animTime, bufferTimer, flash, deadVy, deadAngle;
+    private int dives;
+    private float lastY;
+    private OilSurface oil;
+
+    public void Init(Sprite[] birdFrames, OilSurface oilSurface, FishHealth h)
+    {
+        frames = birdFrames;
+        oil = oilSurface;
+        health = h;
+        sr = GetComponent<SpriteRenderer>();
+        stamina = staminaMax;
+        health.OnDied += Die;
+        health.OnDamaged += (amount, fromDecay) => flash = 1f;
+        health.controlOverride = () => inputEnabled && !IsDead;
+        lastY = flyHeight;
+    }
+
+    void OnDestroy()
+    {
+        if (health != null) health.OnDied -= Die;
+    }
+
+    void Die()
+    {
+        if (IsDead) return;
+        IsDead = true;
+        diving = false;
+        deadVy = 0.5f;
+        AudioManager.PlayDied();
+    }
+
+    float CamX => Camera.main != null ? Camera.main.transform.position.x : 0f;
+
+    void Update()
+    {
+        float dt = Time.deltaTime;
+        if (dt <= 0f || sr == null) return;
+        Keyboard kb = Keyboard.current;
+
+        // ---- input and stamina ----
+        bool paused = Time.timeScale < 0.01f;
+        if (!IsDead && !paused && inputEnabled && kb != null && kb.spaceKey.wasPressedThisFrame) bufferTimer = inputBuffer;
+        else bufferTimer -= dt;
+        if (!diving && !IsDead)
+        {
+            float regen = regenPerSecond * (1f - 0.6f * Oiled01);
+            stamina = Mathf.Min(staminaMax, stamina + regen * dt);
+            if (bufferTimer > 0f && inputEnabled && stamina >= diveCost) StartDive();
+        }
+        oiled = Mathf.Max(0f, oiled - oilFadePerSecond * dt);
+        flash = Mathf.MoveTowards(flash, 0f, 3f * dt);
+
+        // ---- movement ----
+        float y, dx = 0f, tilt = 0f;
+        if (IsDead)
+        {
+            deadVy -= 9f * dt;
+            y = Mathf.Max(diveBottomY - 0.6f, lastY + deadVy * dt);
+            if (y <= surfaceY && lastY > surfaceY) WaterCrossed?.Invoke(new Vector2(transform.position.x, surfaceY), true, oil != null && oil.IsOilAt(transform.position.x));
+            deadAngle = Mathf.MoveTowards(deadAngle, -80f, 220f * dt);
+            tilt = deadAngle;
+            dx = 0f;
+        }
+        else if (diving)
+        {
+            diveT += dt / diveTime;
+            float u = Mathf.Clamp01(diveT);
+            float depth = (flyHeight - diveBottomY) * (1f - 0.25f * Oiled01);          // oil makes the swoop shallower
+            y = flyHeight - depth * 4f * u * (1f - u);                                   // the parabola
+            dx = forwardLunge * Mathf.Sin(Mathf.PI * u);
+            float vy = -depth * 4f * (1f - 2f * u) / diveTime;
+            tilt = Mathf.Clamp(vy * 4f, -50f, 40f);
+            float worldX = CamX + screenOffsetX + dx;
+            if (!crossedDown && y <= surfaceY)
+            {
+                crossedDown = true;
+                oilyEntry = oil != null && oil.IsOilAt(worldX);
+                if (oilyEntry) oiled = Mathf.Min(100f, oiled + oilPerDive);
+                else oiled = Mathf.Max(0f, oiled - washPerCleanDive);
+                WaterCrossed?.Invoke(new Vector2(worldX, surfaceY), true, oilyEntry);
+            }
+            if (crossedDown && !crossedUp && u > 0.5f && y >= surfaceY)
+            {
+                crossedUp = true;
+                WaterCrossed?.Invoke(new Vector2(worldX, surfaceY), false, oilyEntry);
+            }
+            if (u >= 1f) { diving = false; y = flyHeight; }
+        }
+        else
+        {
+            y = flyHeight + Mathf.Sin(Time.time * 2.2f) * bobAmount;
+            tilt = Mathf.Sin(Time.time * 2.2f + 1f) * 4f;
+        }
+        Velocity = new Vector2(0f, (y - lastY) / dt);
+        lastY = y;
+        IsUnderwater = y < surfaceY;
+        transform.position = new Vector3(CamX + screenOffsetX + dx, y, 0f);
+        transform.rotation = Quaternion.Euler(0f, 0f, tilt);
+
+        // ---- look ----
+        animTime += dt / (1f + Oiled01 * 0.9f);                                          // oiled wings flap slower
+        if (frames != null && frames.Length > 0)
+        {
+            int index = diving ? Mathf.Min(diveFrame, frames.Length - 1) : Mathf.FloorToInt(animTime / frameTime) % frames.Length;
+            sr.sprite = frames[Mathf.Max(0, index)];
+        }
+        Color c = Color.Lerp(Color.white, oiledColor, Oiled01 * 0.9f);
+        if (flash > 0f) c = Color.Lerp(c, new Color(1f, 0.35f, 0.3f, 1f), flash * 0.7f);
+        if (IsDead) c = Color.Lerp(c, new Color(0.5f, 0.5f, 0.55f, 1f), 0.5f);
+        sr.color = c;
+    }
+
+    void StartDive()
+    {
+        diving = true;
+        diveT = 0f;
+        crossedDown = crossedUp = false;
+        stamina -= diveCost;
+        bufferTimer = 0f;
+        dives++;
+        AudioManager.PlayDash();
+        DiveStarted?.Invoke();
+    }
+}

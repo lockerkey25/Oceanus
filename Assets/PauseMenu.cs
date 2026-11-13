@@ -36,6 +36,7 @@ public class PauseMenu : MonoBehaviour
     private bool savedReefInput, savedChaseInput;
     private PlayerMovement reefPlayer;
     private PlayerMovement_chase chasePlayer;
+    private FishHealth bird;
     private Vector2 lastMouse;
 
     // ------------------------------------------------------------------ hook
@@ -48,7 +49,7 @@ public class PauseMenu : MonoBehaviour
 
     static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
-        if (scene.name != SceneFlow.Game && scene.name != SceneFlow.Chase) return;
+        if (scene.name != SceneFlow.Game && scene.name != SceneFlow.Chase) return;   // the bird stage creates this itself, after it has built the bird
         new GameObject("Pause Menu").AddComponent<PauseMenu>();
     }
 
@@ -56,6 +57,7 @@ public class PauseMenu : MonoBehaviour
     {
         reefPlayer = FindAnyObjectByType<PlayerMovement>();
         chasePlayer = FindAnyObjectByType<PlayerMovement_chase>();
+        if (reefPlayer == null && chasePlayer == null) bird = FindAnyObjectByType<FishHealth>();   // the bird stage
         Build();
     }
 
@@ -139,7 +141,7 @@ public class PauseMenu : MonoBehaviour
     {
         if (reefPlayer != null) return reefPlayer.inputEnabled && !reefPlayer.IsDead;
         if (chasePlayer != null) return chasePlayer.inputEnabled && !chasePlayer.IsDead;
-        return false;
+        return bird != null && !bird.IsDead && bird.HasControl();
     }
 
     bool CanPause()

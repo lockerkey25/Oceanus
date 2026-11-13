@@ -50,8 +50,11 @@ public class FishHealth : MonoBehaviour
     private float decayTimer;
     private PlayerMovement reefPlayer;
     private PlayerMovement_chase chasePlayer;
-    bool HasControl()
+    // For stages whose player is not a PlayerMovement (the bird): decides whether hunger runs.
+    [System.NonSerialized] public System.Func<bool> controlOverride;
+    public bool HasControl()
     {
+        if (controlOverride != null) return controlOverride();
         if (reefPlayer != null) return reefPlayer.inputEnabled;
         if (chasePlayer != null) return chasePlayer.inputEnabled;
         return true;

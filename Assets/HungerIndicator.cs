@@ -72,7 +72,7 @@ public class HungerIndicator : MonoBehaviour
 
     static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
-        if (scene.name != SceneFlow.Game && scene.name != SceneFlow.Chase) return;
+        if (scene.name != SceneFlow.Game && scene.name != SceneFlow.Chase) return;   // the bird stage creates this itself, after it has built the bird
         new GameObject("Hunger Indicator").AddComponent<HungerIndicator>();
     }
 
@@ -166,7 +166,7 @@ public class HungerIndicator : MonoBehaviour
     {
         if (reefPlayer != null) return reefPlayer.inputEnabled && !reefPlayer.IsDead;
         if (chasePlayer != null) return chasePlayer.inputEnabled && !chasePlayer.IsDead;
-        return true;
+        return health != null && health.HasControl();   // the bird
     }
 
     // Sits under the HP bar's fill area, and follows it if the HP bar moves (it slides in during the chase intro).

@@ -8,8 +8,8 @@ using UnityEngine.UI;
 //   - "Far enough" is distance swum (Distance To Net), not time, so a slow explorer isn't punished.
 //   - The net art is Resources/Net/net.png if it exists (use a PNG with a transparent background),
 //     otherwise a pixel net is drawn in code, so it works with no art.
-//   - Ending is a placeholder: black, "TO BE CONTINUED", then the main menu; the Reef is marked
-//     complete (so Reef ENDLESS unlocks). Swap the last step for the next stage when it exists.
+//   - Ending is a placeholder cutscene: black, a line of text, then the Overfishing (bird) stage, or the
+//     main menu if that scene isn't in Build Settings. The Reef is marked complete (Reef ENDLESS unlocks).
 // Not in any scene: it builds itself when the Reef loads (story mode only, not Endless).
 public class NetFinale : MonoBehaviour
 {
@@ -22,7 +22,7 @@ public class NetFinale : MonoBehaviour
     [Tooltip("How many times the drawn net repeats across the screen (ignored when Resources/Net/net.png is used).")]
     public Vector2 tiling = new Vector2(6f, 3.75f);
     [Header("Ending")]
-    public string endText = "TO BE CONTINUED";
+    public string endText = "The main character turns into a bird.";   // placeholder for a cutscene
 
     private PlayerMovement player;
     private Vector2 last;
@@ -51,6 +51,7 @@ public class NetFinale : MonoBehaviour
 
     void Awake()
     {
+        if (SceneFlow.DevQuickNet) distanceToNet = 8f;   // editor test switch
         player = FindAnyObjectByType<PlayerMovement>();
         if (player == null) Destroy(gameObject);
     }
@@ -126,7 +127,13 @@ public class NetFinale : MonoBehaviour
 
         Progress.Complete(SceneFlow.Game);   // unlocks Reef ENDLESS
         Time.timeScale = 1f;
-        SceneFlow.LoadMainMenu();             // placeholder: replace with the next stage later
+        if (SceneFlow.CanLoad(SceneFlow.Bird))
+        {
+            BubbleWipe wipe = BubbleWipe.Get();
+            yield return wipe.Cover(0.9f);
+            SceneManager.LoadScene(SceneFlow.Bird);
+        }
+        else SceneFlow.LoadMainMenu();
     }
 
     void BuildUi()

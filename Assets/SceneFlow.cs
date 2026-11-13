@@ -12,6 +12,7 @@ public static class SceneFlow
     public const string Intro = "Intro";
     public const string Chase = "SharkChase";  // first level: the shark chase + tutorial
     public const string Game = "Reef";
+    public const string Bird = "Overfishing";  // stage 3: bird, overfishing + oil
 
     const string IntroSeenKey = "Oceanus.IntroSeen";
     public const string DevSkipIntroKey = "Oceanus.Dev.SkipIntro";                  // EditorPrefs, editor only
@@ -49,6 +50,11 @@ public static class SceneFlow
     public static bool TitleCardPending;
     public const string DevForceTitleCardKey = "Oceanus.Dev.ForceTitleCard";   // EditorPrefs, editor only
     public static bool DevForceTitleCard => EditorPref(DevForceTitleCardKey);
+    // Bird stage (Overfishing) testing, editor only.
+    public const string DevQuickNetKey = "Oceanus.Dev.QuickNet";
+    public const string DevBirdNearEndKey = "Oceanus.Dev.BirdNearEnd";
+    public static bool DevQuickNet => EditorPref(DevQuickNetKey);
+    public static bool DevBirdNearEnd => EditorPref(DevBirdNearEndKey);
     public static bool DevSkipChase => EditorPref(DevSkipChaseKey);
     public static bool DevSkipChaseTutorial => EditorPref(DevSkipChaseTutorialKey);
 

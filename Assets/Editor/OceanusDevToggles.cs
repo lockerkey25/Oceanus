@@ -108,6 +108,15 @@ public static class OceanusDevToggles
         EditorApplication.isPlaying = true;
     }
 
+    // Plays the scene that is open right now, just this once (used by the stage test shortcuts).
+    public static void PlayOpenSceneOnce()
+    {
+        EditorSceneManager.playModeStartScene = null;
+        EditorApplication.playModeStateChanged -= RestoreAfterTest;
+        EditorApplication.playModeStateChanged += RestoreAfterTest;
+        EditorApplication.isPlaying = true;
+    }
+
     static void RestoreAfterTest(PlayModeStateChange change)
     {
         if (change != PlayModeStateChange.EnteredEditMode) return;
