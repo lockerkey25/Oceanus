@@ -344,19 +344,20 @@ public class Pred : MonoBehaviour
 
     Transform FindNearestPrey()
     {
-        GameObject[] preys = GameObject.FindGameObjectsWithTag(preyTag);
+        Collider2D[] hits = Physics2D.OverlapCircleAll(transform.position, detectionRadius);
         Transform nearest = null;
         float closestDistance = detectionRadius;
 
-        foreach (GameObject prey in preys)
+        for (int i = 0; i < hits.Length; i++)
         {
-            if (prey == gameObject) continue; // don't chase itself
+            Collider2D col = hits[i];
+            if (col == null || col.gameObject == gameObject || !col.CompareTag(preyTag)) continue;
 
-            float distance = Vector2.Distance(transform.position, prey.transform.position);
-            if (distance <= closestDistance && !IsHiddenByShelter(prey.transform))
+            float distance = Vector2.Distance(transform.position, col.transform.position);
+            if (distance <= closestDistance && !IsHiddenByShelter(col.transform))
             {
                 closestDistance = distance;
-                nearest = prey.transform;
+                nearest = col.transform;
             }
         }
 

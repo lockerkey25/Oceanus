@@ -36,10 +36,25 @@ public static class ReefMazeSetup
     [System.Serializable] class Tile { public string file; public float x, y; }
     [System.Serializable] class Data
     {
-        public float ppu, originX, originY, backTop, boundsRight, boundsBottom, tintBottom, waterRight;
+        public float ppu, originX, originY, backTop, boundsLeft, boundsRight, boundsBottom, tintBottom, waterLeft, waterRight;
         public Path[] paths;
         public Box[] barriers;
         public Tile[] rockTiles, decorTiles, backTiles;
+    }
+
+    [InitializeOnLoadMethod]
+    static void AutoBuildIfNeeded()
+    {
+        EditorApplication.delayCall += () =>
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode) return;
+            Scene scene = SceneManager.GetActiveScene();
+            if (scene.name != SceneFlow.Game) return;
+            if (!File.Exists(Folder + "/ReefMaze_Rock_L_0.png") || !File.Exists(DataPath)) return;
+            // Automatically rebuild once when the new extended left sealine tile is not yet in the scene.
+            if (GameObject.Find("ReefMaze_Rock_L_0") == null)
+                Build();
+        };
     }
 
     [MenuItem("Oceanus/Build Deep Reef Maze")]
@@ -166,21 +181,23 @@ public static class ReefMazeSetup
             }
         }
 
-        // 2b. Settle the existing objects onto the new reef.
+        // 2b. Settle the existing objects onto the new reef (and populate seaweed on the extended left shelf).
         Physics2D.SyncTransforms();
+        PopulateExtendedLeftSeaweed(scene);
         int settled = SettleObjects(scene);
 
-        // 3. Camera bounds: same left and top, new right edge and bottom.
+        // 3. Camera bounds: extend left, right, and bottom to cover the full sealine reef.
         string boundsNote = "CameraBounds not found";
         GameObject bounds = GameObject.Find("CameraBounds");
         PolygonCollider2D bp = bounds != null ? bounds.GetComponent<PolygonCollider2D>() : null;
         if (bp != null && bp.pathCount > 0)
         {
             Rect r = WorldRect(bp);
+            float left = data.boundsLeft != 0f ? data.boundsLeft : r.xMin;
             float right = data.boundsRight > 0f ? data.boundsRight : r.xMax;
             Vector2[] rect =
             {
-                new Vector2(r.xMin, r.yMax), new Vector2(r.xMin, data.boundsBottom),
+                new Vector2(left, r.yMax), new Vector2(left, data.boundsBottom),
                 new Vector2(right, data.boundsBottom), new Vector2(right, r.yMax),
             };
             for (int i = 0; i < rect.Length; i++)
@@ -188,26 +205,33 @@ public static class ReefMazeSetup
             bp.pathCount = 1;
             bp.SetPath(0, rect);
             InvalidateConfiners();
-            boundsNote = $"camera bounds now reach x {right} and y {data.boundsBottom}";
+            boundsNote = $"camera bounds now reach x [{left}, {right}] and y {data.boundsBottom}";
         }
 
-        // 4. Underwater tint all the way down.
+        // 4. Underwater tint and water surface across the full extended sealine.
         WaterSurface water = Object.FindAnyObjectByType<WaterSurface>(FindObjectsInactive.Include);
         if (water != null)
         {
             Undo.RecordObject(water, "Reef Maze water");
             water.tintBottomY = data.tintBottom;
+            if (data.waterLeft != 0f && data.waterLeft < water.left) water.left = data.waterLeft;
             if (data.waterRight > water.right) water.right = data.waterRight;
             EditorUtility.SetDirty(water);
             if (water.enabled) { water.enabled = false; water.enabled = true; }  // rebuild its meshes
         }
 
-        // 5. Spawn areas cover the whole reef (left and top kept).
+        // 4b. Extend sky background tiles leftward if the map was extended to the left.
+        if (data.boundsLeft != 0f)
+            ExtendSkyTiles(scene, data.boundsLeft);
+
+        // 5. Spawn areas cover the whole reef.
         int spawners = 0;
         foreach (ItemSpawner s in Object.FindObjectsByType<ItemSpawner>(FindObjectsInactive.Include))
         {
             float top = s.areaCenter.y + s.areaSize.y * 0.5f;
-            float left = s.areaCenter.x - s.areaSize.x * 0.5f;
+            float left = data.boundsLeft != 0f
+                ? Mathf.Min(s.areaCenter.x - s.areaSize.x * 0.5f, data.boundsLeft + 1f)
+                : s.areaCenter.x - s.areaSize.x * 0.5f;
             float bottom = data.boundsBottom + 1f;
             float rightEdge = Mathf.Max(s.areaCenter.x + s.areaSize.x * 0.5f, data.boundsRight - 1f);
             s.areaCenter = new Vector2((left + rightEdge) * 0.5f, (top + bottom) * 0.5f);
@@ -273,6 +297,62 @@ public static class ReefMazeSetup
         return moved;
     }
 
+    static void PopulateExtendedLeftSeaweed(Scene scene)
+    {
+        var templates = new List<GameObject>();
+        bool hasLeftSeaweed = false;
+        foreach (GameObject root in scene.GetRootGameObjects())
+        {
+            if (!root.name.ToLowerInvariant().StartsWith("seaweed")) continue;
+            if (root.transform.position.x < -26f) hasLeftSeaweed = true;
+            else templates.Add(root);
+        }
+        if (hasLeftSeaweed || templates.Count == 0) return;
+
+        float[] leftXs = { -53.2f, -50.8f, -47.2f, -44.0f, -40.8f, -36.8f, -33.2f, -29.5f, -26.8f };
+        for (int i = 0; i < leftXs.Length; i++)
+        {
+            GameObject src = templates[i % templates.Count];
+            GameObject clone = Object.Instantiate(src);
+            clone.name = src.name;
+            Vector3 p = src.transform.position;
+            clone.transform.position = new Vector3(leftXs[i], p.y, p.z);
+            Undo.RegisterCreatedObjectUndo(clone, "Populate Left Sealine Seaweed");
+        }
+    }
+
+    // Duplicates sky background tiles leftward so the extended left sealine has continuous sky coverage.
+    static void ExtendSkyTiles(Scene scene, float targetLeftX)
+    {
+        SpriteRenderer leftmostSky = null;
+        float minCenterX = float.MaxValue;
+        foreach (GameObject root in scene.GetRootGameObjects())
+        {
+            if (!root.name.StartsWith("Free-Sky-with-Clouds")) continue;
+            SpriteRenderer sr = root.GetComponent<SpriteRenderer>();
+            if (sr == null || sr.sprite == null) continue;
+            if (root.transform.position.x < minCenterX)
+            {
+                minCenterX = root.transform.position.x;
+                leftmostSky = sr;
+            }
+        }
+        if (leftmostSky == null) return;
+
+        float tileWidth = leftmostSky.bounds.size.x > 1f ? leftmostSky.bounds.size.x : 14.65f;
+        float stepX = 14.65f;
+        float currentCenterX = minCenterX;
+        while (currentCenterX - tileWidth * 0.5f > targetLeftX - 2f)
+        {
+            currentCenterX -= stepX;
+            GameObject clone = Object.Instantiate(leftmostSky.gameObject);
+            clone.name = leftmostSky.gameObject.name;
+            Vector3 p = leftmostSky.transform.position;
+            clone.transform.position = new Vector3(currentCenterX, p.y, p.z);
+            Undo.RegisterCreatedObjectUndo(clone, "Extend Sky Left");
+        }
+    }
+
     static bool InsideRock(Vector2 point)
     {
         foreach (Collider2D c in Physics2D.OverlapPointAll(point))
@@ -306,6 +386,7 @@ public static class ReefMazeSetup
 
     static Sprite Import(string path, float ppu)
     {
+        AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
         if (AssetImporter.GetAtPath(path) is TextureImporter imp)
         {
             imp.textureType = TextureImporterType.Sprite;

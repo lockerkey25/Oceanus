@@ -56,6 +56,7 @@ public static class ReefFixesSetup
 
         // Reef: work directly on the open Reef scene if already loaded so any unsaved sky/scene edits are kept.
         Scene reef = reefAlreadyOpen ? activeScene : EditorSceneManager.OpenScene(ReefPath, OpenSceneMode.Single);
+        ReefMazeSetup.Build();
         SpriteBorderSync.SyncActiveSceneColliders();
         string cleanupInfo = DisableOldSeafloor();
         int reefDots = FixMicroplastics(microplastic);
@@ -234,6 +235,12 @@ public static class ReefFixesSetup
         keeper.shelterTag = "shelter";
         keeper.respawnDelay = 1f;
         keeper.preferOffscreen = true;
+        keeper.cullOffscreenEntities = true;
+        keeper.despawnDistanceFromCamera = 8f;
+        keeper.maxActivePreyNearCamera = 18;
+        keeper.maxActivePredatorsNearCamera = 4;
+        keeper.predatorRespawnDelay = 1.5f;
+        keeper.cullCheckInterval = 0.25f;
         EditorUtility.SetDirty(keeper);
 
         Vector2 reefAreaCenter = new Vector2(0.4f, -8.61665f);
@@ -258,6 +265,8 @@ public static class ReefFixesSetup
             spawner.areaCenter = reefAreaCenter;
             spawner.areaSize = reefAreaSize;
             spawner.terrainTag = "terrain";
+            spawner.cullOffscreen = true;
+            spawner.despawnDistanceFromCamera = 8f;
 
             if (spawner.countTag == "Food")
             {
@@ -265,10 +274,15 @@ public static class ReefFixesSetup
                 spawner.shelterTag = "shelter";
                 spawner.fillOnStart = true;
                 spawner.placement = ItemSpawner.Placement.OnSeafloor;
+                spawner.maxActiveNearCamera = 8;
             }
             else if (spawner.gameObject.name == "Microplastic Spawner")
             {
                 microplasticSpawner = spawner;
+            }
+            else
+            {
+                spawner.maxActiveNearCamera = 12;
             }
             EditorUtility.SetDirty(spawner);
         }
@@ -298,6 +312,9 @@ public static class ReefFixesSetup
             microplasticSpawner.preferOffscreen = true;
             microplasticSpawner.minDistanceFromPlayer = 2f;
             microplasticSpawner.maxAttempts = 30;
+            microplasticSpawner.cullOffscreen = true;
+            microplasticSpawner.despawnDistanceFromCamera = 8f;
+            microplasticSpawner.maxActiveNearCamera = 20;
             EditorUtility.SetDirty(microplasticSpawner);
         }
 

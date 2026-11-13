@@ -59,6 +59,20 @@ public class EcosystemKeeper : MonoBehaviour
     public float minDistanceFromPredator = 3f;
     public bool preferOffscreen = true;
 
+    [Header("Off-Camera Culling & Camera-Window Spawning")]
+    [Tooltip("Apart from corals (shelters), remove everything (prey, predators, food, trash/microplastics) that is further than this distance outside the camera view.")]
+    public bool cullOffscreenEntities = true;
+    [Tooltip("World units beyond the camera edges before non-coral entities are destroyed to reduce RAM/CPU load.")]
+    public float despawnDistanceFromCamera = 8f;
+    [Tooltip("Maximum active prey kept near the camera at one time (still capped by shelters * preyPerShelter).")]
+    public int maxActivePreyNearCamera = 18;
+    [Tooltip("Maximum active predators kept near the camera at one time (still capped by active shelter count).")]
+    public int maxActivePredatorsNearCamera = 4;
+    [Tooltip("Seconds between predator respawn checks as the camera moves across the map.")]
+    public float predatorRespawnDelay = 1.5f;
+    [Tooltip("How often (in seconds) to cull entities that are too far off-camera.")]
+    public float cullCheckInterval = 0.25f;
+
     private struct PlatformSegment
     {
         public Vector2 a;
@@ -75,7 +89,10 @@ public class EcosystemKeeper : MonoBehaviour
     private int target;
     private bool hasShelters;
     private float timer;
+    private float predTimer;
+    private float cullTimer;
     private Camera cam;
+    private PlayerMovement cachedPlayer;
     private Rect mapArea;
     private float waterSurfaceY;
 
@@ -124,10 +141,12 @@ public class EcosystemKeeper : MonoBehaviour
     {
         SyncAllSpriteColliderBorders();
         cam = Camera.main;
+        cachedPlayer = FindAnyObjectByType<PlayerMovement>();
         mapArea = FindMapArea(out waterSurfaceY);
 
-        if (spawnCoralsAndPredatorsOnStart &&
-            UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != SceneFlow.MainMenu)
+        bool isMainMenu = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == SceneFlow.MainMenu;
+
+        if (spawnCoralsAndPredatorsOnStart && !isMainMenu)
         {
             RandomizeCoralsAndPredators();
         }
@@ -138,11 +157,29 @@ public class EcosystemKeeper : MonoBehaviour
         int initialMax = (hasShelters && preyPerShelter > 0) ? shelterCount * preyPerShelter : prey.Length;
         target = preyCount > 0 ? preyCount : Mathf.Max(prey.Length, initialMax);
 
-        // One hidden copy of each kind of prey to clone from later, and rescue any initial
-        // prey that started inside or touching terrain.
+        // One hidden copy of each kind of prey to clone from later, and remove any initial
+        // off-camera prey (or rescue on-camera prey that started inside terrain).
         var kinds = new HashSet<Sprite>();
+        int keptPreyCount = 0;
         foreach (Prey p in prey)
         {
+            if (p == null) continue;
+            SpriteRenderer sr = p.GetComponent<SpriteRenderer>();
+            if (sr != null && sr.sprite != null && kinds.Add(sr.sprite))
+            {
+                GameObject copy = Instantiate(p.gameObject, transform);
+                copy.SetActive(false);
+                copy.name = p.name + " (template)";
+                templates.Add(copy);
+            }
+
+            if (!isMainMenu && cullOffscreenEntities && IsBeyondDespawnDistance(p.transform.position))
+            {
+                p.gameObject.SetActive(false);
+                Destroy(p.gameObject);
+                continue;
+            }
+
             float r = Mathf.Max(0.25f, TerrainBlocker.RadiusOf(p));
             Vector2 pos = p.transform.position;
             if (!IsClearWater(pos, r))
@@ -154,27 +191,21 @@ public class EcosystemKeeper : MonoBehaviour
                 }
             }
             if (IsClearWater(pos, r)) spawnPoints.Add(pos);
-
-            SpriteRenderer sr = p.GetComponent<SpriteRenderer>();
-            if (sr == null || !kinds.Add(sr.sprite)) continue;
-
-            GameObject copy = Instantiate(p.gameObject, transform);
-            copy.SetActive(false);
-            copy.name = p.name + " (template)";
-            templates.Add(copy);
+            keptPreyCount++;
         }
 
-        // Spawn initial prey across clear water up to the starting/shelter cap.
-        if (templates.Count > 0 &&
-            UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != SceneFlow.MainMenu)
+        // Spawn initial prey within the active camera window up to the active/shelter cap.
+        if (templates.Count > 0 && !isMainMenu)
         {
             int maxAllowed = initialMax;
             if (preyCount > 0)
                 maxAllowed = (hasShelters && preyPerShelter > 0) ? Mathf.Min(preyCount, initialMax) : preyCount;
             int startCount = initialPreyCount > 0 ? Mathf.Min(initialPreyCount, maxAllowed) : maxAllowed;
+            if (cullOffscreenEntities && maxActivePreyNearCamera > 0)
+                startCount = Mathf.Min(startCount, maxActivePreyNearCamera);
 
             Pred[] activePreds = FindObjectsByType<Pred>();
-            for (int i = prey.Length; i < startCount; i++)
+            for (int i = keptPreyCount; i < startCount; i++)
             {
                 GameObject template = templates[Random.Range(0, templates.Count)];
                 GetSpriteMetrics(template, out float r, out _);
@@ -189,7 +220,12 @@ public class EcosystemKeeper : MonoBehaviour
             }
         }
 
+        if (!isMainMenu && cullOffscreenEntities)
+            CullOffscreenEverythingExceptCorals();
+
         timer = respawnDelay;
+        predTimer = predatorRespawnDelay;
+        cullTimer = cullCheckInterval;
     }
 
     // Ensures every sprite object in the scene has its Collider2D borders synced to the
@@ -209,7 +245,7 @@ public class EcosystemKeeper : MonoBehaviour
             if (poly != null)
             {
                 int shapeCount = sprite.GetPhysicsShapeCount();
-                if (shapeCount > 0)
+                if (shapeCount > 0 && poly.pathCount != shapeCount)
                 {
                     poly.pathCount = shapeCount;
                     for (int i = 0; i < shapeCount; i++)
@@ -313,14 +349,19 @@ public class EcosystemKeeper : MonoBehaviour
             }
         }
 
-        // 2. Spawn `totalToSpawn` Predators (1:1 ratio with corals) in open water.
+        // 2. Spawn initial Predators within the active camera window (kept away from the player).
+        int initialPredCap = totalToSpawn;
+        if (cullOffscreenEntities && maxActivePredatorsNearCamera > 0)
+            initialPredCap = Mathf.Min(initialPredCap, maxActivePredatorsNearCamera);
+
+        Rect predSpawnArea = cullOffscreenEntities ? GetActiveSpawnRect(area) : area;
         var placedPreds = new List<Vector2>();
-        for (int i = 0; i < totalToSpawn; i++)
+        for (int i = 0; i < initialPredCap; i++)
         {
             GameObject prefab = predTemplates[Random.Range(0, predTemplates.Count)];
             GetSpriteMetrics(prefab, out float radius, out _);
 
-            if (TryPickPredatorSpot(area, surfaceY, radius, player, placedPreds, out Vector2 spot))
+            if (TryPickPredatorSpot(predSpawnArea, surfaceY, radius, player, placedPreds, out Vector2 spot))
             {
                 GameObject pred = Instantiate(prefab, spot, prefab.transform.rotation);
                 pred.name = prefab.name.Replace(" (template)", "");
@@ -589,11 +630,13 @@ public class EcosystemKeeper : MonoBehaviour
 
     bool TryPickClearWaterSpot(float radius, bool mustBeOffscreen, Pred[] predators, out Vector2 spot)
     {
+        Rect searchRect = cullOffscreenEntities ? GetActiveSpawnRect(mapArea) : mapArea;
         const int maxAttempts = 50;
         for (int attempt = 0; attempt < maxAttempts; attempt++)
         {
-            float x = Random.Range(mapArea.xMin + 1f, mapArea.xMax - 1f);
-            float y = Random.Range(mapArea.yMin + radius + 0.5f, waterSurfaceY - radius - 0.4f);
+            float x = Random.Range(searchRect.xMin + 0.5f, searchRect.xMax - 0.5f);
+            float y = Random.Range(Mathf.Max(searchRect.yMin, mapArea.yMin) + radius + 0.5f,
+                                   Mathf.Min(searchRect.yMax, waterSurfaceY) - radius - 0.4f);
             Vector2 candidate = new Vector2(x, y);
 
             if (mustBeOffscreen && OnScreen(candidate)) continue;
@@ -616,6 +659,101 @@ public class EcosystemKeeper : MonoBehaviour
         }
         spot = default;
         return false;
+    }
+
+    // Returns the active spawn rectangle around the camera (intersected with fullArea) so newly
+    // spawned entities appear inside the active window instead of far off-camera.
+    Rect GetActiveSpawnRect(Rect fullArea)
+    {
+        if (cam == null) cam = Camera.main;
+        if (cam == null || !cam.orthographic) return fullArea;
+
+        Vector2 center = cam.transform.position;
+        if (cachedPlayer == null) cachedPlayer = FindAnyObjectByType<PlayerMovement>();
+        if (cachedPlayer != null && Vector2.Distance(center, cachedPlayer.transform.position) > 8f)
+            center = cachedPlayer.transform.position;
+
+        float margin = Mathf.Max(2.5f, despawnDistanceFromCamera - 0.8f);
+        float halfW = cam.orthographicSize * cam.aspect + margin;
+        float halfH = cam.orthographicSize + margin;
+
+        float xMin = Mathf.Max(fullArea.xMin, center.x - halfW);
+        float xMax = Mathf.Min(fullArea.xMax, center.x + halfW);
+        float yMin = Mathf.Max(fullArea.yMin, center.y - halfH);
+        float yMax = Mathf.Min(fullArea.yMax, center.y + halfH);
+
+        if (xMax <= xMin + 1f || yMax <= yMin + 1f)
+            return fullArea;
+
+        return Rect.MinMaxRect(xMin, yMin, xMax, yMax);
+    }
+
+    // True if `pos` is further than `despawnDistanceFromCamera` outside the camera view (and away from the player).
+    public bool IsBeyondDespawnDistance(Vector2 pos)
+    {
+        if (cam == null) cam = Camera.main;
+        if (cam == null || !cam.orthographic) return false;
+
+        float margin = Mathf.Max(2f, despawnDistanceFromCamera);
+        float maxDx = cam.orthographicSize * cam.aspect + margin;
+        float maxDy = cam.orthographicSize + margin;
+
+        Vector2 camPos = cam.transform.position;
+        bool outsideCam = Mathf.Abs(pos.x - camPos.x) > maxDx || Mathf.Abs(pos.y - camPos.y) > maxDy;
+        if (!outsideCam) return false;
+
+        if (cachedPlayer != null)
+        {
+            Vector2 pPos = cachedPlayer.transform.position;
+            bool outsidePlayer = Mathf.Abs(pos.x - pPos.x) > maxDx || Mathf.Abs(pos.y - pPos.y) > maxDy;
+            if (!outsidePlayer) return false;
+        }
+        return true;
+    }
+
+    // Removes everything (Prey, Predators, Food, Trash/Microplastics) that is beyond
+    // `despawnDistanceFromCamera` outside the camera view, EXCEPT corals (shelters) and the player.
+    void CullOffscreenEverythingExceptCorals()
+    {
+        if (!cullOffscreenEntities) return;
+
+        // 1. Cull off-camera Prey (never cull the player or inactive templates).
+        foreach (Prey p in FindObjectsByType<Prey>())
+        {
+            if (p == null || !p.gameObject.activeInHierarchy) continue;
+            if (p.GetComponent<PlayerMovement>() != null) continue;
+            if (IsBeyondDespawnDistance(p.transform.position))
+                Destroy(p.gameObject);
+        }
+
+        // 2. Cull off-camera Predators.
+        foreach (Pred pred in FindObjectsByType<Pred>())
+        {
+            if (pred == null || !pred.gameObject.activeInHierarchy) continue;
+            if (IsBeyondDespawnDistance(pred.transform.position))
+                Destroy(pred.gameObject);
+        }
+
+        // 3. Cull off-camera Food.
+        CullTagOffscreen("Food");
+
+        // 4. Cull off-camera Trash & Microplastics.
+        CullTagOffscreen("Trash");
+    }
+
+    void CullTagOffscreen(string tagToCull)
+    {
+        GameObject[] objs;
+        try { objs = GameObject.FindGameObjectsWithTag(tagToCull); }
+        catch (UnityException) { return; }
+
+        for (int i = 0; i < objs.Length; i++)
+        {
+            GameObject go = objs[i];
+            if (go == null || !go.activeInHierarchy) continue;
+            if (IsBeyondDespawnDistance(go.transform.position))
+                Destroy(go);
+        }
     }
 
     bool FindFloorBelow(float x, float top, float bottom, out float floorY)
@@ -654,7 +792,59 @@ public class EcosystemKeeper : MonoBehaviour
 
     void Update()
     {
+        bool isMainMenu = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == SceneFlow.MainMenu;
+
+        // 1. Periodically remove off-camera entities (except corals and the player) to keep RAM/CPU low.
+        if (!isMainMenu && cullOffscreenEntities)
+        {
+            cullTimer -= Time.deltaTime;
+            if (cullTimer <= 0f)
+            {
+                cullTimer = Mathf.Max(0.1f, cullCheckInterval);
+                CullOffscreenEverythingExceptCorals();
+            }
+        }
+
+        // 2. Respawn Predators in the off-camera ring around the camera as the player moves.
+        if (!isMainMenu && predTemplates.Count > 0)
+        {
+            predTimer -= Time.deltaTime;
+            if (predTimer <= 0f)
+            {
+                predTimer = Mathf.Max(0.5f, predatorRespawnDelay);
+                int shelterCap = hasShelters ? CountShelters() : coralCount;
+                int maxPreds = (cullOffscreenEntities && maxActivePredatorsNearCamera > 0)
+                    ? Mathf.Min(maxActivePredatorsNearCamera, shelterCap)
+                    : shelterCap;
+
+                Pred[] activePreds = FindObjectsByType<Pred>();
+                if (activePreds.Length < maxPreds)
+                {
+                    GameObject prefab = predTemplates[Random.Range(0, predTemplates.Count)];
+                    GetSpriteMetrics(prefab, out float predRadius, out _);
+                    var existingPositions = new List<Vector2>(activePreds.Length);
+                    foreach (Pred p in activePreds)
+                        if (p != null) existingPositions.Add(p.transform.position);
+
+                    if (cachedPlayer == null) cachedPlayer = FindAnyObjectByType<PlayerMovement>();
+                    Rect spawnRect = cullOffscreenEntities ? GetActiveSpawnRect(mapArea) : mapArea;
+                    if (TryPickPredatorSpotOffscreen(spawnRect, waterSurfaceY, predRadius, cachedPlayer, existingPositions, out Vector2 predSpot))
+                    {
+                        GameObject pred = Instantiate(prefab, predSpot, prefab.transform.rotation);
+                        pred.name = prefab.name.Replace(" (template)", "");
+                        pred.tag = "pred";
+                        pred.SetActive(true);
+                    }
+                }
+            }
+        }
+
+        // 3. Respawn Prey in the off-camera ring when timer elapses (check timer first to avoid per-frame allocations!).
         if (templates.Count == 0) return;
+
+        timer -= Time.deltaTime;
+        if (timer > 0f) return;
+        timer = respawnDelay;
 
         int maxPrey = target;
         if (hasShelters && preyPerShelter > 0)
@@ -662,12 +852,10 @@ public class EcosystemKeeper : MonoBehaviour
             int shelterCap = CountShelters() * preyPerShelter;
             maxPrey = preyCount > 0 ? Mathf.Min(target, shelterCap) : shelterCap;
         }
+        if (!isMainMenu && cullOffscreenEntities && maxActivePreyNearCamera > 0)
+            maxPrey = Mathf.Min(maxPrey, maxActivePreyNearCamera);
 
-        if (FindObjectsByType<Prey>().Length >= maxPrey) { timer = respawnDelay; return; }
-
-        timer -= Time.deltaTime;
-        if (timer > 0f) return;
-        timer = respawnDelay;
+        if (FindObjectsByType<Prey>().Length >= maxPrey) return;
 
         GameObject template = templates[Random.Range(0, templates.Count)];
         GetSpriteMetrics(template, out float radius, out _);
@@ -677,6 +865,34 @@ public class EcosystemKeeper : MonoBehaviour
             fish.name = template.name.Replace(" (template)", "");
             fish.SetActive(true);
         }
+    }
+
+    bool TryPickPredatorSpotOffscreen(Rect area, float surfaceY, float radius, PlayerMovement player, List<Vector2> placed, out Vector2 spot)
+    {
+        const int maxAttempts = 40;
+        for (int attempt = 0; attempt < maxAttempts; attempt++)
+        {
+            float x = Random.Range(area.xMin + 0.5f, area.xMax - 0.5f);
+            float y = Random.Range(Mathf.Max(area.yMin, mapArea.yMin) + radius + 0.5f,
+                                   Mathf.Min(area.yMax, surfaceY) - radius - 0.4f);
+            Vector2 candidate = new Vector2(x, y);
+
+            if (preferOffscreen && OnScreen(candidate)) continue;
+            if (!IsClearWater(candidate, radius)) continue;
+            if (player != null && Vector2.Distance(candidate, player.transform.position) < minPredatorDistanceFromPlayer)
+                continue;
+
+            float minDist = attempt < 25 ? minSpawnSpacing : minSpawnSpacing * 0.4f;
+            bool tooClose = false;
+            foreach (Vector2 other in placed)
+                if (Vector2.Distance(candidate, other) < minDist) { tooClose = true; break; }
+            if (tooClose) continue;
+
+            spot = candidate;
+            return true;
+        }
+        spot = default;
+        return false;
     }
 
     int CountShelters()
@@ -706,6 +922,7 @@ public class EcosystemKeeper : MonoBehaviour
                 for (int i = 0; i < spawnPoints.Count; i++)
                 {
                     Vector2 p = spawnPoints[(start + i) % spawnPoints.Count];
+                    if (cullOffscreenEntities && IsBeyondDespawnDistance(p)) continue;
                     if (requireOffscreen && OnScreen(p)) continue;
                     if (!IsClearWater(p, radius)) continue;
 

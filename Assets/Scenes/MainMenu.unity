@@ -14219,6 +14219,12 @@ MonoBehaviour:
   respawnDelay: 5
   minDistanceFromPredator: 3
   preferOffscreen: 1
+  cullOffscreenEntities: 1
+  despawnDistanceFromCamera: 8
+  maxActivePreyNearCamera: 18
+  maxActivePredatorsNearCamera: 4
+  predatorRespawnDelay: 1.5
+  cullCheckInterval: 0.25
 --- !u!4 &1738130781
 Transform:
   m_ObjectHideFlags: 0
@@ -14685,6 +14691,9 @@ MonoBehaviour:
   preferOffscreen: 1
   minDistanceFromPlayer: 2
   maxAttempts: 20
+  cullOffscreen: 1
+  despawnDistanceFromCamera: 8
+  maxActiveNearCamera: 15
 --- !u!4 &1897289969
 Transform:
   m_ObjectHideFlags: 0

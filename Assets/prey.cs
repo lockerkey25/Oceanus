@@ -294,17 +294,19 @@ public class Prey : MonoBehaviour
 
     Transform FindNearestWithTag(string tagName, float maxDistance)
     {
-        GameObject[] objects = GameObject.FindGameObjectsWithTag(tagName);
+        Collider2D[] hits = Physics2D.OverlapCircleAll(transform.position, maxDistance);
         Transform nearest = null;
         float closestDistance = maxDistance;
 
-        foreach (GameObject obj in objects)
+        for (int i = 0; i < hits.Length; i++)
         {
-            float distance = Vector2.Distance(transform.position, obj.transform.position);
+            Collider2D col = hits[i];
+            if (col == null || !col.CompareTag(tagName)) continue;
+            float distance = Vector2.Distance(transform.position, col.transform.position);
             if (distance <= closestDistance)
             {
                 closestDistance = distance;
-                nearest = obj.transform;
+                nearest = col.transform;
             }
         }
 

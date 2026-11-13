@@ -62,6 +62,16 @@ public class ItemSpawner : MonoBehaviour
     [Tooltip("Random spots to try per spawn before waiting for the next check.")]
     public int maxAttempts = 20;
 
+    [Header("Off-Camera Culling & Camera-Window Spawning")]
+    [Tooltip("Remove spawned items that are further than Despawn Distance From Camera outside the camera view, and only spawn within the active camera window.")]
+    public bool cullOffscreen = true;
+
+    [Tooltip("World units beyond the camera edges before items are destroyed to reduce RAM/CPU load.")]
+    public float despawnDistanceFromCamera = 8f;
+
+    [Tooltip("If > 0 and Cull Offscreen is enabled, caps how many items from this spawner can exist near the camera at once.")]
+    public int maxActiveNearCamera = 15;
+
     private float timer;
     private Transform player;
     private Camera cam;
@@ -145,6 +155,10 @@ public class ItemSpawner : MonoBehaviour
         timer = interval;
 
         if (prefabs == null || prefabs.Length == 0) return;
+
+        if (cullOffscreen && UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != SceneFlow.MainMenu)
+            CullOffscreenExisting();
+
         if (CountExisting() >= GetMaxAllowed()) return;
 
         TrySpawn(allowOnscreen: false);
@@ -161,7 +175,7 @@ public class ItemSpawner : MonoBehaviour
         int count = 0;
         foreach (GameObject go in all)
         {
-            if (go == null) continue;
+            if (go == null || !go.activeInHierarchy) continue;
             SpriteRenderer sr = go.GetComponentInChildren<SpriteRenderer>();
             if (sr != null && sr.sprite != null && prefabSprites.Contains(sr.sprite))
                 count++;
@@ -171,15 +185,67 @@ public class ItemSpawner : MonoBehaviour
 
     public int GetMaxAllowed()
     {
+        int cap = spawnWhileFewerThan;
         if (maxPerShelter > 0 && !string.IsNullOrEmpty(shelterTag))
         {
             try
             {
-                return GameObject.FindGameObjectsWithTag(shelterTag).Length * maxPerShelter;
+                cap = GameObject.FindGameObjectsWithTag(shelterTag).Length * maxPerShelter;
             }
             catch (UnityException) { }
         }
-        return spawnWhileFewerThan;
+        if (cullOffscreen && maxActiveNearCamera > 0 &&
+            UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != SceneFlow.MainMenu)
+        {
+            cap = Mathf.Min(cap, maxActiveNearCamera);
+        }
+        return cap;
+    }
+
+    void CullOffscreenExisting()
+    {
+        if (prefabSprites.Count == 0 && prefabs != null && prefabs.Length > 0)
+            RebuildPrefabSprites();
+
+        GameObject[] existing = GameObject.FindGameObjectsWithTag(countTag);
+        for (int i = 0; i < existing.Length; i++)
+        {
+            GameObject go = existing[i];
+            if (go == null || !go.activeInHierarchy) continue;
+            if (prefabSprites.Count > 0)
+            {
+                SpriteRenderer sr = go.GetComponentInChildren<SpriteRenderer>();
+                if (sr == null || sr.sprite == null || !prefabSprites.Contains(sr.sprite))
+                    continue;
+            }
+            if (IsBeyondDespawnDistance(go.transform.position))
+            {
+                go.SetActive(false);
+                Destroy(go);
+            }
+        }
+    }
+
+    bool IsBeyondDespawnDistance(Vector2 pos)
+    {
+        if (cam == null) cam = Camera.main;
+        if (cam == null || !cam.orthographic) return false;
+
+        float margin = Mathf.Max(2f, despawnDistanceFromCamera);
+        float maxDx = cam.orthographicSize * cam.aspect + margin;
+        float maxDy = cam.orthographicSize + margin;
+
+        Vector2 camPos = cam.transform.position;
+        bool outsideCam = Mathf.Abs(pos.x - camPos.x) > maxDx || Mathf.Abs(pos.y - camPos.y) > maxDy;
+        if (!outsideCam) return false;
+
+        if (player != null)
+        {
+            Vector2 pPos = player.position;
+            bool outsidePlayer = Mathf.Abs(pos.x - pPos.x) > maxDx || Mathf.Abs(pos.y - pPos.y) > maxDy;
+            if (!outsidePlayer) return false;
+        }
+        return true;
     }
 
     void RelocateInvalidExisting()
@@ -198,8 +264,15 @@ public class ItemSpawner : MonoBehaviour
                     continue;
             }
 
-            GetSpriteSize(go, out float radius, out float pivotToBottom);
             Vector2 pos = go.transform.position;
+            if (cullOffscreen && IsBeyondDespawnDistance(pos))
+            {
+                go.SetActive(false);
+                Destroy(go);
+                continue;
+            }
+
+            GetSpriteSize(go, out float radius, out float pivotToBottom);
             bool invalid;
 
             if (placement == Placement.OnSeafloor)
@@ -215,13 +288,20 @@ public class ItemSpawner : MonoBehaviour
 
             if (invalid)
             {
-                for (int attempt = 0; attempt < 60; attempt++)
+                bool moved = false;
+                for (int attempt = 0; attempt < 30; attempt++)
                 {
                     if (PickPoint(radius, pivotToBottom, out Vector2 spot) && !IsBlocked(spot, radius))
                     {
                         go.transform.position = spot;
+                        moved = true;
                         break;
                     }
+                }
+                if (!moved)
+                {
+                    go.SetActive(false);
+                    Destroy(go);
                 }
             }
         }
@@ -234,7 +314,7 @@ public class ItemSpawner : MonoBehaviour
 
         GetSpriteSize(prefab, out float radius, out float pivotToBottom);
 
-        int attempts = Mathf.Max(maxAttempts, 60);
+        int attempts = Mathf.Max(maxAttempts, 30);
         for (int attempt = 0; attempt < attempts; attempt++)
         {
             if (!PickPoint(radius, pivotToBottom, out Vector2 point)) continue;
@@ -250,22 +330,42 @@ public class ItemSpawner : MonoBehaviour
             return true;
         }
 
-        // Say so in the Console instead of failing silently.
-        Debug.LogWarning($"{name}: couldn't find a free spot in {attempts} tries. " +
-                         "Check the spawn area (select the spawner to see its box in the Scene view).");
         return false;  // try again next check
     }
 
-    // Picks a random spot in the area. Works for open water and for mazes with tunnels
-    // under solid rock: it picks a random height, skips spots inside rock, then (On
-    // Seafloor) drops to the floor right below the spot, or (In Water) keeps it clear of
-    // the floor below.
+    // Picks a random spot in the active camera window (intersected with the spawner area).
     bool PickPoint(float radius, float pivotToBottom, out Vector2 point)
     {
         Vector2 half = areaSize * 0.5f;
-        float x = areaCenter.x + Random.Range(-half.x, half.x);
-        float top = areaCenter.y + half.y;
+        float xMin = areaCenter.x - half.x;
+        float xMax = areaCenter.x + half.x;
         float bottom = areaCenter.y - half.y;
+        float top = areaCenter.y + half.y;
+
+        if (cullOffscreen && UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != SceneFlow.MainMenu)
+        {
+            if (cam == null) cam = Camera.main;
+            if (cam != null && cam.orthographic)
+            {
+                Vector2 center = cam.transform.position;
+                if (player != null && Vector2.Distance(center, player.position) > 8f)
+                    center = player.position;
+
+                float margin = Mathf.Max(2.5f, despawnDistanceFromCamera - 0.8f);
+                float halfW = cam.orthographicSize * cam.aspect + margin;
+                float halfH = cam.orthographicSize + margin;
+
+                float cxMin = Mathf.Max(xMin, center.x - halfW);
+                float cxMax = Mathf.Min(xMax, center.x + halfW);
+                float cyMin = Mathf.Max(bottom, center.y - halfH);
+                float cyMax = Mathf.Min(top, center.y + halfH);
+
+                if (cxMax > cxMin + 0.5f) { xMin = cxMin; xMax = cxMax; }
+                if (cyMax > cyMin + 0.5f) { bottom = cyMin; top = cyMax; }
+            }
+        }
+
+        float x = Random.Range(xMin, xMax);
 
         if (placement == Placement.OnSeafloor)
         {
