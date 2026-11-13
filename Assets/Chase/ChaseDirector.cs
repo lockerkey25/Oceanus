@@ -128,8 +128,8 @@ public class ChaseDirector : MonoBehaviour
     [Tooltip("Scene loaded after the cutscene.")]
     public string nextScene = "Reef";
     [Header("Shark Bite")]
-    [Tooltip("Share of max HP a shark bite takes away. 1 = instant death.")]
-    [Range(0f, 1f)] public float biteDamageFraction = 1f;
+    [Tooltip("HP a shark bite takes away.")]
+    public float biteDamage = 50f;
     [Header("Ending")]
     public string safeText = "ESCAPED!";
     [Tooltip("After the chase: the fish swims out to the right, a bubble wipe covers the screen, and the Reef opens with the OCEANUS title card. Off = plain fade to black.")]
@@ -773,7 +773,7 @@ public class ChaseDirector : MonoBehaviour
         ui.FlashWarning();
         ui.FlashHurt();
         // A bite hurts a lot but is not instant death (unless the fish was already low).
-        if (health != null) health.Damage(health.Max * biteDamageFraction, "Shark bite");
+        if (health != null) health.Damage(biteDamage, "Shark bite");
     }
 
     void OnFishDied()

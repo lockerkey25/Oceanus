@@ -3096,7 +3096,7 @@ MonoBehaviour:
   coralReachRadius: 0.8
   coralFlashColor: {r: 1, g: 0.85, b: 0.1, a: 1}
   nextScene: Reef
-  biteDamageFraction: 1
+  biteDamage: 50
   safeText: ESCAPED!
   titleCardAfterChase: 1
   swimOutSeconds: 1.6

@@ -531,7 +531,7 @@ public class ChaseShark : MonoBehaviour
         Chomp(1f);
         Bit?.Invoke();
         if (player.IsDead) Exit();   // it swims off with its meal
-        else Recoil();               // the fish survived: it backs off for a moment, then hunts again
+        else Recoil();               // a surviving fish keeps the shark in the chase
     }
 
     // After a bite the fish lived. Drop out of the lunge, close the jaws and fall back toward the
