@@ -202,7 +202,7 @@ public class ReefCoralGuide : MonoBehaviour
         {
             case 0: return new Vector2(-25.0f, -22.95f);   // ReefMaze_Decor_0_0
             case 1: return new Vector2(9.1333f, -22.95f);  // ReefMaze_Decor_1_0
-            default: return new Vector2(-59.1333f, -22.95f); // ReefMaze_Decor_L_0 (unused by current spots)
+            default: return new Vector2(-59.1333f, -22.95f); // tile 2 = ReefMaze_Decor_L_0
         }
     }
 
@@ -210,11 +210,13 @@ public class ReefCoralGuide : MonoBehaviour
     {
         // Keep the tile renderers so the glow halo can borrow their sorting layer, and the
         // card can show the coral cropped straight from the tile texture.
-        Texture2D[] tiles = new Texture2D[2];
-        SpriteRenderer[] tileRenderers = new SpriteRenderer[2];
-        for (int i = 0; i < 2; i++)
+        // JSON tile index -> scene object: 0 = Decor_0_0, 1 = Decor_1_0, 2 = Decor_L_0 (left extension).
+        string[] tileNames = { "ReefMaze_Decor_0_0", "ReefMaze_Decor_1_0", "ReefMaze_Decor_L_0" };
+        Texture2D[] tiles = new Texture2D[tileNames.Length];
+        SpriteRenderer[] tileRenderers = new SpriteRenderer[tileNames.Length];
+        for (int i = 0; i < tileNames.Length; i++)
         {
-            GameObject go = GameObject.Find("ReefMaze_Decor_" + i + "_0");
+            GameObject go = GameObject.Find(tileNames[i]);
             SpriteRenderer sr = go != null ? go.GetComponent<SpriteRenderer>() : null;
             tileRenderers[i] = sr;
             if (sr != null && behindFish == null) behindFish = sr;

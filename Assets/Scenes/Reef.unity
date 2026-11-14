@@ -20792,6 +20792,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e8708d4da0112405cadeb6f05b8dcbad, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::DashCooldownBar
+  addDashSprite: 1
   size: {x: 0.5, y: 0.06}
   gapBelow: 0
   backColor: {r: 0.03, g: 0.08, b: 0.17, a: 0.85}
