@@ -9,7 +9,7 @@ using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
-// Adds the menu item "Oceanus > Create Shark Chase Level". One click builds the
+// Adds the menu item "Oceanus > Setup (already done) > Create Shark Chase Level". One click builds the
 // SharkChase scene, the first level, which plays right after the intro cutscene:
 //  1. Imports the shark (closed and open mouth) and the new ground strip from Assets/Chase,
 //     and measures the ground's top edge so the fish can't swim into it.
@@ -48,7 +48,7 @@ public static class ChaseSetup
     static readonly Color Navy = new Color(0.03f, 0.09f, 0.19f, 0.94f);
     static readonly Color KeyBlue = new Color(0.2f, 0.5f, 0.82f, 1f);
 
-    [MenuItem("Oceanus/Create Shark Chase Level")]
+    [MenuItem("Oceanus/Setup (already done)/Create Shark Chase Level", false, 301)]
     public static void Create()
     {
         if (EditorApplication.isPlaying)

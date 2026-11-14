@@ -6,7 +6,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-// Adds "Oceanus > Build Deep Reef Maze". One click turns the Reef into a deep, maze-like
+// Adds "Oceanus > Tools > Rebuild Reef Maze (after art changes)". One click turns the Reef into a deep, maze-like
 // level using the generated art in Assets/ReefMaze:
 //   ReefMaze_Rock_*.png       rock walls (solid, tagged "terrain"), in 2048 px tiles
 //   ReefMaze_Decor_*.png      corals and seaweed (no collision)
@@ -57,7 +57,7 @@ public static class ReefMazeSetup
         };
     }
 
-    [MenuItem("Oceanus/Build Deep Reef Maze")]
+    [MenuItem("Oceanus/Tools/Rebuild Reef Maze (after art changes)", false, 10)]
     public static void Build()
     {
         if (EditorApplication.isPlaying)

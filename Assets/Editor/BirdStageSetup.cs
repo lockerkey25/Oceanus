@@ -3,7 +3,7 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
-// Menu: Oceanus > Create Bird Stage (Overfishing)
+// Menu: Oceanus > Setup (already done) > Create Bird Stage (Overfishing)
 // Makes the nearly empty scene "Overfishing" (a camera, a Global Light 2D and an audio listener) and adds it
 // to Build Settings after the Reef. BirdStage builds everything else when the scene starts.
 // Dev tests (Oceanus > Dev): Start Bird Stage, Bird Stage Starts Near The End, Reef Net Comes Quickly.
@@ -12,7 +12,7 @@ public static class BirdStageSetup
     const string ScenePath = "Assets/Scenes/Overfishing.unity";
     const string UrpRuntime = "Unity.RenderPipelines.Universal.Runtime";
 
-    [MenuItem("Oceanus/Create Bird Stage (Overfishing)", false, 140)]
+    [MenuItem("Oceanus/Setup (already done)/Create Bird Stage (Overfishing)", false, 302)]
     public static void Create()
     {
         if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
@@ -56,7 +56,7 @@ public static class BirdStageSetup
         EditorBuildSettings.scenes = scenes.ToArray();
     }
 
-    [MenuItem("Oceanus/Dev/Start Bird Stage", false, 195)]
+    [MenuItem("Oceanus/Dev/Start Bird Stage", false, 101)]
     static void StartBird()
     {
         if (EditorApplication.isPlaying) { EditorApplication.isPlaying = false; return; }
@@ -69,7 +69,7 @@ public static class BirdStageSetup
     }
 
     const string NearEndMenu = "Oceanus/Dev/Bird Stage Starts Near The End";
-    [MenuItem(NearEndMenu, false, 240)]
+    [MenuItem(NearEndMenu, false, 140)]
     static void ToggleNearEnd()
     {
         bool on = !EditorPrefs.GetBool(SceneFlow.DevBirdNearEndKey, false);
@@ -84,7 +84,7 @@ public static class BirdStageSetup
     }
 
     const string QuickNetMenu = "Oceanus/Dev/Reef Net Comes Quickly";
-    [MenuItem(QuickNetMenu, false, 241)]
+    [MenuItem(QuickNetMenu, false, 141)]
     static void ToggleQuickNet()
     {
         bool on = !EditorPrefs.GetBool(SceneFlow.DevQuickNetKey, false);

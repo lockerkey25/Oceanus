@@ -7,7 +7,7 @@ using UnityEngine.Audio;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
-// Adds the menu item "Oceanus > Set Up Audio". One click:
+// Adds the menu item "Oceanus > Setup (already done) > Set Up Audio". One click:
 //  1. Imports the five clips in Assets/Audio with sensible settings (the ambience
 //     streams and loops; the short effects decompress into memory).
 //  2. Creates an AudioMixer (Assets/Audio/OceanusMixer.mixer) with Music and SFX
@@ -42,7 +42,7 @@ public static class AudioSetup
     static readonly Vector2 RowSize = new Vector2(760f, 72f);
     const int RowFontSize = 20;
 
-    [MenuItem("Oceanus/Set Up Audio")]
+    [MenuItem("Oceanus/Setup (already done)/Set Up Audio", false, 308)]
     public static void Run()
     {
         if (EditorApplication.isPlaying)
@@ -196,7 +196,7 @@ public static class AudioSetup
         if (menu == null)
         {
             Debug.LogWarning("Set Up Audio: no MainMenu found in the scene, so the Options panel " +
-                             "wasn't built. Run Oceanus > Create Main Menu + Intro first.");
+                             "wasn't built. Run Oceanus > Setup (already done) > Create Main Menu + Intro first.");
             return;
         }
 

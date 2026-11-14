@@ -8,8 +8,8 @@ using UnityEngine.UI;
 //   CATALOG    : everything the player has discovered so far
 //   OPTIONS    : audio settings
 // Each button is recognised by its label text, so the order of the buttons can change.
-// Built by "Oceanus > Create Main Menu + Intro"; ENDLESS and CATALOG are added by
-// "Oceanus > Set Up Catalog + Endless Mode".
+// Built by "Oceanus > Setup (already done) > Create Main Menu + Intro"; ENDLESS and CATALOG are added by
+// "Oceanus > Setup (already done) > Set Up Catalog + Endless Mode".
 public class MainMenu : MonoBehaviour
 {
     public MenuSelector selector;
@@ -17,7 +17,7 @@ public class MainMenu : MonoBehaviour
     public CanvasGroup fade;
     [Tooltip("Short message shown under the buttons.")]
     public Text toast;
-    [Tooltip("Options panel. Opened by the OPTIONS button. Wired by Oceanus > Set Up Audio.")]
+    [Tooltip("Options panel. Opened by the OPTIONS button. Wired by Oceanus > Setup (already done) > Set Up Audio.")]
     public OptionsMenu optionsMenu;
     [Tooltip("Endless stage map. Created automatically if left empty.")]
     public EndlessMenu endlessMenu;
@@ -130,7 +130,7 @@ public class MainMenu : MonoBehaviour
     }
 
     // Open the options panel if it exists; otherwise fall back to the old toast so the
-    // menu still works before Oceanus > Set Up Audio has been run.
+    // menu still works before Oceanus > Setup (already done) > Set Up Audio has been run.
     void OpenOptions()
     {
         if (optionsMenu == null) { ShowToast(optionsMessage); return; }

@@ -38,7 +38,7 @@ public class ChaseDirector : MonoBehaviour
 
     enum Stage { Intro, Tutorial, Endless, Shelter, Cutscene, Over }
 
-    [Header("Links (filled in by Oceanus > Create Shark Chase Level)")]
+    [Header("Links (filled in by Oceanus > Setup (already done) > Create Shark Chase Level)")]
     public ChaseCamera chaseCamera;
     public ChaseShark shark;
     public ChaseLevel level;
@@ -186,7 +186,7 @@ public class ChaseDirector : MonoBehaviour
     {
         if (chaseCamera == null || shark == null || level == null || player == null)
         {
-            Debug.LogError("ChaseDirector: missing links. Run Oceanus > Create Shark Chase Level again.");
+            Debug.LogError("ChaseDirector: missing links. Run Oceanus > Setup (already done) > Create Shark Chase Level again.");
             yield break;
         }
 

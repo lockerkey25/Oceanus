@@ -11,10 +11,10 @@ using UnityEngine.UI;
 //   W / S or Up / Down : choose
 //   Enter or Space     : select
 //   Mouse              : hover to choose, click to select
-// Built by the menu item "Oceanus > Create Game Over Menu".
+// Built by the menu item "Oceanus > Setup (already done) > Create Game Over Menu".
 public class GameOverMenu : MonoBehaviour
 {
-    [Header("Links (filled in by Oceanus > Create Game Over Menu)")]
+    [Header("Links (filled in by Oceanus > Setup (already done) > Create Game Over Menu)")]
     [Tooltip("Fish whose death opens this menu. Found automatically if empty.")]
     public FishHealth health;
 
@@ -263,7 +263,7 @@ public class GameOverMenu : MonoBehaviour
         }
 
         Debug.LogError("GameOverMenu: this scene isn't in Build Settings, so it can't be reloaded. " +
-                       "Add it under File > Build Profiles, or run Oceanus > Create Game Over Menu again.");
+                       "Add it under File > Build Profiles, or run Oceanus > Setup (already done) > Create Game Over Menu again.");
         leaving = false;
     }
 

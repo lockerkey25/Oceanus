@@ -121,7 +121,7 @@ public static class SceneFlow
         Time.timeScale = 1f;
         if (!CanLoad(scene))
         {
-            Debug.LogError($"SceneFlow: '{scene}' isn't in Build Settings. Run Oceanus > Create Main Menu + Intro.");
+            Debug.LogError($"SceneFlow: '{scene}' isn't in Build Settings. Run Oceanus > Setup (already done) > Create Main Menu + Intro.");
             return;
         }
         SceneManager.LoadScene(scene);

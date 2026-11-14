@@ -7,7 +7,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
-// Adds the menu item "Oceanus > Create Main Menu + Intro". One click:
+// Adds the menu item "Oceanus > Setup (already done) > Create Main Menu + Intro". One click:
 //  1. Game scene: moves the fish (and camera) to the starting spot at the left of the map.
 //  2. MainMenu scene: a copy of the game level turned into a live aquarium. The player,
 //     HUD, game over screen and follow camera are removed, the camera drifts slowly
@@ -34,7 +34,7 @@ public static class MainMenuSetup
     const float BorderWidth = 6f;
     const int ButtonFontSize = 32;
 
-    [MenuItem("Oceanus/Create Main Menu + Intro")]
+    [MenuItem("Oceanus/Setup (already done)/Create Main Menu + Intro", false, 300)]
     public static void Create()
     {
         if (EditorApplication.isPlaying)

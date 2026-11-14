@@ -22,7 +22,7 @@ public static class OceanusDevToggles
         EditorApplication.delayCall += ApplyPlayFromMenu;
     }
 
-    [MenuItem(SkipIntroMenu, false, 200)]
+    [MenuItem(SkipIntroMenu, false, 120)]
     static void ToggleSkipIntro()
     {
         bool on = !EditorPrefs.GetBool(SceneFlow.DevSkipIntroKey, false);
@@ -37,7 +37,7 @@ public static class OceanusDevToggles
         return true;
     }
 
-    [MenuItem(PlayFromMenuMenu, false, 201)]
+    [MenuItem(PlayFromMenuMenu, false, 121)]
     static void TogglePlayFromMenu()
     {
         bool on = !EditorPrefs.GetBool(PlayFromMenuKey, true);
@@ -56,7 +56,7 @@ public static class OceanusDevToggles
     const string SkipChaseMenu = "Oceanus/Dev/Skip Shark Chase (start in Reef)";
     const string SkipChaseTutorialMenu = "Oceanus/Dev/Skip Chase Tutorial";
 
-    [MenuItem(SkipChaseMenu, false, 210)]
+    [MenuItem(SkipChaseMenu, false, 122)]
     static void ToggleSkipChase()
     {
         bool on = !EditorPrefs.GetBool(SceneFlow.DevSkipChaseKey, false);
@@ -71,7 +71,7 @@ public static class OceanusDevToggles
         return true;
     }
 
-    [MenuItem(SkipChaseTutorialMenu, false, 211)]
+    [MenuItem(SkipChaseTutorialMenu, false, 123)]
     static void ToggleSkipChaseTutorial()
     {
         bool on = !EditorPrefs.GetBool(SceneFlow.DevSkipChaseTutorialKey, false);
@@ -87,7 +87,7 @@ public static class OceanusDevToggles
         return true;
     }
 
-    [MenuItem("Oceanus/Dev/Reset First Play (show intro again)", false, 220)]
+    [MenuItem("Oceanus/Dev/Reset First Play (show intro again)", false, 160)]
     static void ResetFirstPlay()
     {
         SceneFlow.ResetIntroSeen();
@@ -97,7 +97,7 @@ public static class OceanusDevToggles
 
     // Plays only the scene that's open right now (skipping the main menu), just this once.
     // Shortcut: Cmd+Alt+P. The normal Play button still starts at the main menu.
-    [MenuItem("Oceanus/Dev/Test Open Scene Only %&p", false, 190)]
+    [MenuItem("Oceanus/Dev/Test Open Scene Only %&p", false, 100)]
     static void TestOpenScene()
     {
         if (EditorApplication.isPlaying) { EditorApplication.isPlaying = false; return; }
@@ -131,13 +131,13 @@ public static class OceanusDevToggles
         EditorSceneManager.playModeStartScene = on ? menu : null;
         if (on && menu == null)
             Debug.LogWarning("Dev: 'Play From Main Menu' is on, but there's no MainMenu scene yet. " +
-                             "Run Oceanus > Create Main Menu + Intro.");
+                             "Run Oceanus > Setup (already done) > Create Main Menu + Intro.");
     }
 
     // ---- Progress & Catalog ----
     const string UnlockAllMenu = "Oceanus/Dev/Unlock All Regions + Catalog";
 
-    [MenuItem(UnlockAllMenu, false, 230)]
+    [MenuItem(UnlockAllMenu, false, 161)]
     static void ToggleUnlockAll()
     {
         bool on = !EditorPrefs.GetBool(Progress.DevUnlockAllKey, false);
@@ -153,7 +153,7 @@ public static class OceanusDevToggles
         return true;
     }
 
-    [MenuItem("Oceanus/Dev/Reset Progress (catalog, unlocks, bests)", false, 231)]
+    [MenuItem("Oceanus/Dev/Reset Progress (catalog, unlocks, bests)", false, 162)]
     static void ResetProgress()
     {
         if (!EditorUtility.DisplayDialog("Reset Progress",
@@ -167,7 +167,7 @@ public static class OceanusDevToggles
 
     const string TitleCardMenu = "Oceanus/Dev/Play Title Card When Reef Starts";
 
-    [MenuItem(TitleCardMenu, false, 232)]
+    [MenuItem(TitleCardMenu, false, 124)]
     static void ToggleTitleCard()
     {
         bool on = !EditorPrefs.GetBool(SceneFlow.DevForceTitleCardKey, false);

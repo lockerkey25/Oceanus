@@ -3,7 +3,7 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 
-// Adds the menu item "Oceanus > Set Up Water Surface". One click:
+// Adds the menu item "Oceanus > Setup (already done) > Set Up Water Surface". One click:
 //  1. Creates "Water Surface", which draws the ocean art with a moving wave top,
 //     the blue underwater tint clipped to the same wave, and a white surface line.
 //     It copies the tile size, scroll speed and look from your ScrollingBackground,
@@ -21,7 +21,7 @@ public static class WaterSetup
     const string CameraBoundsName = "CameraBounds";
     const string TerrainTag = "terrain";
 
-    [MenuItem("Oceanus/Set Up Water Surface")]
+    [MenuItem("Oceanus/Setup (already done)/Set Up Water Surface", false, 306)]
     public static void Setup()
     {
         if (EditorApplication.isPlaying)

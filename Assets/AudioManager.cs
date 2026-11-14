@@ -12,7 +12,7 @@ using UnityEngine.Audio;
 // and drive the Options menu through MusicEnabled / SfxEnabled / MusicVolume / SfxVolume.
 //
 // The AudioManager prefab (with clips and the mixer assigned) and the mixer asset are
-// created by "Oceanus > Set Up Audio". That setup also drops the prefab into the
+// created by "Oceanus > Setup (already done) > Set Up Audio". That setup also drops the prefab into the
 // MainMenu and game scenes so it exists from the first frame.
 [DisallowMultipleComponent]
 public class AudioManager : MonoBehaviour
@@ -21,7 +21,7 @@ public class AudioManager : MonoBehaviour
 
     [Header("Mixer")]
     [Tooltip("Mixer with exposed parameters 'MusicVolume' and 'SfxVolume' (in dB). " +
-             "Created by Oceanus > Set Up Audio.")]
+             "Created by Oceanus > Setup (already done) > Set Up Audio.")]
     public AudioMixer mixer;
     public AudioMixerGroup musicGroup;
     public AudioMixerGroup sfxGroup;
@@ -42,7 +42,7 @@ public class AudioManager : MonoBehaviour
     [Tooltip("How many sound effects can overlap at once.")]
     public int sfxVoices = 6;
 
-    // The exposed mixer parameter names. Must match what Oceanus > Set Up Audio exposes.
+    // The exposed mixer parameter names. Must match what Oceanus > Setup (already done) > Set Up Audio exposes.
     public const string MusicParam = "MusicVolume";
     public const string SfxParam = "SfxVolume";
 

@@ -8,7 +8,7 @@ using UnityEngine.UI;
 //                  range) and turns stronger red once that predator is chasing you.
 //   Vignette     : red screen edges that grow as the nearest predator gets closer, and
 //                  pulse while one is chasing you (like the shark chase).
-// Added by "Oceanus > Apply Playtest Fixes (Reef)". Builds its visuals at runtime.
+// Added by "Oceanus > Setup (already done) > Apply Playtest Fixes (Reef)". Builds its visuals at runtime.
 public class PredatorWarning : MonoBehaviour
 {
     public PlayerMovement player;

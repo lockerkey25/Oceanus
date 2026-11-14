@@ -4,7 +4,7 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 
-// Adds the menu item "Oceanus > Use All Trash Types".
+// Adds the menu item "Oceanus > Tools > Use All Trash Types (after adding trash art)".
 // Makes the Trash Spawner pick from every trash image in the project (Assets/trash*.png),
 // not just the kinds that happened to be placed in the scene:
 //  - Any trash image without a prefab gets one, copied from an existing trash prefab
@@ -17,7 +17,7 @@ public static class TrashTypesSetup
     const string PrefabFolder = "Assets/Prefabs/Spawnable";
     const string TrashArtPrefix = "Assets/trash";
 
-    [MenuItem("Oceanus/Use All Trash Types")]
+    [MenuItem("Oceanus/Tools/Use All Trash Types (after adding trash art)", false, 12)]
     public static void Apply()
     {
         if (EditorApplication.isPlaying)
@@ -31,7 +31,7 @@ public static class TrashTypesSetup
         if (spawner == null)
         {
             EditorUtility.DisplayDialog("Trash Types",
-                "No Trash Spawner in the scene. Run Oceanus > Set Up Food and Trash Spawners first.", "OK");
+                "No Trash Spawner in the scene. Run Oceanus > Setup (already done) > Set Up Food and Trash Spawners first.", "OK");
             return;
         }
 

@@ -8,7 +8,7 @@ using UnityEngine.UI;
 // a hint line at the bottom, the distance counter, the tutorial prompt card with
 // keyboard keys that light up when pressed, and the HP bar reveal. Everything animates
 // in real time, so it keeps moving while the game is paused for a prompt.
-// Built by "Oceanus > Create Shark Chase Level"; the ChaseDirector tells it what to show.
+// Built by "Oceanus > Setup (already done) > Create Shark Chase Level"; the ChaseDirector tells it what to show.
 public class ChaseTutorialUI : MonoBehaviour
 {
     public enum Prompt { None, Swim, Dash, Trash, Shelter, Food }

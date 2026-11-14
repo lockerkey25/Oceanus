@@ -7,7 +7,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
-// Adds the menu item "Oceanus > Set Up Catalog + Endless Mode". One click, then it saves:
+// Adds the menu item "Oceanus > Setup (already done) > Set Up Catalog + Endless Mode". One click, then it saves:
 //  1. Creates Assets/Resources/CatalogDatabase.asset: the five Catalog pages (seaweed, trash,
 //     microplastics, predators, coral) with their pictures. Open it in the Inspector to edit
 //     text or icons. Running this again keeps your edits and only fills in what's missing.
@@ -29,7 +29,7 @@ public static class CatalogEndlessSetup
     const float FirstY = -40f;
     const float Spacing = 100f;
 
-    [MenuItem("Oceanus/Set Up Catalog + Endless Mode")]
+    [MenuItem("Oceanus/Setup (already done)/Set Up Catalog + Endless Mode", false, 307)]
     public static void Setup()
     {
         if (EditorApplication.isPlaying)
@@ -109,7 +109,7 @@ public static class CatalogEndlessSetup
         MenuSelector selector = Object.FindAnyObjectByType<MenuSelector>();
         MainMenu menu = Object.FindAnyObjectByType<MainMenu>();
         if (selector == null || menu == null || selector.options == null || selector.options.Length == 0)
-            return "The main menu has no buttons to update. Run Oceanus > Create Main Menu + Intro first.";
+            return "The main menu has no buttons to update. Run Oceanus > Setup (already done) > Create Main Menu + Intro first.";
 
         RectTransform parent = selector.options[0].parent as RectTransform;
         int baseIndex = selector.options.Where(o => o != null).Min(o => o.GetSiblingIndex());

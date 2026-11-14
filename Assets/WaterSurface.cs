@@ -17,7 +17,7 @@ using UnityEngine;
 // WaterSurface.SurfaceY(x, fallback), e.g. so the fish leaves the water at the
 // actual wave and a dead fish bobs on it.
 //
-// Built by "Oceanus > Set Up Water Surface", which fills in all the fields below.
+// Built by "Oceanus > Setup (already done) > Set Up Water Surface", which fills in all the fields below.
 [ExecuteAlways]
 public class WaterSurface : MonoBehaviour
 {
