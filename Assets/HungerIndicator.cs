@@ -44,6 +44,7 @@ public class HungerIndicator : MonoBehaviour
     private PlayerMovement_chase chasePlayer;
     private Canvas canvas;
     private RectTransform canvasRect, root, blockRoot, boneRect;
+    private Image boneImage;
     private CanvasGroup group;
     private Image[] block;
     private Text warning;
@@ -143,6 +144,7 @@ public class HungerIndicator : MonoBehaviour
         Image icon = UIKit.Image("Skeleton", root, Color.white);
         icon.sprite = MakeBoneSprite();
         icon.preserveAspect = true;
+        boneImage = icon;
         boneRect = icon.rectTransform;
         boneRect.anchorMin = boneRect.anchorMax = new Vector2(0f, 0.5f);
         boneRect.pivot = new Vector2(1f, 0.5f);
@@ -239,7 +241,7 @@ public class HungerIndicator : MonoBehaviour
         float spotlight = cardRoot != null ? 0.5f + 0.5f * Mathf.Sin(now * 8f) : 0f;   // the bar throbs while its card is open
         float pop = 1f + Mathf.Round(Mathf.Max(Mathf.Max(flash, eatFlash), spotlight) * 3f) * 0.08f;
         root.localScale = new Vector3(pop, pop, 1f);
-        boneRect.GetComponent<Image>().color = Color.Lerp(Color.white, c, Mathf.Max(flash, eatFlash) * 0.6f);
+        boneImage.color = Color.Lerp(Color.white, c, Mathf.Max(flash, eatFlash) * 0.6f);
     }
 
     // ------------------------------------------------------------------ tutorial card

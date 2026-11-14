@@ -91,3 +91,6 @@ crashlytics-build.properties
 .Trashes
 Thumbs.db
 Desktop.ini
+
+# Unity scene backup copies
+*.private.[0-9]*
