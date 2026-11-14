@@ -187,9 +187,29 @@ public class ReefCoralGuide : MonoBehaviour
         BuildCatalogHint();
     }
 
+    // The decor tiles are placed bottom-left at a fixed origin by ReefMazeSetup, at
+    // Pixels-Per-Unit = 60 (see ReefMaze_Colliders.json). A coral's world position is
+    // therefore tile origin + pixel / PPU. We compute it that way instead of reading the
+    // sprite renderer's bounds: those sprites import with a tight mesh and a centre pivot,
+    // so bounds no longer equal the full tile rect and can't be trusted for this.
+    const float TilePPU = 60f;
+
+    // Bottom-left world origin of each decor tile, keyed by the JSON "tile" index. Matches
+    // decorTiles in ReefMaze_Colliders.json (indices follow the ReefMaze_Decor_<i>_0 names).
+    static Vector2 TileOrigin(int tile)
+    {
+        switch (tile)
+        {
+            case 0: return new Vector2(-25.0f, -22.95f);   // ReefMaze_Decor_0_0
+            case 1: return new Vector2(9.1333f, -22.95f);  // ReefMaze_Decor_1_0
+            default: return new Vector2(-59.1333f, -22.95f); // ReefMaze_Decor_L_0 (unused by current spots)
+        }
+    }
+
     void LoadSpots()
     {
-        // The two decor tiles, so the card can show the coral exactly as painted on the map.
+        // Keep the tile renderers so the glow halo can borrow their sorting layer, and the
+        // card can show the coral cropped straight from the tile texture.
         Texture2D[] tiles = new Texture2D[2];
         SpriteRenderer[] tileRenderers = new SpriteRenderer[2];
         for (int i = 0; i < 2; i++)
@@ -202,22 +222,36 @@ public class ReefCoralGuide : MonoBehaviour
         }
 
         TextAsset json = Resources.Load<TextAsset>("ReefCorals");
-        if (json != null)
-        {
-            SpotFile file = JsonUtility.FromJson<SpotFile>(json.text);
-            foreach (SpotData d in file.spots)
-            {
-                Kind kind = KindOf(d.type);
-                if (kind == null) continue;
-                Spot s = new Spot { kind = kind, center = new Vector2(d.x, d.y), size = new Vector2(d.w, d.h) };
-                if (d.tile >= 0 && d.tile < tileRenderers.Length) s.art = tileRenderers[d.tile];
-                Texture2D tex = d.tile >= 0 && d.tile < tiles.Length ? tiles[d.tile] : null;
-                if (tex != null)
-                    s.picture = Sprite.Create(tex, new Rect(d.px, d.py, d.pw, d.ph), new Vector2(0.5f, 0.5f), 60f);
-                spots.Add(s);
-            }
-        }
+        if (json == null) return;
 
+        SpotFile file = JsonUtility.FromJson<SpotFile>(json.text);
+        foreach (SpotData d in file.spots)
+        {
+            Kind kind = KindOf(d.type);
+            if (kind == null) continue;
+
+            Texture2D tex = d.tile >= 0 && d.tile < tiles.Length ? tiles[d.tile] : null;
+
+            // Position and size from the pixel rect, using the fixed tile origin and PPU.
+            // This lines the F bubble and the glow up with the coral exactly as painted.
+            // Falls back to the pre-baked x/y/w/h if we somehow can't place it by tile.
+            Vector2 center = new Vector2(d.x, d.y);
+            Vector2 size = new Vector2(d.w, d.h);
+            if (d.tile >= 0)
+            {
+                Vector2 origin = TileOrigin(d.tile);
+                center = new Vector2(
+                    origin.x + (d.px + d.pw * 0.5f) / TilePPU,
+                    origin.y + (d.py + d.ph * 0.5f) / TilePPU);
+                size = new Vector2(d.pw / TilePPU, d.ph / TilePPU);
+            }
+
+            Spot s = new Spot { kind = kind, center = center, size = size };
+            if (d.tile >= 0 && d.tile < tileRenderers.Length) s.art = tileRenderers[d.tile];
+            if (tex != null)
+                s.picture = Sprite.Create(tex, new Rect(d.px, d.py, d.pw, d.ph), new Vector2(0.5f, 0.5f), TilePPU);
+            spots.Add(s);
+        }
     }
 
     // The hiding corals in the scene (placed by hand, or spread around at random by the
