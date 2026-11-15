@@ -125,6 +125,14 @@ public static class PrototypeSetup
                 fx.diverLight = true; fx.foregroundKelp = false;
                 break;
         }
+        // Player fish shading: make its normal maps if they don't exist yet.
+        var fishPaths = PlayerSpritePaths();
+        if (fishPaths != null)
+        {
+            var missing = new List<string>();
+            foreach (string fp in fishPaths) if (!File.Exists(Path.ChangeExtension(fp, null) + "_n.png")) missing.Add(fp);
+            if (missing.Count > 0) GenerateFor(missing, 1);
+        }
         EditorUtility.SetDirty(fx);
     }
 
@@ -280,8 +288,17 @@ public static class PrototypeSetup
     [MenuItem("Oceanus/Tools/Normal Maps/Generate For Player Fish (open scene)", false, 32)]
     static void GenerateForPlayer()
     {
+        var paths = PlayerSpritePaths();
+        if (paths == null) { Dialog("No player fish in the open scene."); return; }
+        int done = GenerateFor(paths, 1);
+        Dialog($"Made {done} normal map(s) for the player fish ({string.Join(", ", paths)}).\n\n" +
+               "They show under Depth FX's fish light. Undo: select those PNGs and run Remove From Selected Sprites.");
+    }
+
+    static HashSet<string> PlayerSpritePaths()
+    {
         Component pm = (Component)Object.FindAnyObjectByType<PlayerMovement>() ?? Object.FindAnyObjectByType<PlayerMovement_chase>();
-        if (pm == null) { Dialog("No player fish in the open scene."); return; }
+        if (pm == null) return null;
         var paths = new HashSet<string>();
         void AddSprite(Sprite sp) { if (sp != null) { string p = AssetDatabase.GetAssetPath(sp.texture); if (p.EndsWith(".png")) paths.Add(p); } }
         foreach (SpriteRenderer sr in pm.GetComponentsInChildren<SpriteRenderer>(true)) AddSprite(sr.sprite);
@@ -295,9 +312,7 @@ public static class PrototypeSetup
         SerializedProperty it = new SerializedObject(pm).GetIterator();
         while (it.Next(true))
             if (it.propertyType == SerializedPropertyType.ObjectReference) AddSprite(it.objectReferenceValue as Sprite);
-        int done = GenerateFor(paths, 1);   // small pixel sprites: a tight bevel
-        Dialog($"Made {done} normal map(s) for the player fish ({string.Join(", ", paths)}).\n\n" +
-               "They show under Depth FX's fish light (god rays / diver light). Undo: select those PNGs and run Remove From Selected Sprites.");
+        return paths;
     }
 
     static int GenerateFor(IEnumerable<string> paths, int bevel)
@@ -365,9 +380,17 @@ public static class PrototypeSetup
         Color32[] c = src.GetPixels32();
         float[] alpha = new float[w * h], lum = new float[w * h];
         for (int i = 0; i < c.Length; i++) { alpha[i] = c[i].a / 255f; lum[i] = (0.3f * c[i].r + 0.59f * c[i].g + 0.11f * c[i].b) / 255f; }
-        float[] soft = Blur(Blur(alpha, w, h, bevel), w, h, bevel);
+        // Rounded "pillow" body: height rises with distance from the sprite's edge (a dome, so the light
+        // shades it like a 3D shape), plus a little detail from the pixel colours.
+        float[] dist = EdgeDistance(alpha, w, h);
+        float R = Mathf.Max(3f, bevel * 5f);
         float[] height = new float[w * h];
-        for (int i = 0; i < height.Length; i++) height[i] = soft[i] * 0.75f + lum[i] * 0.25f * alpha[i];
+        for (int i = 0; i < height.Length; i++)
+        {
+            float d = Mathf.Clamp01(dist[i] / R);
+            height[i] = (1f - (1f - d) * (1f - d)) * 0.8f + lum[i] * 0.2f * alpha[i];
+        }
+        height = Blur(height, w, h, 1);
 
         Texture2D o = new Texture2D(w, h, TextureFormat.RGBA32, false);
         Color32[] px = new Color32[w * h];
@@ -382,6 +405,26 @@ public static class PrototypeSetup
             }
         o.SetPixels32(px); o.Apply();
         return o;
+    }
+
+    // Chamfer distance (in pixels) from each opaque pixel to the nearest transparent one.
+    static float[] EdgeDistance(float[] alpha, int w, int h)
+    {
+        float[] d = new float[w * h];
+        const float big = 1e6f, diag = 1.4142f;
+        for (int i = 0; i < d.Length; i++) d[i] = alpha[i] > 0.1f ? big : 0f;
+        float D(int x, int y) => (x < 0 || y < 0 || x >= w || y >= h) ? 0f : d[y * w + x];
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++)
+        {
+            int i = y * w + x; if (d[i] == 0f) continue;
+            d[i] = Mathf.Min(d[i], Mathf.Min(D(x - 1, y) + 1, Mathf.Min(D(x, y - 1) + 1, Mathf.Min(D(x - 1, y - 1) + diag, D(x + 1, y - 1) + diag))));
+        }
+        for (int y = h - 1; y >= 0; y--) for (int x = w - 1; x >= 0; x--)
+        {
+            int i = y * w + x; if (d[i] == 0f) continue;
+            d[i] = Mathf.Min(d[i], Mathf.Min(D(x + 1, y) + 1, Mathf.Min(D(x, y + 1) + 1, Mathf.Min(D(x + 1, y + 1) + diag, D(x - 1, y + 1) + diag))));
+        }
+        return d;
     }
 
     static float[] Blur(float[] a, int w, int h, int r)

@@ -95,6 +95,10 @@ public class DepthFX : MonoBehaviour
     public bool raysLightFish = true;
     [Range(0f, 4f)] public float raysFishLight = 1.6f;
     public Color raysFishColor = new Color(0.85f, 0.97f, 1f);
+    [Tooltip("Always-on light from above on the player fish, so its normal maps give it shape even between rays.")]
+    [Range(0f, 2f)] public float fishKeyLight = 0.7f;
+    [Tooltip("How high the fish light sits over the sprite. Lower = more raking, more visible shape.")]
+    [Range(0.1f, 3f)] public float fishLightHeight = 0.5f;
     public string frontSortingLayer = "overlay";
 
     // ------------------------------------------------------------------ runtime
@@ -216,6 +220,10 @@ public class DepthFX : MonoBehaviour
                 // Use sprite normal maps (the setting is serialized-only, so set it by reflection).
                 var f = typeof(Light2D).GetField("m_NormalMapQuality", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
                 if (f != null) f.SetValue(diver, Light2D.NormalMapQuality.Accurate);
+                // Keep the light low over the sprite (default 3 = almost straight on, which reads flat),
+                // so it rakes across the fish and the normal map's shape shows.
+                var fd = typeof(Light2D).GetField("m_NormalMapDistance", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                if (fd != null) fd.SetValue(diver, fishLightHeight);
             }
         }
     }
@@ -384,9 +392,9 @@ public class DepthFX : MonoBehaviour
             float deep = diverLight ? Mathf.Lerp(0.15f, diverLightIntensityAtFloor, depth01) : 0f;
             float ray = raysLightFish && raysQuad != null ? RayAt(player.position, cp, w, h) * raysFishLight : 0f;
             // Light comes down the rays: sit it up and against the slant, so normal maps catch the top edge.
-            diver.transform.position = player.position + new Vector3(-0.35f, 0.6f, 0f) * (ray > deep ? 1f : 0.3f);
-            diver.intensity = deep + ray;
-            diver.color = Color.Lerp(new Color(0.85f, 0.95f, 1f), raysFishColor, ray / Mathf.Max(0.001f, deep + ray));
+            diver.transform.position = player.position + new Vector3(-0.35f, 0.7f, 0f);
+            diver.intensity = fishKeyLight + deep + ray;
+            diver.color = Color.Lerp(new Color(0.85f, 0.95f, 1f), raysFishColor, ray / Mathf.Max(0.001f, fishKeyLight + deep + ray));
         }
     }
 

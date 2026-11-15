@@ -18527,12 +18527,18 @@ MonoBehaviour:
   planeHorizon: 0.12
   planeUnderColor: {r: 0.72, g: 0.92, b: 1, a: 0.38}
   planeRippleSize: 1
+  planeUsesWaterArt: 1
   raysIntensity: 0.25
   causticsIntensity: 0.1
   maxTint: 0.3
   globalLightAtFloor: 0.55
   diverLightRadius: 4.5
   diverLightIntensityAtFloor: 1.1
+  raysLightFish: 1
+  raysFishLight: 1.6
+  raysFishColor: {r: 0.85, g: 0.97, b: 1, a: 1}
+  fishKeyLight: 0.7
+  fishLightHeight: 0.5
   frontSortingLayer: overlay
 --- !u!4 &2101821784
 Transform:
