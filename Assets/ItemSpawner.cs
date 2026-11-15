@@ -98,7 +98,7 @@ public class ItemSpawner : MonoBehaviour
         }
 
         if (prefabs != null && prefabs.Length > 0 &&
-            UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != SceneFlow.MainMenu)
+            !SceneFlow.IsMainMenu(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name))
         {
             RelocateInvalidExisting();
 
@@ -156,7 +156,7 @@ public class ItemSpawner : MonoBehaviour
 
         if (prefabs == null || prefabs.Length == 0) return;
 
-        if (cullOffscreen && UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != SceneFlow.MainMenu)
+        if (cullOffscreen && !SceneFlow.IsMainMenu(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name))
             CullOffscreenExisting();
 
         if (CountExisting() >= GetMaxAllowed()) return;
@@ -195,7 +195,7 @@ public class ItemSpawner : MonoBehaviour
             catch (UnityException) { }
         }
         if (cullOffscreen && maxActiveNearCamera > 0 &&
-            UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != SceneFlow.MainMenu)
+            !SceneFlow.IsMainMenu(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name))
         {
             cap = Mathf.Min(cap, maxActiveNearCamera);
         }
@@ -342,7 +342,7 @@ public class ItemSpawner : MonoBehaviour
         float bottom = areaCenter.y - half.y;
         float top = areaCenter.y + half.y;
 
-        if (cullOffscreen && UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != SceneFlow.MainMenu)
+        if (cullOffscreen && !SceneFlow.IsMainMenu(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name))
         {
             if (cam == null) cam = Camera.main;
             if (cam != null && cam.orthographic)

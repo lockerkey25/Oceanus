@@ -9,6 +9,18 @@ using UnityEngine.SceneManagement;
 public static class SceneFlow
 {
     public const string MainMenu = "MainMenu";
+    public const string CanisterMenu = "MainMenuCanister";   // prototype menu, see VisualSettings
+
+    // The menu scene to load: the canister prototype when it's switched on and built, else the original.
+    public static string MenuScene => VisualSettings.CanisterMenuOn && CanLoad(CanisterMenu) ? CanisterMenu : MainMenu;
+    public static bool IsMainMenu(string scene) => scene == MainMenu || scene == CanisterMenu;
+
+    // A build starts in MainMenu (first in Build Settings); hop to the canister menu if it's switched on.
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    static void RedirectFirstMenu()
+    {
+        if (SceneManager.GetActiveScene().name == MainMenu && MenuScene != MainMenu) SceneManager.LoadScene(MenuScene);
+    }
     public const string Intro = "Intro";
     public const string Chase = "SharkChase";  // first level: the shark chase + tutorial
     public const string Game = "Reef";
@@ -112,7 +124,7 @@ public static class SceneFlow
         Load(FirstLevel);
     }
     public static void LoadGame() => Load(Game);
-    public static void LoadMainMenu() => Load(MainMenu);
+    public static void LoadMainMenu() => Load(MenuScene);
 
     public static bool CanLoad(string scene) => Application.CanStreamedLevelBeLoaded(scene);
 

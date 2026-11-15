@@ -144,7 +144,7 @@ public class EcosystemKeeper : MonoBehaviour
         cachedPlayer = FindAnyObjectByType<PlayerMovement>();
         mapArea = FindMapArea(out waterSurfaceY);
 
-        bool isMainMenu = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == SceneFlow.MainMenu;
+        bool isMainMenu = SceneFlow.IsMainMenu(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name);
 
         if (spawnCoralsAndPredatorsOnStart && !isMainMenu)
         {
@@ -792,7 +792,7 @@ public class EcosystemKeeper : MonoBehaviour
 
     void Update()
     {
-        bool isMainMenu = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == SceneFlow.MainMenu;
+        bool isMainMenu = SceneFlow.IsMainMenu(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name);
 
         // 1. Periodically remove off-camera entities (except corals and the player) to keep RAM/CPU low.
         if (!isMainMenu && cullOffscreenEntities)

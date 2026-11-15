@@ -52,7 +52,7 @@ public class CatalogWatcher : MonoBehaviour
         timer = 0.25f;
 
         string scene = SceneManager.GetActiveScene().name;
-        if (scene == SceneFlow.MainMenu || scene == SceneFlow.Intro) return;
+        if (SceneFlow.IsMainMenu(scene) || scene == SceneFlow.Intro) return;
         // Give the tutorial cards (which start about 1.5 s into a level) a chance to introduce
         // things first, so a card and the catalog toast don't appear at the same moment.
         if (Time.unscaledTime - sceneLoadedAt < GraceAfterLoad) return;

@@ -92,7 +92,7 @@ public class AmbientSounds : MonoBehaviour
     {
         if (sceneName == SceneFlow.Intro) levelTarget = 0f;            // the cutscene has its own sound
         else if (sceneName == SceneFlow.Chase) levelTarget = chaseLevel;
-        else if (sceneName == SceneFlow.MainMenu) levelTarget = menuLevel;
+        else if (SceneFlow.IsMainMenu(sceneName)) levelTarget = menuLevel;
         else levelTarget = reefLevel;
     }
 

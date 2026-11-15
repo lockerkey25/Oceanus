@@ -271,7 +271,7 @@ public class GameOverMenu : MonoBehaviour
     // there's no menu scene in Build Settings yet.
     void ReturnToMenu()
     {
-        string menu = string.IsNullOrEmpty(mainMenuScene) ? SceneFlow.MainMenu : mainMenuScene;
+        string menu = string.IsNullOrEmpty(mainMenuScene) ? SceneFlow.MenuScene : mainMenuScene;
         if (Application.CanStreamedLevelBeLoaded(menu))
         {
             SceneManager.LoadScene(menu);

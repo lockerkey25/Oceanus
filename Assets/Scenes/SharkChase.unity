@@ -916,6 +916,11 @@ MonoBehaviour:
   segmentWidth: 6
   lookAhead: 3
   trashClearance: 0.5
+  sandMounds: 0
+  obstacleChance: {x: 0.15, y: 0.6}
+  obstacleHeight: {x: 1.3, y: 1.9}
+  foodByObstacleChance: 0.6
+  harmlessDecor: 0
   decorSprites:
   - {fileID: 5908595241948060632, guid: e651c4f5143a3475481bc7cc40f4fda4, type: 3}
   decorHeight: {x: 0.7, y: 1.3}
@@ -2209,6 +2214,65 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 886348339}
   m_CullTransparentMesh: 1
+--- !u!1 &966945874
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 966945876}
+  - component: {fileID: 966945875}
+  m_Layer: 0
+  m_Name: Water FX (prototype)
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &966945875
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 966945874}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 03aabb844a78441039047666c555b41f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WaterFX
+  surfaceShader: {fileID: 4800000, guid: c8a02cb3caad2429c95b50316651ae91, type: 3}
+  particleShader: {fileID: 4800000, guid: 9d49af147e5024907b2a282d169e8dc2, type: 3}
+  stripHeight: 1.5
+  resolution: 0.05
+  scatter: 0.22
+  foamWidth: 0.06
+  foamPixel: 0.033333335
+  refraction: 0.004
+  refractionAvailable: 1
+  sortingLayer: overlay
+  sortingOrder: 2
+  splashScale: 1
+  sprayColor: {r: 0.9, g: 0.97, b: 1, a: 0.95}
+  bubbleColor: {r: 0.85, g: 0.96, b: 1, a: 0.85}
+  dropletRipples: 1
+--- !u!4 &966945876
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 966945874}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1005801452
 GameObject:
   m_ObjectHideFlags: 0
@@ -3086,6 +3150,14 @@ MonoBehaviour:
   revealZoom: 2.25
   promptZoom: 2.7
   chaseZoom: 3
+  calmStartSeconds: 5
+  easeInSeconds: 100
+  earlyLungeSpacing: 1.15
+  earlyTelegraphBonus: 0.35
+  earlySpeedScale: 0.93
+  lungeFrequency: 2.4
+  rampSpeedUp: 1.6
+  chainLungeChance: {x: 0.15, y: 0.45}
   lungeInterval: {x: 6.5, y: 10}
   lungeIntervalLate: {x: 3.5, y: 6}
   shelterTime: 20
@@ -3607,6 +3679,8 @@ MonoBehaviour:
   crossingBand: 0.04
   wakeStrength: 0.6
   wakeDepth: 0.15
+  otherFishSplashVolume: 0.3
+  artFollowsWave: 0
   waterSprite: {fileID: -7443756053782179069, guid: 57c5ff988d90e4d3893cb8ddcaa5ed09, type: 3}
   tileSize: {x: 8.851357, y: 4.9838266}
   tilePhase: -23.065678
@@ -3762,6 +3836,7 @@ MonoBehaviour:
   holdTime: 0.25
   retreatTime: 1.1
   maxReach: 5.6
+  minReachFraction: 0.6
   overshoot: 0.4
   exitAcceleration: 9
   showLungeLine: 1
@@ -3770,6 +3845,10 @@ MonoBehaviour:
   lungeDash: 0.22
   lungeGap: 0.14
   biteEnabled: 1
+  recoilSeconds: 2.2
+  markerPixel: 0.03
+  dashPixels: 4
+  gapPixels: 3
 --- !u!212 &1648717948
 SpriteRenderer:
   serializedVersion: 3
@@ -4186,7 +4265,7 @@ MonoBehaviour:
     m_FontStyle: 0
     m_BestFit: 0
     m_MinSize: 10
-    m_MaxSize: 40
+    m_MaxSize: 44
     m_Alignment: 4
     m_AlignByGeometry: 0
     m_RichText: 1
@@ -4297,7 +4376,7 @@ MonoBehaviour:
     m_FontStyle: 0
     m_BestFit: 0
     m_MinSize: 10
-    m_MaxSize: 40
+    m_MaxSize: 170
     m_Alignment: 4
     m_AlignByGeometry: 0
     m_RichText: 1
@@ -4721,6 +4800,96 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1949564694}
   m_CullTransparentMesh: 1
+--- !u!1 &1998312419
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1998312421}
+  - component: {fileID: 1998312420}
+  m_Layer: 0
+  m_Name: Depth FX (prototype)
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1998312420
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1998312419}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 864d6ed4229634a449e5fe159e8ff94a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DepthFX
+  layerShader: {fileID: 4800000, guid: 4e97286427d9f4f5883c27fcbf9d8ff8, type: 3}
+  raysShader: {fileID: 4800000, guid: 604a275a9ee934dd5abb2cb743f7b749, type: 3}
+  causticsShader: {fileID: 4800000, guid: f7ba2933c6eb349e69e047bdc47fe139, type: 3}
+  tintShader: {fileID: 4800000, guid: c9bc83d85a3374921b72f74aaff27b5a, type: 3}
+  particleShader: {fileID: 4800000, guid: b9795871dc2e240db84277ae3a882b39, type: 3}
+  surfaceY: 3.15
+  floorY: -10
+  waterColor: {r: 0.08, g: 0.42, b: 0.62, a: 1}
+  deepColor: {r: 0.16, g: 0.3, b: 0.55, a: 1}
+  parallaxRidges: 1
+  foregroundKelp: 0
+  godRays: 1
+  caustics: 1
+  depthTint: 1
+  marineSnow: 1
+  diverLight: 0
+  ridgeDepths:
+  - 0.12
+  - 0.25
+  - 0.42
+  ridgeTopBelowSurface:
+  - 9
+  - 12
+  - 15
+  ridgeFog:
+  - 0.82
+  - 0.68
+  - 0.52
+  ridgesFollowView: 1
+  ridgeViewTops:
+  - 0.35
+  - 0.24
+  - 0.12
+  mouseParallax: 0
+  backSortingLayer: bg
+  backSortingOrder: -30
+  kelpDepth: 1.35
+  kelpAlpha: 0.9
+  kelpColor: {r: 0.02, g: 0.1, b: 0.14, a: 1}
+  raysIntensity: 0.35
+  causticsIntensity: 0.12
+  maxTint: 0.3
+  globalLightAtFloor: 0.55
+  diverLightRadius: 4.5
+  diverLightIntensityAtFloor: 1.1
+  frontSortingLayer: overlay
+--- !u!4 &1998312421
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1998312419}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &2029055553
 GameObject:
   m_ObjectHideFlags: 0
@@ -5108,6 +5277,8 @@ MonoBehaviour:
   maxHealth: 100
   currentHealth: 0
   decayOverTime: 1
+  foodRefillsHunger: 1
+  firstBiteGrace: 10
   decayAmount: 5
   decayInterval: 5
   logOnDeath: 1
@@ -5123,6 +5294,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e8708d4da0112405cadeb6f05b8dcbad, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::DashCooldownBar
+  addDashSprite: 1
   size: {x: 0.5, y: 0.06}
   gapBelow: 0
   backColor: {r: 0.03, g: 0.08, b: 0.17, a: 0.85}
@@ -5342,3 +5514,5 @@ SceneRoots:
   - {fileID: 283146451}
   - {fileID: 834384929}
   - {fileID: 1415243286}
+  - {fileID: 1998312421}
+  - {fileID: 966945876}

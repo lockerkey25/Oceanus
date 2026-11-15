@@ -110,6 +110,15 @@ public class MenuSelector : MonoBehaviour
         if (snapCursor && cursor != null) cursor.anchoredPosition = CursorTarget();
     }
 
+    // Lets another front end (e.g. the prototype CanisterMenu) choose an option through this
+    // selector, so MainMenu's Confirmed handling is reused unchanged.
+    public void ConfirmExternal(int index)
+    {
+        Select(index, true);
+        AudioManager.PlaySelect();
+        Confirmed?.Invoke(selected);
+    }
+
     int OptionAt(Vector2 screenPos)
     {
         for (int i = 0; i < options.Length; i++)

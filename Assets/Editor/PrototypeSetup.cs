@@ -1,0 +1,371 @@
+using System.Collections.Generic;
+using System.IO;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+
+// Oceanus > Prototype: the depth/atmosphere kit and the canister main menu. All reversible:
+//   Depth FX On (all scenes)   : checkmark, project-wide switch (saved in Resources/OceanusVisualSettings).
+//   Canister Main Menu On      : checkmark; when on, the game uses the MainMenuCanister scene as its menu.
+//   Add / Remove Depth FX ...  : put or take the single "Depth FX (prototype)" object in scenes.
+//   Build Canister Menu Scene  : makes Assets/Scenes/MainMenuCanister.unity from a COPY of MainMenu
+//                                (the original MainMenu scene is not changed).
+// Oceanus > Tools > Normal Maps: Generate makes <sprite>_n.png next to each selected sprite texture and
+//   links it as the sprite's _NormalMap; Remove unlinks it and moves the generated file to the trash.
+public static class PrototypeSetup
+{
+    const string DepthName = "Depth FX (prototype)";
+    const string CanisterName = "Canister Menu (prototype)";
+    const string SettingsPath = "Assets/Resources/OceanusVisualSettings.asset";
+    const string MenuPath = "Assets/Scenes/MainMenu.unity";
+    const string CanisterPath = "Assets/Scenes/MainMenuCanister.unity";
+    static readonly string[] DepthScenes = { "Assets/Scenes/MainMenu.unity", CanisterPath, "Assets/Scenes/SharkChase.unity", "Assets/Scenes/Reef.unity" };
+    // Overfishing (bird stage) is left out: it's mostly above water.
+
+    // ------------------------------------------------------------------ switches
+    const string DepthToggle = "Oceanus/Prototype/Depth FX On (all scenes)";
+    const string CanisterToggle = "Oceanus/Prototype/Canister Main Menu On";
+
+    static VisualSettings Settings()
+    {
+        VisualSettings vs = AssetDatabase.LoadAssetAtPath<VisualSettings>(SettingsPath);
+        if (vs == null)
+        {
+            Directory.CreateDirectory("Assets/Resources");
+            vs = ScriptableObject.CreateInstance<VisualSettings>();
+            AssetDatabase.CreateAsset(vs, SettingsPath);
+            AssetDatabase.SaveAssets();
+        }
+        return vs;
+    }
+
+    [MenuItem(DepthToggle, false, 40)]
+    static void ToggleDepth()
+    {
+        VisualSettings vs = Settings();
+        Undo.RecordObject(vs, "Toggle Depth FX");
+        vs.depthFX = !vs.depthFX;
+        EditorUtility.SetDirty(vs); AssetDatabase.SaveAssets();
+        Debug.Log("Oceanus: Depth FX " + (vs.depthFX ? "ON" : "OFF") + " in every scene (applies next time a scene starts).");
+    }
+    [MenuItem(DepthToggle, true)]
+    static bool ToggleDepthCheck() { Menu.SetChecked(DepthToggle, VisualSettings.DepthFXOn); return true; }
+
+    [MenuItem(CanisterToggle, false, 41)]
+    static void ToggleCanister()
+    {
+        VisualSettings vs = Settings();
+        Undo.RecordObject(vs, "Toggle Canister Menu");
+        vs.canisterMenu = !vs.canisterMenu;
+        EditorUtility.SetDirty(vs); AssetDatabase.SaveAssets();
+        if (vs.canisterMenu && AssetDatabase.LoadAssetAtPath<SceneAsset>(CanisterPath) == null)
+            Dialog("Canister menu switched on, but its scene doesn't exist yet. Run Oceanus > Prototype > Build Canister Menu Scene.");
+        else
+            Debug.Log("Oceanus: main menu is now the " + (vs.canisterMenu ? "CANISTER prototype" : "ORIGINAL menu") + ".");
+    }
+    [MenuItem(CanisterToggle, true)]
+    static bool ToggleCanisterCheck() { Menu.SetChecked(CanisterToggle, VisualSettings.CanisterMenuOn); return true; }
+
+    // ------------------------------------------------------------------ Depth FX
+    [MenuItem("Oceanus/Prototype/Add Depth FX To Open Scene", false, 60)]
+    static void AddDepthFXOpen() { AddDepthFX(EditorSceneManager.GetActiveScene().path); Save("Depth FX added to the open scene."); }
+
+    [MenuItem("Oceanus/Prototype/Add Depth FX To All Scenes", false, 61)]
+    static void AddDepthFXAll() => ForEachScene(DepthScenes, AddDepthFX, "Depth FX added to: ");
+
+    [MenuItem("Oceanus/Prototype/Remove Depth FX From All Scenes", false, 62)]
+    static void RemoveDepthFXAll() => ForEachScene(DepthScenes, path =>
+    {
+        foreach (DepthFX fx in Object.FindObjectsByType<DepthFX>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            Undo.DestroyObjectImmediate(fx.gameObject);
+    }, "Depth FX removed from: ");
+
+    static void AddDepthFX(string scenePath)
+    {
+        DepthFX fx = Object.FindAnyObjectByType<DepthFX>(FindObjectsInactive.Include);
+        if (fx == null)
+        {
+            GameObject go = new GameObject(DepthName);
+            Undo.RegisterCreatedObjectUndo(go, "Add Depth FX");
+            fx = go.AddComponent<DepthFX>();
+        }
+        fx.gameObject.SetActive(true);
+        fx.enabled = true;
+        fx.layerShader = Shader.Find("Oceanus/DepthFX/Layer");
+        fx.raysShader = Shader.Find("Oceanus/DepthFX/GodRays");
+        fx.causticsShader = Shader.Find("Oceanus/DepthFX/Caustics");
+        fx.tintShader = Shader.Find("Oceanus/DepthFX/DepthTint");
+        fx.particleShader = Shader.Find("Oceanus/DepthFX/SoftParticle");
+
+        string scene = Path.GetFileNameWithoutExtension(scenePath);
+        switch (scene)
+        {
+            case "MainMenu":   // still camera: ridges on screen, mouse parallax
+                fx.ridgesFollowView = true; fx.ridgeViewTops = new[] { 0.42f, 0.30f, 0.18f };
+                fx.mouseParallax = 0.35f; fx.floorY = -12f; fx.maxTint = 0.3f;
+                fx.diverLight = false; fx.foregroundKelp = false;
+                break;
+            case "MainMenuCanister":   // fully submerged aquarium
+                fx.ridgesFollowView = true; fx.ridgeViewTops = new[] { 0.55f, 0.38f, 0.20f };
+                fx.mouseParallax = 0.45f; fx.floorY = -5f; fx.maxTint = 0.5f;
+                fx.diverLight = false; fx.foregroundKelp = true; fx.raysIntensity = 0.45f;
+                break;
+            case "SharkChase":   // keep the chase readable: no foreground kelp
+                fx.ridgesFollowView = true; fx.ridgeViewTops = new[] { 0.35f, 0.24f, 0.12f };
+                fx.mouseParallax = 0f; fx.floorY = -10f; fx.maxTint = 0.3f;
+                fx.diverLight = false; fx.foregroundKelp = false;
+                break;
+            default:   // Reef: world depths, everything on
+                fx.ridgesFollowView = false; fx.mouseParallax = 0f; fx.floorY = -23f; fx.maxTint = 0.75f;
+                fx.diverLight = true; fx.foregroundKelp = true;
+                break;
+        }
+        EditorUtility.SetDirty(fx);
+    }
+
+    // ------------------------------------------------------------------ Water FX
+    const string WaterToggle = "Oceanus/Prototype/Water FX On (all scenes)";
+    const string WaterName = "Water FX (prototype)";
+    const string RendererPath = "Assets/Settings/Renderer2D.asset";
+
+    [MenuItem(WaterToggle, false, 42)]
+    static void ToggleWater()
+    {
+        VisualSettings vs = Settings();
+        Undo.RecordObject(vs, "Toggle Water FX");
+        vs.waterFX = !vs.waterFX;
+        EditorUtility.SetDirty(vs); AssetDatabase.SaveAssets();
+        Debug.Log("Oceanus: Water FX " + (vs.waterFX ? "ON" : "OFF") + " in every scene.");
+    }
+    [MenuItem(WaterToggle, true)]
+    static bool ToggleWaterCheck() { Menu.SetChecked(WaterToggle, VisualSettings.WaterFXOn); return true; }
+
+    [MenuItem("Oceanus/Prototype/Add Water FX To All Scenes", false, 63)]
+    static void AddWaterAll()
+    {
+        bool refr = SetRefractionTexture(true);
+        ForEachScene(DepthScenes, path =>
+        {
+            if (Object.FindAnyObjectByType<WaterSurface>(FindObjectsInactive.Include) == null) return;
+            WaterFX fx = Object.FindAnyObjectByType<WaterFX>(FindObjectsInactive.Include);
+            if (fx == null) fx = new GameObject(WaterName).AddComponent<WaterFX>();
+            fx.gameObject.SetActive(true);
+            fx.surfaceShader = Shader.Find("Oceanus/Water/SurfaceFX");
+            fx.particleShader = Shader.Find("Oceanus/Water/Particle");
+            fx.refractionAvailable = refr;
+            EditorUtility.SetDirty(fx);
+        }, "Water FX added to: ");
+    }
+
+    [MenuItem("Oceanus/Prototype/Remove Water FX From All Scenes", false, 64)]
+    static void RemoveWaterAll()
+    {
+        ForEachScene(DepthScenes, path =>
+        {
+            foreach (WaterFX fx in Object.FindObjectsByType<WaterFX>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                Object.DestroyImmediate(fx.gameObject);
+        }, "Water FX removed from: ");
+        SetRefractionTexture(false);
+    }
+
+    // Refraction reads a copy of the screen the 2D renderer makes after the "shelter" sorting layer
+    // (everything in the world, before the "overlay" layer where the water effects draw).
+    // Turning it off puts the renderer back to how it was (-1 = no copy).
+    static bool SetRefractionTexture(bool on)
+    {
+        Object rd = AssetDatabase.LoadMainAssetAtPath(RendererPath);
+        if (rd == null) return false;
+        SerializedObject so = new SerializedObject(rd);
+        SerializedProperty bound = so.FindProperty("m_CameraSortingLayersTextureBound");
+        if (bound == null) return false;
+        int shelter = SortingLayer.NameToID("shelter");
+        if (on && shelter == 0) return false;
+        bound.intValue = on ? shelter : -1;
+        so.ApplyModifiedProperties();
+        EditorUtility.SetDirty(rd); AssetDatabase.SaveAssets();
+        return on;
+    }
+
+    // ------------------------------------------------------------------ Canister menu scene
+    [MenuItem("Oceanus/Prototype/Build Canister Menu Scene", false, 80)]
+    static void BuildCanisterScene()
+    {
+        if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+        if (AssetDatabase.LoadAssetAtPath<SceneAsset>(CanisterPath) != null &&
+            !EditorUtility.DisplayDialog("Oceanus", "MainMenuCanister already exists. Rebuild it from a fresh copy of MainMenu?", "Rebuild", "Cancel"))
+            return;
+
+        // 0. Take the earlier in-place prototype out of the original menu scene, if it's there.
+        var menuScene = EditorSceneManager.OpenScene(MenuPath);
+        bool changed = false;
+        foreach (CanisterMenu old in Object.FindObjectsByType<CanisterMenu>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        { Object.DestroyImmediate(old.gameObject); changed = true; }
+        if (changed) EditorSceneManager.SaveScene(menuScene);
+
+        // 1. Copy the original menu scene (keeps all the menu wiring: options, endless, catalog...).
+        AssetDatabase.DeleteAsset(CanisterPath);
+        AssetDatabase.CopyAsset(MenuPath, CanisterPath);
+        var scene = EditorSceneManager.OpenScene(CanisterPath);
+
+        // 2. Sink it: raise the water surface above the view, so the whole screen is underwater.
+        WaterSurface water = Object.FindAnyObjectByType<WaterSurface>(FindObjectsInactive.Include);
+        Camera cam = Camera.main;
+        if (water != null && cam != null)
+        {
+            water.restY = cam.transform.position.y + cam.orthographicSize + 2.5f;
+            EditorUtility.SetDirty(water);
+        }
+        // Sky art would sit above the (now higher) surface; turn it off rather than delete it.
+        foreach (SpriteRenderer sr in Object.FindObjectsByType<SpriteRenderer>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            if (sr.gameObject.name.Contains("Sky")) sr.gameObject.SetActive(false);
+
+        // 3. The canister + depth.
+        GameObject go = new GameObject(CanisterName);
+        go.AddComponent<CanisterMenu>().mainMenu = Object.FindAnyObjectByType<MainMenu>();
+        AddDepthFX(CanisterPath);
+        EditorSceneManager.SaveScene(scene);
+
+        // 4. Build Settings: add after MainMenu, so the game can load it.
+        var list = new List<EditorBuildSettingsScene>(EditorBuildSettings.scenes);
+        if (!list.Exists(e => e.path == CanisterPath))
+        {
+            int at = list.FindIndex(e => e.path == MenuPath);
+            list.Insert(at >= 0 ? at + 1 : list.Count, new EditorBuildSettingsScene(CanisterPath, true));
+            EditorBuildSettings.scenes = list.ToArray();
+        }
+
+        // 5. Switch the game over to it (undo with the "Canister Main Menu On" checkmark).
+        VisualSettings vs = Settings();
+        vs.canisterMenu = true;
+        EditorUtility.SetDirty(vs); AssetDatabase.SaveAssets();
+        Dialog("Built Assets/Scenes/MainMenuCanister.unity and switched the main menu to it.\n\n" +
+               "Press Play here, or from the MainMenu scene (it hops over). Untick Oceanus > Prototype > Canister Main Menu On to go back to the original menu.");
+    }
+
+    // ------------------------------------------------------------------ scene loop
+    static void ForEachScene(string[] paths, System.Action<string> act, string label)
+    {
+        if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+        string start = EditorSceneManager.GetActiveScene().path;
+        var done = new List<string>();
+        foreach (string p in paths)
+        {
+            if (AssetDatabase.LoadAssetAtPath<SceneAsset>(p) == null) continue;
+            var sc = EditorSceneManager.OpenScene(p);
+            act(p);
+            EditorSceneManager.MarkSceneDirty(sc);
+            EditorSceneManager.SaveScene(sc);
+            done.Add(Path.GetFileNameWithoutExtension(p));
+        }
+        if (!string.IsNullOrEmpty(start)) EditorSceneManager.OpenScene(start);
+        Debug.Log("Oceanus: " + label + string.Join(", ", done));
+    }
+
+    // ------------------------------------------------------------------ Normal maps
+    [MenuItem("Oceanus/Tools/Normal Maps/Generate For Selected Sprites", false, 30)]
+    static void GenerateNormals()
+    {
+        int done = 0;
+        foreach (string path in SelectedTexturePaths())
+        {
+            if (path.EndsWith("_n.png")) continue;
+            Texture2D src = new Texture2D(2, 2);
+            if (!src.LoadImage(File.ReadAllBytes(path))) continue;
+            Texture2D nrm = MakeNormalMap(src, 2.5f);
+            string outPath = Path.ChangeExtension(path, null) + "_n.png";
+            File.WriteAllBytes(outPath, nrm.EncodeToPNG());
+            AssetDatabase.ImportAsset(outPath);
+
+            TextureImporter srcImp = (TextureImporter)AssetImporter.GetAtPath(path);
+            TextureImporter nImp = (TextureImporter)AssetImporter.GetAtPath(outPath);
+            nImp.textureType = TextureImporterType.NormalMap;
+            nImp.filterMode = srcImp.filterMode;
+            nImp.textureCompression = TextureImporterCompression.Uncompressed;
+            nImp.mipmapEnabled = false;
+            nImp.SaveAndReimport();
+
+            Texture2D nTex = AssetDatabase.LoadAssetAtPath<Texture2D>(outPath);
+            var list = new List<SecondarySpriteTexture>(srcImp.secondarySpriteTextures ?? new SecondarySpriteTexture[0]);
+            list.RemoveAll(s => s.name == "_NormalMap");
+            list.Add(new SecondarySpriteTexture { name = "_NormalMap", texture = nTex });
+            srcImp.secondarySpriteTextures = list.ToArray();
+            srcImp.SaveAndReimport();
+            done++;
+        }
+        Dialog(done > 0
+            ? $"Made {done} normal map(s). They light up under point/spot 2D lights with Normal Maps enabled (Depth FX's Diver Light does this)."
+            : "Select one or more sprite textures in the Project window first.");
+    }
+
+    [MenuItem("Oceanus/Tools/Normal Maps/Remove From Selected Sprites", false, 31)]
+    static void RemoveNormals()
+    {
+        int done = 0;
+        foreach (string path in SelectedTexturePaths())
+        {
+            if (path.EndsWith("_n.png")) continue;
+            TextureImporter imp = (TextureImporter)AssetImporter.GetAtPath(path);
+            var list = new List<SecondarySpriteTexture>(imp.secondarySpriteTextures ?? new SecondarySpriteTexture[0]);
+            if (list.RemoveAll(s => s.name == "_NormalMap") > 0) { imp.secondarySpriteTextures = list.ToArray(); imp.SaveAndReimport(); }
+            string n = Path.ChangeExtension(path, null) + "_n.png";
+            if (File.Exists(n)) { AssetDatabase.MoveAssetToTrash(n); done++; }
+        }
+        Dialog($"Removed {done} generated normal map(s) (moved to the Trash).");
+    }
+
+    static IEnumerable<string> SelectedTexturePaths()
+    {
+        var seen = new HashSet<string>();
+        foreach (Object o in Selection.objects)
+        {
+            string p = AssetDatabase.GetAssetPath(o);
+            if (!string.IsNullOrEmpty(p) && p.EndsWith(".png") && AssetImporter.GetAtPath(p) is TextureImporter && seen.Add(p)) yield return p;
+        }
+    }
+
+    // Height = soft bevel from the alpha edge + a little luminance detail; normal from its slope.
+    static Texture2D MakeNormalMap(Texture2D src, float strength)
+    {
+        int w = src.width, h = src.height;
+        Color32[] c = src.GetPixels32();
+        float[] alpha = new float[w * h], lum = new float[w * h];
+        for (int i = 0; i < c.Length; i++) { alpha[i] = c[i].a / 255f; lum[i] = (0.3f * c[i].r + 0.59f * c[i].g + 0.11f * c[i].b) / 255f; }
+        float[] bevel = Blur(Blur(alpha, w, h, 3), w, h, 3);
+        float[] height = new float[w * h];
+        for (int i = 0; i < height.Length; i++) height[i] = bevel[i] * 0.75f + lum[i] * 0.25f * alpha[i];
+
+        Texture2D o = new Texture2D(w, h, TextureFormat.RGBA32, false);
+        Color32[] px = new Color32[w * h];
+        float H(int x, int y) => height[Mathf.Clamp(y, 0, h - 1) * w + Mathf.Clamp(x, 0, w - 1)];
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                float dx = (H(x + 1, y - 1) + 2 * H(x + 1, y) + H(x + 1, y + 1)) - (H(x - 1, y - 1) + 2 * H(x - 1, y) + H(x - 1, y + 1));
+                float dy = (H(x - 1, y + 1) + 2 * H(x, y + 1) + H(x + 1, y + 1)) - (H(x - 1, y - 1) + 2 * H(x, y - 1) + H(x + 1, y - 1));
+                Vector3 n = new Vector3(-dx * strength, -dy * strength, 1f).normalized;
+                px[y * w + x] = new Color(n.x * 0.5f + 0.5f, n.y * 0.5f + 0.5f, n.z * 0.5f + 0.5f, 1f);
+            }
+        o.SetPixels32(px); o.Apply();
+        return o;
+    }
+
+    static float[] Blur(float[] a, int w, int h, int r)
+    {
+        float[] t = new float[a.Length], o = new float[a.Length];
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++)
+        { float s = 0; int n = 0; for (int k = -r; k <= r; k++) { int xx = x + k; if (xx < 0 || xx >= w) continue; s += a[y * w + xx]; n++; } t[y * w + x] = s / n; }
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++)
+        { float s = 0; int n = 0; for (int k = -r; k <= r; k++) { int yy = y + k; if (yy < 0 || yy >= h) continue; s += t[yy * w + x]; n++; } o[y * w + x] = s / n; }
+        return o;
+    }
+
+    // ------------------------------------------------------------------ helpers
+    static void Save(string message)
+    {
+        EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
+        EditorSceneManager.SaveOpenScenes();
+        Debug.Log("Oceanus: " + message);
+    }
+
+    static void Dialog(string message) => EditorUtility.DisplayDialog("Oceanus", message, "OK");
+}

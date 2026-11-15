@@ -1,0 +1,28 @@
+using UnityEngine;
+
+// Project-wide switches for the visual prototypes, saved as Assets/Resources/OceanusVisualSettings.asset
+// so they also apply in builds. Flip them from Oceanus > Prototype (checkmarks), or select the asset.
+//   depthFX      : parallax / god rays / caustics / depth tint / marine snow / diver light in every scene
+//   canisterMenu : use the submerged canister main menu scene instead of the original main menu
+//   waterFX      : foam / light scattering / refraction on the water surface + splash particles
+[CreateAssetMenu(menuName = "Oceanus/Visual Settings")]
+public class VisualSettings : ScriptableObject
+{
+    public bool depthFX = true;
+    public bool canisterMenu = false;
+    public bool waterFX = true;
+
+    const string ResourcePath = "OceanusVisualSettings";
+    static VisualSettings cached;
+
+    public static VisualSettings Get()
+    {
+        if (cached == null) cached = Resources.Load<VisualSettings>(ResourcePath);
+        return cached;
+    }
+
+    // Missing asset = the safe defaults (effects on, original menu).
+    public static bool DepthFXOn => Get() == null || Get().depthFX;
+    public static bool CanisterMenuOn => Get() != null && Get().canisterMenu;
+    public static bool WaterFXOn => Get() == null || Get().waterFX;
+}

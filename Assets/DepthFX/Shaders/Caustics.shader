@@ -1,0 +1,52 @@
+// Rippling caustic light in WORLD space (so it stays put as the camera moves), fading
+// with depth below the surface. Additive overlay.
+Shader "Oceanus/DepthFX/Caustics"
+{
+    Properties
+    {
+        _Color ("Colour", Color) = (0.75,0.95,1,1)
+        _Intensity ("Intensity", Range(0,1)) = 0.12
+        _Scale ("Scale", Float) = 0.35
+        _Speed ("Speed", Float) = 0.35
+        _SurfaceY ("Surface Y", Float) = 3
+        _FadeDepth ("Fade Depth", Float) = 18
+    }
+    SubShader
+    {
+        Tags { "Queue"="Transparent" "RenderType"="Transparent" "RenderPipeline"="UniversalPipeline" }
+        Blend SrcAlpha One
+        ZWrite Off Cull Off
+        Pass
+        {
+            HLSLPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            CBUFFER_START(UnityPerMaterial)
+                half4 _Color; half _Intensity; float _Scale; float _Speed; float _SurfaceY; float _FadeDepth;
+            CBUFFER_END
+            struct A { float4 pos : POSITION; };
+            struct V { float4 pos : SV_POSITION; float2 wp : TEXCOORD0; };
+            V vert (A i) { V o; float3 w = TransformObjectToWorld(i.pos.xyz); o.pos = TransformWorldToHClip(w); o.wp = w.xy; return o; }
+            half4 frag (V i) : SV_Target
+            {
+                float2 p = i.wp * _Scale * 6.2831 - 250.0;
+                float2 q = p; float c = 1.0; const float inten = 0.005;
+                float time = _Time.y * _Speed + 23.0;
+                [unroll] for (int n = 0; n < 4; n++)
+                {
+                    float t = time * (1.0 - (3.5 / (n + 1.0)));
+                    q = p + float2(cos(t - q.x) + sin(t + q.y), sin(t - q.y) + cos(t + q.x));
+                    c += 1.0 / length(float2(p.x / (sin(q.x + t) / inten), p.y / (cos(q.y + t) / inten)));
+                }
+                c /= 4.0;
+                c = 1.17 - pow(abs(c), 1.4);
+                float v = pow(abs(c), 8.0);
+                float depth = _SurfaceY - i.wp.y;                           // metres below the surface
+                float mask = step(0.0, depth) * saturate(1.0 - depth / _FadeDepth);
+                return half4(_Color.rgb, saturate(v * mask * _Intensity));
+            }
+            ENDHLSL
+        }
+    }
+}

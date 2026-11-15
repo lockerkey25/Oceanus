@@ -23,6 +23,10 @@ public class WaterSurface : MonoBehaviour
 {
     public static WaterSurface Active { get; private set; }
 
+    // Fired when a fish splashes through the surface: position, velocity, fish radius, entering
+    // (true = diving in), is the player. WaterFX uses it for spray, droplets and bubbles.
+    public static event System.Action<Vector2, Vector2, float, bool, bool> Crossed;
+
     [Header("Shape")]
     [Tooltip("World Y of the calm surface.")]
     public float restY = 3.15f;
@@ -74,8 +78,13 @@ public class WaterSurface : MonoBehaviour
     public float wakeStrength = 0.6f;
     [Tooltip("How deep under the surface a fish still makes a wake.")]
     public float wakeDepth = 0.15f;
+    [Tooltip("Splash sound volume for fish other than the player (only when on screen). 0 = silent.")]
+    [Range(0f, 1f)] public float otherFishSplashVolume = 0.3f;
 
     [Header("Water Body (ocean art)")]
+    [Tooltip("Off (default): the art stays still in the world and the wave works as a MASK over it, so the\n" +
+             "pixel art isn't stretched or scrolled. On: the old look, where the art rides the wave and scrolls.")]
+    public bool artFollowsWave = false;
     [Tooltip("The ocean background sprite, tiled along the water.")]
     public Sprite waterSprite;
     [Tooltip("World size of one tile of the art.")]
@@ -374,7 +383,10 @@ public class WaterSurface : MonoBehaviour
                 if (vel.y > minSplashSpeed && fish.cooldown <= 0f)
                 {
                     Splash(pos.x, vel.y * splashStrength * exitSplashScale, width);
-                    if (IsPlayer(fish.transform)) AudioManager.Sfx("splash_out", Mathf.Clamp01(0.4f + vel.y * 0.15f), 0.08f, 0.2f);
+                    bool player = IsPlayer(fish.transform);
+                    if (player) AudioManager.Sfx("splash_out", Mathf.Clamp01(0.4f + vel.y * 0.15f), 0.08f, 0.2f);
+                    else if (otherFishSplashVolume > 0f && OnScreen(pos)) AudioManager.Sfx("splash_out", otherFishSplashVolume, 0.15f, 0.15f);
+                    Crossed?.Invoke(pos, vel, fish.radius, false, player);
                     fish.cooldown = splashCooldown;
                 }
             }
@@ -384,7 +396,10 @@ public class WaterSurface : MonoBehaviour
                 if (vel.y < -minSplashSpeed && fish.cooldown <= 0f)
                 {
                     Splash(pos.x, vel.y * splashStrength, width);
-                    if (IsPlayer(fish.transform)) AudioManager.Sfx("splash_in", Mathf.Clamp01(0.4f - vel.y * 0.15f), 0.08f, 0.2f);
+                    bool player = IsPlayer(fish.transform);
+                    if (player) AudioManager.Sfx("splash_in", Mathf.Clamp01(0.4f - vel.y * 0.15f), 0.08f, 0.2f);
+                    else if (otherFishSplashVolume > 0f && OnScreen(pos)) AudioManager.Sfx("splash_in", otherFishSplashVolume, 0.15f, 0.15f);
+                    Crossed?.Invoke(pos, vel, fish.radius, true, player);
                     fish.cooldown = splashCooldown;
                 }
             }
@@ -400,6 +415,14 @@ public class WaterSurface : MonoBehaviour
                 }
             }
         }
+    }
+
+    static bool OnScreen(Vector2 p)
+    {
+        Camera c = Camera.main;
+        if (c == null) return false;
+        Vector3 v = c.WorldToViewportPoint(p);
+        return v.x > -0.05f && v.x < 1.05f && v.y > -0.05f && v.y < 1.05f;
     }
 
     static bool IsPlayer(Transform t) => t != null && (t.GetComponent<PlayerMovement>() != null || t.GetComponent<PlayerMovement_chase>() != null);
@@ -460,7 +483,11 @@ public class WaterSurface : MonoBehaviour
         float bottomY = restY - (tileSize.y - trimTop);
 
         float tileW = tileSize.x;
-        float phase = tilePhase + scrollOffset;
+        float phase = tilePhase + (artFollowsWave ? scrollOffset : 0f);
+        float visibleH = tileSize.y - trimTop;
+        // Mask mode: texture V comes from the world height, so a wave only reveals/hides art.
+        float VFor(float topY) => artFollowsWave ? vTop
+            : Mathf.Clamp(Mathf.LerpUnclamped(vMin, vTop, (topY - bottomY) / visibleH), vMin, vMax);
         float nextEdge = phase + Mathf.Ceil((left - phase) / tileW) * tileW;
 
         for (int i = 0; i < count; i++)
@@ -474,8 +501,8 @@ public class WaterSurface : MonoBehaviour
                 if (nextEdge > left)
                 {
                     float h = HeightAt(nextEdge);
-                    body.AddColumn(nextEdge, h, bottomY, uMax, vTop, vMin, Color.white);
-                    body.AddColumn(nextEdge, h, bottomY, uMin, vTop, vMin, Color.white);
+                    body.AddColumn(nextEdge, h, bottomY, uMax, VFor(h), vMin, Color.white);
+                    body.AddColumn(nextEdge, h, bottomY, uMin, VFor(h), vMin, Color.white);
                 }
                 nextEdge += tileW;
             }
@@ -483,7 +510,8 @@ public class WaterSurface : MonoBehaviour
             float local = (x - phase) / tileW;
             local -= Mathf.Floor(local);
             float u = Mathf.Lerp(uMin, uMax, local);
-            body.AddColumn(x, HeightAt(x), bottomY, u, vTop, vMin, Color.white);
+            float hx = HeightAt(x);
+            body.AddColumn(x, hx, bottomY, u, VFor(hx), vMin, Color.white);
         }
         body.End();
     }
