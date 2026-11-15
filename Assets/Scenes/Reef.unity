@@ -17632,16 +17632,18 @@ MonoBehaviour:
   causticsShader: {fileID: 4800000, guid: f7ba2933c6eb349e69e047bdc47fe139, type: 3}
   tintShader: {fileID: 4800000, guid: c9bc83d85a3374921b72f74aaff27b5a, type: 3}
   particleShader: {fileID: 4800000, guid: b9795871dc2e240db84277ae3a882b39, type: 3}
+  planeShader: {fileID: 4800000, guid: 6c821c73f45044d41af41ea22830b91b, type: 3}
   surfaceY: 3.15
   floorY: -23
   waterColor: {r: 0.08, g: 0.42, b: 0.62, a: 1}
   deepColor: {r: 0.16, g: 0.3, b: 0.55, a: 1}
-  parallaxRidges: 1
+  surfacePlane: 1
+  parallaxRidges: 0
   foregroundKelp: 1
   godRays: 1
   caustics: 1
   depthTint: 1
-  marineSnow: 1
+  marineSnow: 0
   diverLight: 1
   ridgeDepths:
   - 0.12
@@ -17666,8 +17668,11 @@ MonoBehaviour:
   kelpDepth: 1.35
   kelpAlpha: 0.9
   kelpColor: {r: 0.02, g: 0.1, b: 0.14, a: 1}
-  raysIntensity: 0.35
-  causticsIntensity: 0.12
+  planeHorizon: 0.12
+  planeUnderColor: {r: 0.72, g: 0.92, b: 1, a: 0.38}
+  planeRippleSize: 1
+  raysIntensity: 0.25
+  causticsIntensity: 0.1
   maxTint: 0.75
   globalLightAtFloor: 0.55
   diverLightRadius: 4.5

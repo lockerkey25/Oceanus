@@ -28,6 +28,7 @@ public class DepthFX : MonoBehaviour
     public Shader causticsShader;
     public Shader tintShader;
     public Shader particleShader;
+    public Shader planeShader;
 
     [Header("World")]
     [Tooltip("Water surface height. Read from WaterSurface if there is one.")]
@@ -38,12 +39,17 @@ public class DepthFX : MonoBehaviour
     public Color deepColor = new Color(0.16f, 0.30f, 0.55f, 1f);
 
     [Header("Features")]
-    public bool parallaxRidges = true;
-    public bool foregroundKelp = true;
+    [Tooltip("The water's surface drawn as a plane in perspective behind the play area (the main depth cue).")]
+    public bool surfacePlane = true;
+    [Tooltip("Old procedural rock silhouettes (blurry; off by default, kept for reference).")]
+    public bool parallaxRidges = false;
+    [Tooltip("Dark procedural kelp in front of the fish (prototype; off by default).")]
+    public bool foregroundKelp = false;
     public bool godRays = true;
     public bool caustics = true;
     public bool depthTint = true;
-    public bool marineSnow = true;
+    [Tooltip("Drifting white specks. Off by default: they read like microplastics.")]
+    public bool marineSnow = false;
     public bool diverLight = true;
 
     [Header("Parallax ridges (far to near)")]
@@ -67,8 +73,17 @@ public class DepthFX : MonoBehaviour
     public float kelpAlpha = 0.9f;
     public Color kelpColor = new Color(0.02f, 0.10f, 0.14f, 1f);
 
+    [Header("Surface plane (perspective)")]
+    [Tooltip("How far away the horizon is: smaller = farther (the plane squeezes closer to the camera height).")]
+    [Range(0.03f, 0.6f)] public float planeHorizon = 0.12f;
+    [Tooltip("Underside colour seen from below; alpha = strength.")]
+    public Color planeUnderColor = new Color(0.72f, 0.92f, 1f, 0.38f);
+    public float planeRippleSize = 1f;
+    [Tooltip("Lay the ocean pixel art (the Water Surface sprite) on the plane in perspective. Off = procedural ripples.")]
+    public bool planeUsesWaterArt = true;
+
     [Header("Light")]
-    [Range(0f, 2f)] public float raysIntensity = 0.35f;
+    [Range(0f, 2f)] public float raysIntensity = 0.25f;
     [Range(0f, 1f)] public float causticsIntensity = 0.12f;
     [Tooltip("Depth tint strength at the floor (0 at the surface).")]
     [Range(0f, 1f)] public float maxTint = 0.75f;
@@ -76,13 +91,17 @@ public class DepthFX : MonoBehaviour
     [Range(0f, 1f)] public float globalLightAtFloor = 0.55f;
     public float diverLightRadius = 4.5f;
     public float diverLightIntensityAtFloor = 1.1f;
+    [Tooltip("The god rays light the player fish when it swims through one (uses its normal maps).")]
+    public bool raysLightFish = true;
+    [Range(0f, 4f)] public float raysFishLight = 1.6f;
+    public Color raysFishColor = new Color(0.85f, 0.97f, 1f);
     public string frontSortingLayer = "overlay";
 
     // ------------------------------------------------------------------ runtime
     Camera cam;
     readonly List<Layer> layers = new List<Layer>();
-    Transform raysQuad, causticsQuad, tintQuad;
-    Material raysMat, causticsMat, tintMat;
+    Transform raysQuad, causticsQuad, tintQuad, planeQuad;
+    Material raysMat, causticsMat, tintMat, planeMat;
     ParticleSystem snowFar, snowNear;
     Light2D globalLight, diver;
     float globalLightBase = 1f;
@@ -139,6 +158,13 @@ public class DepthFX : MonoBehaviour
             AddLayer("Foreground Kelp", m, kelpDepth, floorY + 7f, 22f, frontSortingLayer, 1, true);
         }
 
+        if (surfacePlane && planeShader != null)
+        {
+            planeMat = new Material(planeShader);
+            // Behind the fish and terrain, in front of the sky (bg -50) and the water art (bg -40).
+            planeQuad = MakeQuad("Surface Plane", planeMat, backSortingLayer, -35);
+        }
+
         if (caustics && causticsShader != null)
         {
             causticsMat = new Material(causticsShader);
@@ -168,17 +194,18 @@ public class DepthFX : MonoBehaviour
         foreach (Light2D l in FindObjectsByType<Light2D>())
             if (l.lightType == Light2D.LightType.Global) { globalLight = l; globalLightBase = l.intensity; break; }
 
-        if (diverLight)
+        if (diverLight || raysLightFish)
         {
             PlayerMovement pm = FindAnyObjectByType<PlayerMovement>();
             if (pm != null) player = pm.transform;
+            else { PlayerMovement_chase pc = FindAnyObjectByType<PlayerMovement_chase>(); if (pc != null) player = pc.transform; }
             if (player != null)
             {
                 GameObject g = new GameObject("Diver Light");
                 g.transform.SetParent(transform, false);
                 diver = g.AddComponent<Light2D>();
                 diver.lightType = Light2D.LightType.Point;
-                diver.pointLightOuterRadius = diverLightRadius;
+                diver.pointLightOuterRadius = diverLight ? diverLightRadius : 1.8f;   // rays only: a small, local light
                 diver.pointLightInnerRadius = 0.3f;
                 diver.falloffIntensity = 0.7f;
                 diver.color = new Color(0.85f, 0.95f, 1f);
@@ -319,6 +346,29 @@ public class DepthFX : MonoBehaviour
             raysMat.SetFloat("_ScrollX", cp.x * 0.02f);
             raysMat.SetFloat("_Intensity", raysIntensity * (1f - depth01 * 0.85f));
         }
+        if (planeQuad != null)
+        {
+            planeQuad.position = new Vector3(cp.x, cp.y, 0f);
+            planeQuad.localScale = new Vector3(w * 1.05f, h * 1.05f, 1f);
+            // A still camera (menus) still gets a little perspective shift from the mouse.
+            Vector2 look = mouseOffset * mouseParallax * 0.6f;
+            planeMat.SetVector("_CamPos", new Vector4(cp.x + look.x, cp.y + look.y, 0f, 0f));
+            planeMat.SetFloat("_SurfaceY", surfaceY);
+            planeMat.SetFloat("_Far", planeHorizon);
+            planeMat.SetColor("_UnderColor", planeUnderColor);
+            planeMat.SetFloat("_Ripple", planeRippleSize);
+            // Use the ocean pixel art (WaterSurface's sprite) as the plane's texture when there is one.
+            WaterSurface ws = WaterSurface.Active;
+            if (planeUsesWaterArt && ws != null && ws.waterSprite != null)
+            {
+                Sprite sp = ws.waterSprite; Texture2D tex = sp.texture; Rect r = sp.textureRect;
+                planeMat.SetTexture("_MainTex", tex);
+                planeMat.SetVector("_UVRect", new Vector4(r.x / tex.width, r.y / tex.height, r.width / tex.width, r.height / tex.height));
+                planeMat.SetFloat("_TileW", ws.tileSize.x);
+                planeMat.SetFloat("_HasTex", 1f);
+            }
+            else planeMat.SetFloat("_HasTex", 0f);
+        }
         if (tintQuad != null)
         {
             tintQuad.position = new Vector3(cp.x, cp.y, 0f);
@@ -331,9 +381,32 @@ public class DepthFX : MonoBehaviour
         if (globalLight != null) globalLight.intensity = globalLightBase * Mathf.Lerp(1f, globalLightAtFloor, depth01);
         if (diver != null && player != null)
         {
-            diver.transform.position = player.position;
-            diver.intensity = Mathf.Lerp(0.15f, diverLightIntensityAtFloor, depth01);
+            float deep = diverLight ? Mathf.Lerp(0.15f, diverLightIntensityAtFloor, depth01) : 0f;
+            float ray = raysLightFish && raysQuad != null ? RayAt(player.position, cp, w, h) * raysFishLight : 0f;
+            // Light comes down the rays: sit it up and against the slant, so normal maps catch the top edge.
+            diver.transform.position = player.position + new Vector3(-0.35f, 0.6f, 0f) * (ray > deep ? 1f : 0.3f);
+            diver.intensity = deep + ray;
+            diver.color = Color.Lerp(new Color(0.85f, 0.95f, 1f), raysFishColor, ray / Mathf.Max(0.001f, deep + ray));
         }
+    }
+
+    // Same maths as GodRays.shader (defaults: slant 0.25, density 7, speed 0.15, falloff 1.6), so the
+    // light on the fish matches the ray it's swimming through. Returns 0..~1.
+    float RayAt(Vector3 p, Vector3 cp, float w, float h)
+    {
+        float top = Mathf.Min(surfaceY, cp.y + h * 0.5f), rh = h * 1.1f, qw = w * 1.2f;
+        float u = (p.x - (cp.x - qw * 0.5f)) / qw, v = (p.y - (top - rh)) / rh;
+        if (u < 0f || u > 1f || v < 0f || v > 1f) return 0f;
+        float t = Time.timeSinceLevelLoad * 0.15f;
+        float x = u + cp.x * 0.02f + (1f - v) * 0.25f, d = 7f;
+        float S(float a) => Mathf.Clamp01(Mathf.Sin(a) * 0.5f + 0.5f);
+        float r = Mathf.Pow(S(x * d * 6.2831f + t * 3.1f), 6f)
+                + Mathf.Pow(S(x * d * 3.7f + 1.7f - t * 2.3f), 8f) * 0.8f
+                + Mathf.Pow(S(x * d * 11.3f + 4.1f + t * 4.7f), 10f) * 0.5f;
+        r *= 0.6f + 0.4f * Mathf.Sin(t * 5f + x * 13f);
+        float fade = Mathf.Pow(Mathf.Clamp01(v), 1.6f);
+        float edge = Mathf.SmoothStep(0f, 1f, u / 0.15f) * Mathf.SmoothStep(0f, 1f, (1f - u) / 0.15f);
+        return Mathf.Max(0f, r * fade * edge) * (raysIntensity / 0.35f);
     }
 
     // ------------------------------------------------------------------ procedural art

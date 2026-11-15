@@ -96,6 +96,11 @@ public static class PrototypeSetup
         fx.causticsShader = Shader.Find("Oceanus/DepthFX/Caustics");
         fx.tintShader = Shader.Find("Oceanus/DepthFX/DepthTint");
         fx.particleShader = Shader.Find("Oceanus/DepthFX/SoftParticle");
+        fx.planeShader = Shader.Find("Oceanus/DepthFX/SurfacePlane");
+        // Shared look (re-running this menu resets these): perspective surface on, blurry ridges and
+        // white specks off (they read like microplastics), softer light.
+        fx.surfacePlane = true; fx.planeUsesWaterArt = true; fx.parallaxRidges = false; fx.marineSnow = false;
+        fx.raysIntensity = 0.25f; fx.causticsIntensity = 0.1f;
 
         string scene = Path.GetFileNameWithoutExtension(scenePath);
         switch (scene)
@@ -108,7 +113,7 @@ public static class PrototypeSetup
             case "MainMenuCanister":   // fully submerged aquarium
                 fx.ridgesFollowView = true; fx.ridgeViewTops = new[] { 0.55f, 0.38f, 0.20f };
                 fx.mouseParallax = 0.45f; fx.floorY = -5f; fx.maxTint = 0.5f;
-                fx.diverLight = false; fx.foregroundKelp = true; fx.raysIntensity = 0.45f;
+                fx.diverLight = false; fx.foregroundKelp = false; fx.raysIntensity = 0.3f;
                 break;
             case "SharkChase":   // keep the chase readable: no foreground kelp
                 fx.ridgesFollowView = true; fx.ridgeViewTops = new[] { 0.35f, 0.24f, 0.12f };
@@ -117,7 +122,7 @@ public static class PrototypeSetup
                 break;
             default:   // Reef: world depths, everything on
                 fx.ridgesFollowView = false; fx.mouseParallax = 0f; fx.floorY = -23f; fx.maxTint = 0.75f;
-                fx.diverLight = true; fx.foregroundKelp = true;
+                fx.diverLight = true; fx.foregroundKelp = false;
                 break;
         }
         EditorUtility.SetDirty(fx);
@@ -265,13 +270,45 @@ public static class PrototypeSetup
     [MenuItem("Oceanus/Tools/Normal Maps/Generate For Selected Sprites", false, 30)]
     static void GenerateNormals()
     {
+        int done = GenerateFor(SelectedTexturePaths(), 3);
+        Dialog(done > 0
+            ? $"Made {done} normal map(s). They light up under point/spot 2D lights with Normal Maps enabled (Depth FX's Diver Light does this)."
+            : "Select one or more sprite textures in the Project window first.");
+    }
+
+    // Player fish: every sprite on it and in its animations (open scene).
+    [MenuItem("Oceanus/Tools/Normal Maps/Generate For Player Fish (open scene)", false, 32)]
+    static void GenerateForPlayer()
+    {
+        Component pm = (Component)Object.FindAnyObjectByType<PlayerMovement>() ?? Object.FindAnyObjectByType<PlayerMovement_chase>();
+        if (pm == null) { Dialog("No player fish in the open scene."); return; }
+        var paths = new HashSet<string>();
+        void AddSprite(Sprite sp) { if (sp != null) { string p = AssetDatabase.GetAssetPath(sp.texture); if (p.EndsWith(".png")) paths.Add(p); } }
+        foreach (SpriteRenderer sr in pm.GetComponentsInChildren<SpriteRenderer>(true)) AddSprite(sr.sprite);
+        foreach (Animator an in pm.GetComponentsInChildren<Animator>(true))
+            if (an.runtimeAnimatorController != null)
+                foreach (AnimationClip clip in an.runtimeAnimatorController.animationClips)
+                    foreach (EditorCurveBinding b in AnimationUtility.GetObjectReferenceCurveBindings(clip))
+                        foreach (ObjectReferenceKeyframe k in AnimationUtility.GetObjectReferenceCurve(clip, b))
+                            AddSprite(k.value as Sprite);
+        // Any other sprites the movement script swaps in (e.g. dash frames) referenced from its fields.
+        SerializedProperty it = new SerializedObject(pm).GetIterator();
+        while (it.Next(true))
+            if (it.propertyType == SerializedPropertyType.ObjectReference) AddSprite(it.objectReferenceValue as Sprite);
+        int done = GenerateFor(paths, 1);   // small pixel sprites: a tight bevel
+        Dialog($"Made {done} normal map(s) for the player fish ({string.Join(", ", paths)}).\n\n" +
+               "They show under Depth FX's fish light (god rays / diver light). Undo: select those PNGs and run Remove From Selected Sprites.");
+    }
+
+    static int GenerateFor(IEnumerable<string> paths, int bevel)
+    {
         int done = 0;
-        foreach (string path in SelectedTexturePaths())
+        foreach (string path in paths)
         {
             if (path.EndsWith("_n.png")) continue;
             Texture2D src = new Texture2D(2, 2);
             if (!src.LoadImage(File.ReadAllBytes(path))) continue;
-            Texture2D nrm = MakeNormalMap(src, 2.5f);
+            Texture2D nrm = MakeNormalMap(src, 2.5f, bevel);
             string outPath = Path.ChangeExtension(path, null) + "_n.png";
             File.WriteAllBytes(outPath, nrm.EncodeToPNG());
             AssetDatabase.ImportAsset(outPath);
@@ -292,9 +329,7 @@ public static class PrototypeSetup
             srcImp.SaveAndReimport();
             done++;
         }
-        Dialog(done > 0
-            ? $"Made {done} normal map(s). They light up under point/spot 2D lights with Normal Maps enabled (Depth FX's Diver Light does this)."
-            : "Select one or more sprite textures in the Project window first.");
+        return done;
     }
 
     [MenuItem("Oceanus/Tools/Normal Maps/Remove From Selected Sprites", false, 31)]
@@ -324,15 +359,15 @@ public static class PrototypeSetup
     }
 
     // Height = soft bevel from the alpha edge + a little luminance detail; normal from its slope.
-    static Texture2D MakeNormalMap(Texture2D src, float strength)
+    static Texture2D MakeNormalMap(Texture2D src, float strength, int bevel)
     {
         int w = src.width, h = src.height;
         Color32[] c = src.GetPixels32();
         float[] alpha = new float[w * h], lum = new float[w * h];
         for (int i = 0; i < c.Length; i++) { alpha[i] = c[i].a / 255f; lum[i] = (0.3f * c[i].r + 0.59f * c[i].g + 0.11f * c[i].b) / 255f; }
-        float[] bevel = Blur(Blur(alpha, w, h, 3), w, h, 3);
+        float[] soft = Blur(Blur(alpha, w, h, bevel), w, h, bevel);
         float[] height = new float[w * h];
-        for (int i = 0; i < height.Length; i++) height[i] = bevel[i] * 0.75f + lum[i] * 0.25f * alpha[i];
+        for (int i = 0; i < height.Length; i++) height[i] = soft[i] * 0.75f + lum[i] * 0.25f * alpha[i];
 
         Texture2D o = new Texture2D(w, h, TextureFormat.RGBA32, false);
         Color32[] px = new Color32[w * h];
