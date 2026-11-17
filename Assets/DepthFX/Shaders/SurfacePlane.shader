@@ -26,6 +26,8 @@ Shader "Oceanus/DepthFX/SurfacePlane"
         _BandCurve ("Band Squeeze", Range(0.3,3)) = 1.0
         _CamPos ("Camera XY (set by script)", Vector) = (0,0,0,0)
         _SurfaceY ("Surface Y (set by script)", Float) = 3
+        _WaveTex ("Wave Heights (set by script)", 2D) = "black" {}
+        _WaveRange ("Wave X Range: left, width, has (set by script)", Vector) = (0,1,0,0)
     }
     SubShader
     {
@@ -39,10 +41,11 @@ Shader "Oceanus/DepthFX/SurfacePlane"
             #pragma fragment frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             TEXTURE2D(_MainTex); SamplerState sampler_point_clamp;
+            TEXTURE2D(_WaveTex); SamplerState sampler_linear_clamp;
             CBUFFER_START(UnityPerMaterial)
                 float4 _UVRect; float _HasTex; float _BandFrac; float _TileW; float _BandCurve;
                 half4 _UnderColor; half4 _TopColor; half4 _HorizonColor;
-                float _Far; float _Ripple; float _RippleSpeed; float _Pixel; float4 _CamPos; float _SurfaceY;
+                float _Far; float _Ripple; float _RippleSpeed; float _Pixel; float4 _CamPos; float _SurfaceY; float4 _WaveRange;
             CBUFFER_END
             struct A { float4 pos : POSITION; };
             struct V { float4 pos : SV_POSITION; float2 wp : TEXCOORD0; };
@@ -74,7 +77,13 @@ Shader "Oceanus/DepthFX/SurfacePlane"
                 float sd = _SurfaceY - _CamPos.y;                             // + : camera below the surface
                 if (abs(sd) < 0.02) return 0;
                 float p = (wp.y - _CamPos.y) / sd;                            // 1 at the surface line, -> 0 at the horizon
-                if (p >= 1) return 0;                                         // the other side of the surface line
+                // Clip to the LIVE wave line (same heights the water and foam use), not the flat rest line:
+                // under water, nothing above the wave; above water, nothing below it.
+                float wave = _SurfaceY;
+                if (_WaveRange.z > 0.5)
+                    wave = SAMPLE_TEXTURE2D_LOD(_WaveTex, sampler_linear_clamp, float2((i.wp.x - _WaveRange.x) / _WaveRange.y, 0.5), 0).r;
+                if (sd > 0 ? i.wp.y > wave : i.wp.y < wave) return 0;
+                p = min(p, 0.9999);                                           // between rest line and a crest: the nearest row
                 float z = 1 / max(p, 1e-4);                                   // distance along the plane (1 = play area)
                 float X = _CamPos.x + (wp.x - _CamPos.x) * z;                 // where on the plane this pixel looks
                 float farT = p <= _Far ? 1 : saturate((z - 1) / (1 / _Far - 1));   // 0 near .. 1 at the horizon

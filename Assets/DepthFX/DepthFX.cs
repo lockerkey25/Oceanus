@@ -362,6 +362,7 @@ public class DepthFX : MonoBehaviour
             Vector2 look = mouseOffset * mouseParallax * 0.6f;
             planeMat.SetVector("_CamPos", new Vector4(cp.x + look.x, cp.y + look.y, 0f, 0f));
             planeMat.SetFloat("_SurfaceY", surfaceY);
+            UpdateWaveTexture(cp.x - w * 0.6f, w * 1.2f);
             planeMat.SetFloat("_Far", planeHorizon);
             planeMat.SetColor("_UnderColor", planeUnderColor);
             planeMat.SetFloat("_Ripple", planeRippleSize);
@@ -396,6 +397,26 @@ public class DepthFX : MonoBehaviour
             diver.intensity = fishKeyLight + deep + ray;
             diver.color = Color.Lerp(new Color(0.85f, 0.95f, 1f), raysFishColor, ray / Mathf.Max(0.001f, fishKeyLight + deep + ray));
         }
+    }
+
+    // Live wave heights across the view, so the surface plane is clipped exactly at the moving water line.
+    Texture2D waveTex;
+    float[] waveRow;
+    void UpdateWaveTexture(float left, float width)
+    {
+        WaterSurface ws = WaterSurface.Active;
+        if (ws == null) { planeMat.SetVector("_WaveRange", new Vector4(left, width, 0f, 0f)); return; }
+        const int N = 512;
+        if (waveTex == null)
+        {
+            waveTex = new Texture2D(N, 1, TextureFormat.RFloat, false, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            waveRow = new float[N];
+        }
+        for (int i = 0; i < N; i++) waveRow[i] = ws.HeightAt(left + width * (i + 0.5f) / N);
+        waveTex.SetPixelData(waveRow, 0);
+        waveTex.Apply(false);
+        planeMat.SetTexture("_WaveTex", waveTex);
+        planeMat.SetVector("_WaveRange", new Vector4(left, width, 1f, 0f));
     }
 
     // Same maths as GodRays.shader (defaults: slant 0.25, density 7, speed 0.15, falloff 1.6), so the
