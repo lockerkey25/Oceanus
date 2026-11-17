@@ -24,6 +24,8 @@ public class WaterFX : MonoBehaviour
     public float foamWidth = 0.06f;
     [Tooltip("Foam edge pixel size in world units (0 = smooth).")]
     public float foamPixel = 1f / 30f;
+    [Tooltip("Smooth, wavy foam line instead of pixel steps (playtest: waves should look wavy, not boxy). Overrides Foam Pixel.")]
+    public bool smoothWaves = true;
     [Tooltip("Needs the 2D Renderer's 'Camera Sorting Layer Texture' (set by the setup menu). 0 = off.")]
     [Range(0f, 0.02f)] public float refraction = 0.004f;
     public bool refractionAvailable = false;
@@ -273,7 +275,7 @@ public class WaterFX : MonoBehaviour
         surfaceMat.SetFloat("_StripHeight", stripHeight);
         surfaceMat.SetFloat("_Scatter", scatter);
         surfaceMat.SetFloat("_FoamWidth", foamWidth);
-        surfaceMat.SetFloat("_FoamPixel", foamPixel);
+        surfaceMat.SetFloat("_FoamPixel", smoothWaves ? 0f : foamPixel);
         surfaceMat.SetFloat("_Refraction", refractionAvailable ? refraction : 0f);
     }
 }

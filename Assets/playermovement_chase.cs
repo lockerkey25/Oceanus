@@ -1,7 +1,7 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-public class PlayerMovement_chase : MonoBehaviour, IDashCooldown
+public class PlayerMovement_chase : MonoBehaviour, IDashCooldown, INetCatchable
 {
     public float speed = 2f;
 
@@ -140,6 +140,12 @@ public class PlayerMovement_chase : MonoBehaviour, IDashCooldown
     public float Radius => TerrainBlocker.RadiusOf(this);
     public bool IsDashing => dashTimer > 0f;
 
+    // Caught in a fishing net (NetTrap): while set, WASD and Space do nothing and the net
+    // decides where the fish is. Null = free.
+    [System.NonSerialized] public System.Func<Vector2, Vector2> heldInNet;
+    public System.Func<Vector2, Vector2> HeldInNet { get => heldInNet; set => heldInNet = value; }
+    public bool InputEnabled => inputEnabled;
+
     // NEW: how much dash cooldown is left, for the cooldown bar (1 = just dashed, 0 = ready)
     public float DashCooldownFraction
     {
@@ -210,12 +216,15 @@ public class PlayerMovement_chase : MonoBehaviour, IDashCooldown
 
         Vector3 move = Vector3.zero;
 
-        if (inputEnabled)
+        if (inputEnabled && heldInNet == null)
         {
-            if (keyboard.wKey.isPressed) move.y += 1;
-            if (keyboard.sKey.isPressed) move.y -= 1;
-            if (keyboard.dKey.isPressed) move.x += 1;
-            if (keyboard.aKey.isPressed) move.x -= 1;
+            if (keyboard.wKey.isPressed || keyboard.upArrowKey.isPressed) move.y += 1;
+            if (keyboard.sKey.isPressed || keyboard.downArrowKey.isPressed) move.y -= 1;
+            if (keyboard.dKey.isPressed || keyboard.rightArrowKey.isPressed) move.x += 1;
+            if (keyboard.aKey.isPressed || keyboard.leftArrowKey.isPressed) move.x -= 1;
+            if (move.y > 0f && move.y > 1f) move.y = 1f;
+            if (move.x > 1f) move.x = 1f; if (move.x < -1f) move.x = -1f;
+            if (move.y < -1f) move.y = -1f;
         }
 
         move = move.normalized; // keeps diagonals from being faster
@@ -233,7 +242,7 @@ public class PlayerMovement_chase : MonoBehaviour, IDashCooldown
 
         // Press Space to dash. It goes the way you're steering (WASD), or straight
         // ahead in the direction the fish is facing if no direction is held.
-        bool dashInput = inputEnabled && dashEnabled && keyboard.spaceKey.wasPressedThisFrame;
+        bool dashInput = inputEnabled && heldInNet == null && dashEnabled && keyboard.spaceKey.wasPressedThisFrame;
 
         if (dashInput) dashBufferTimer = dashBufferTime;
         else dashBufferTimer -= Time.deltaTime;
@@ -241,7 +250,7 @@ public class PlayerMovement_chase : MonoBehaviour, IDashCooldown
         bool dashWanted = dashBufferTimer > 0f;
         if (dashWanted && cooldownTimer <= 0f)
         {
-            dashDirection = move != Vector3.zero ? move : new Vector3(facing, 0f, 0f);
+            dashDirection = DashDirectionFor(move);
             dashTimer = dashDuration;
             cooldownTimer = dashCooldown;
             cooldownMax = dashCooldown;
@@ -256,7 +265,7 @@ public class PlayerMovement_chase : MonoBehaviour, IDashCooldown
         {
             // Second dash of the pair. The wait before the next pair is two cooldowns counted
             // from the first dash, so dashes per second stay the same as with a single dash.
-            dashDirection = move != Vector3.zero ? move : new Vector3(facing, 0f, 0f);
+            dashDirection = DashDirectionFor(move);
             dashTimer = dashDuration;
             cooldownTimer += dashCooldown;
             cooldownMax = cooldownTimer;
@@ -305,9 +314,10 @@ public class PlayerMovement_chase : MonoBehaviour, IDashCooldown
                 // Underwater: full-speed dash in the (possibly steered) direction.
                 velocity = dashDirection * dashSpeed;
 
-                // If gravity is on, tame the upward part of the dash so breaching
-                // the surface doesn't rocket the fish sky-high.
-                if (enableGravityAboveWater && velocity.y > 0f)
+                // If gravity is on, tame the upward part of the dash so breaching the surface doesn't
+                // rocket the fish sky-high, but only close to the surface (deeper down an upward dash
+                // used to be cut in half too, so it looked like the dash didn't fire).
+                if (enableGravityAboveWater && velocity.y > 0f && basePosition.y > surfaceY - 0.8f)
                     velocity.y *= airDashUpwardScale;
             }
             dashTimer -= Time.deltaTime;
@@ -347,6 +357,15 @@ public class PlayerMovement_chase : MonoBehaviour, IDashCooldown
         basePosition += (Vector3)step;
         ApplyScreenLimit(previousX);
 
+        // Held in a net: it pins the fish where it was caught (and pulls it along if dragged).
+        if (heldInNet != null)
+        {
+            Vector2 held = heldInNet(basePosition);
+            basePosition = new Vector3(held.x, held.y, basePosition.z);
+            velocity = Vector3.zero;
+            dashTimer = 0f;
+        }
+
         if (constrainPosition != null)
         {
             Vector2 kept = constrainPosition(basePosition);
@@ -359,6 +378,20 @@ public class PlayerMovement_chase : MonoBehaviour, IDashCooldown
 
         UpdateTilt();
     }
+
+    // Which way a dash goes. Holding only up or down used to dash straight up/down: half speed
+    // upward, blocked by the floor downward, and useless against a lunge (which comes from the
+    // side), so it felt like the dash didn't fire. Now a vertical dash also carries the fish
+    // forward, diagonally, so it always visibly dashes and can clear the bite.
+    Vector3 DashDirectionFor(Vector3 move)
+    {
+        if (move == Vector3.zero) return new Vector3(facing, 0f, 0f);
+        if (Mathf.Abs(move.x) < 0.1f) return new Vector3(facing * verticalDashForward, move.y, 0f).normalized;
+        return move;
+    }
+
+    [Tooltip("A dash while holding only up/down also goes this much forward (0 = straight up/down).")]
+    public float verticalDashForward = 0.9f;
 
     // Keeps the fish within the left part of the screen unless it's dashing
     void ApplyScreenLimit(float previousX)

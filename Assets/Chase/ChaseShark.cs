@@ -68,6 +68,9 @@ public class ChaseShark : MonoBehaviour
     [Range(0f, 1f)] public float minReachFraction = 0.6f;
     [Tooltip("How far past the fish a normal lunge aims.")]
     public float overshoot = 0.4f;
+    [Tooltip("Playtest fix: the bite lands exactly where the fish is (the X is always on the fish), with no minimum\n" +
+             "reach or overshoot, so swimming or dashing forward always dodges it, even close to the shark.")]
+    public bool aimAtFish = true;
 
     [Header("Exit")]
     public float exitAcceleration = 9f;
@@ -224,6 +227,7 @@ public class ChaseShark : MonoBehaviour
     float PredictReach()
     {
         float fishReach = player.transform.position.x - chaseCamera.Left;
+        if (aimAtFish && float.IsNaN(lunge.overshoot)) return fishReach;
         float over = float.IsNaN(lunge.overshoot) ? overshoot : lunge.overshoot;
         float to = fishReach + over;
         if (!lunge.ignoreMaxReach) to = ClampToReach(to);
@@ -410,10 +414,14 @@ public class ChaseShark : MonoBehaviour
                     // Commit: from here the height is locked (unless tracking), so the
                     // player can dodge up or down, or dash past the aim point.
                     float fishReach = player.transform.position.x - chaseCamera.Left;
-                    float over = float.IsNaN(lunge.overshoot) ? overshoot : lunge.overshoot;
-                    lungeTo = fishReach + over;
-                    if (!lunge.ignoreMaxReach) lungeTo = ClampToReach(lungeTo);
-                    lungeTo = Mathf.Max(lungeTo, cruiseReach + 0.8f);
+                    if (aimAtFish && float.IsNaN(lunge.overshoot)) lungeTo = fishReach;   // exactly where the fish was: dodgeable
+                    else
+                    {
+                        float over = float.IsNaN(lunge.overshoot) ? overshoot : lunge.overshoot;
+                        lungeTo = fishReach + over;
+                        if (!lunge.ignoreMaxReach) lungeTo = ClampToReach(lungeTo);
+                        lungeTo = Mathf.Max(lungeTo, cruiseReach + 0.8f);
+                    }
                     lungeFrom = reach;
                     lungeY = y;
                     NextPhase(Phase.Surge);

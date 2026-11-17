@@ -22,6 +22,16 @@ public class ChaseCamera : MonoBehaviour
     [Tooltip("Current scroll speed in units per second. Set by the ChaseDirector.")]
     public float speed;
 
+    [Header("Follow the fish (playtest: the camera should move with the scene)")]
+    [Tooltip("How much the camera rises and dips with the fish (0 = fixed height, 1 = fully centred on it).")]
+    [Range(0f, 1f)] public float followFish = 0.35f;
+    [Tooltip("Seconds to catch up. Higher = floatier.")]
+    public float followTime = 0.45f;
+    [Tooltip("The top of the screen never goes above this (keeps a strip of sky, not a sky full of nothing).")]
+    public float maxTop = 5.2f;
+    private Transform fish;
+    private float followY, followVel;
+
     [Header("Close-up")]
     [Tooltip("0 = normal chase framing, 1 = centered on Focus Point (used for the intro close-up).")]
     [Range(0f, 1f)] public float focusWeight;
@@ -55,6 +65,13 @@ public class ChaseCamera : MonoBehaviour
     void Update()
     {
         baseX += speed * Time.deltaTime;
+        if (followFish > 0f)
+        {
+            if (fish == null) { var p = FindAnyObjectByType<PlayerMovement_chase>(); if (p != null) fish = p.transform; }
+            float want = fish != null ? (fish.position.y - baseY) * followFish : 0f;
+            followY = Mathf.SmoothDamp(followY, want, ref followVel, Mathf.Max(0.05f, followTime), Mathf.Infinity, Time.deltaTime);
+        }
+        else followY = 0f;
 
         float realDt = Time.unscaledDeltaTime;
         cam.orthographicSize = Mathf.SmoothDamp(cam.orthographicSize, size, ref zoomVelocity,
@@ -77,7 +94,8 @@ public class ChaseCamera : MonoBehaviour
     void Frame()
     {
         float h = cam.orthographicSize;
-        Vector2 c = new Vector2(baseX, Mathf.Max(baseY, minBottom + h));
+        float y = Mathf.Min(baseY + followY, maxTop - h);           // gentle follow, but keep the sky strip
+        Vector2 c = new Vector2(baseX, Mathf.Max(y, minBottom + h));
         if (focusWeight > 0f)
         {
             Vector2 f = new Vector2(focusPoint.x, Mathf.Max(focusPoint.y, minBottom + h));

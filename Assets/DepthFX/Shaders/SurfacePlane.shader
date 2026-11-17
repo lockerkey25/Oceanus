@@ -27,6 +27,8 @@ Shader "Oceanus/DepthFX/SurfacePlane"
         _BelowFade ("Fade Below Horizon (0 = opaque)", Range(0,1)) = 0
         _Drift ("Drift (world/sec)", Float) = 0
         _WaterFog ("Underwater Fog (0 = none)", Range(0,1)) = 0
+        _Warp ("Wave Warp (makes the art undulate)", Range(0,0.2)) = 0
+        _Smooth ("Smooth Sampling (0 = pixel)", Float) = 0
         _CamPos ("Camera XY (set by script)", Vector) = (0,0,0,0)
         _SurfaceY ("Surface Y (set by script)", Float) = 3
         _WaveTex ("Wave Heights (set by script)", 2D) = "black" {}
@@ -46,7 +48,7 @@ Shader "Oceanus/DepthFX/SurfacePlane"
             TEXTURE2D(_MainTex); SamplerState sampler_point_clamp;
             TEXTURE2D(_WaveTex); SamplerState sampler_linear_clamp;
             CBUFFER_START(UnityPerMaterial)
-                float4 _UVRect; float _HasTex; float _BandFrac; float _TileW; float _BandCurve; float _BelowFade; float _Drift; float _WaterFog;
+                float4 _UVRect; float _HasTex; float _BandFrac; float _TileW; float _BandCurve; float _BelowFade; float _Drift; float _WaterFog; float _Warp; float _Smooth;
                 half4 _UnderColor; half4 _TopColor; half4 _HorizonColor;
                 float _Far; float _Ripple; float _RippleSpeed; float _Pixel; float4 _CamPos; float _SurfaceY; float4 _WaveRange;
             CBUFFER_END
@@ -70,7 +72,12 @@ Shader "Oceanus/DepthFX/SurfacePlane"
                 float vTop = _UVRect.y + _UVRect.w;
                 float v = vTop - saturate(t) * _UVRect.w * _BandFrac;
                 v = clamp(v, _UVRect.y + 0.5 / 1024, vTop - 0.5 / 1024);
-                return SAMPLE_TEXTURE2D(_MainTex, sampler_point_clamp, float2(u, v));
+                // gentle animated warp so the waves undulate instead of sitting as rigid pixel shards
+                float w = _Warp * _UVRect.w;
+                u = _UVRect.x + frac((u - _UVRect.x) / _UVRect.z + sin(t * 18 + _Time.y * 1.1) * _Warp * 0.15) * _UVRect.z;
+                v = clamp(v + sin(X / _TileW * 25 + _Time.y * 1.7) * w * 0.25, _UVRect.y + 0.5 / 1024, _UVRect.y + _UVRect.w - 0.5 / 1024);
+                return _Smooth > 0.5 ? SAMPLE_TEXTURE2D(_MainTex, sampler_linear_clamp, float2(u, v))
+                                     : SAMPLE_TEXTURE2D(_MainTex, sampler_point_clamp, float2(u, v));
             }
 
             half4 frag (V i) : SV_Target

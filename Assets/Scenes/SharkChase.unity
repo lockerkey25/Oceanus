@@ -4835,6 +4835,7 @@ MonoBehaviour:
   tintShader: {fileID: 4800000, guid: c9bc83d85a3374921b72f74aaff27b5a, type: 3}
   particleShader: {fileID: 4800000, guid: b9795871dc2e240db84277ae3a882b39, type: 3}
   planeShader: {fileID: 4800000, guid: 6c821c73f45044d41af41ea22830b91b, type: 3}
+  occluderShader: {fileID: 0}
   surfaceY: 3.15
   floorY: -10
   waterColor: {r: 0.08, g: 0.42, b: 0.62, a: 1}
@@ -4884,6 +4885,14 @@ MonoBehaviour:
   raysSource: {x: 0.62, y: 1.25}
   raysFanWidth: 0.9
   raysSourceGlow: 0
+  raysWaveFocus: 12
+  raysPixel: 0.033333335
+  rayShadows: 1
+  rayShadowDensity: 7
+  shadowMaskHeight: 180
+  occluderColliders:
+  - Rock Collider
+  planeWaterFog: 0
   globalLightScale: 1
   spotLight: 0
   spotIntensity: 1.4

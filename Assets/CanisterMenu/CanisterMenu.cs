@@ -116,12 +116,14 @@ public class CanisterMenu : MonoBehaviour
 
     [Header("Dramatic light (applied to Depth FX when the menu starts)")]
     public bool dramaticLight = true;
-    [Range(0f, 2f)] public float rayStrength = 0.95f;
-    [Range(0f, 1.5f)] public float sceneLight = 0.5f;
+    [Range(0f, 2f)] public float rayStrength = 0.7f;
+    [Range(0f, 1.5f)] public float sceneLight = 0.85f;
     [Range(0f, 4f)] public float spotStrength = 1.6f;
     public Vector2 lightSource = new Vector2(0.42f, 1.25f);
     [Tooltip("Lightens the backdrop's water (0 = the original deep blue).")]
-    [Range(0f, 1f)] public float backgroundLighten = 0.4f;
+    [Range(0f, 1f)] public float backgroundLighten = 0.6f;
+    [Tooltip("How far the water surface is above the top of the screen (world units). More = deeper, less surface.")]
+    public float surfaceAbove = 2.2f;
 
     // ------------------------------------------------------------------ runtime
     MenuSelector selector;
@@ -140,7 +142,7 @@ public class CanisterMenu : MonoBehaviour
 
     // body painting (the base colours are fixed; the rust layer is sampled round the cylinder as it turns)
     const int BodyW = 184, BodyH = (int)TexH, RustW = 256, RustH = 128;
-    Texture2D bodyTex;
+    Texture2D bodyTex, bodyNormal;
     Color32[] bodyPx;
     Color[] baseCol;        // colour before rust and shading
     float[] baseShade;
@@ -172,14 +174,17 @@ public class CanisterMenu : MonoBehaviour
         if (fx != null)
         {
             fx.godRays = true; fx.raysFan = true; fx.raysIntensity = rayStrength; fx.raysDepthFade = 0f;
-            fx.raysSource = lightSource; fx.raysFanWidth = 0.95f; fx.raysSourceGlow = 0.35f;
+            fx.raysSource = lightSource; fx.raysFanWidth = 0.95f; fx.raysSourceGlow = 0.15f;
             fx.globalLightScale = sceneLight; fx.spotLight = true; fx.spotIntensity = spotStrength;
             fx.caustics = true; fx.causticsIntensity = 0.12f; fx.marineSnow = false; fx.parallaxRidges = false; fx.foregroundKelp = false;
             fx.surfacePlane = true; fx.planeSortingLayer = sortingLayer; fx.planeOrder = sortingOrder - 29;   // just over the backdrop's water
-            fx.planeBelowFade = 0.25f; fx.planeDrift = 0.15f; fx.maxTint = 0.3f; fx.diverLight = false; fx.raysLightFish = false;
+            fx.planeBelowFade = 0.25f; fx.planeDrift = 0.15f; fx.maxTint = 0.12f; fx.diverLight = false; fx.raysLightFish = false;
         }
         WaterSurface ws = FindAnyObjectByType<WaterSurface>(FindObjectsInactive.Include);
-        if (ws != null && mc != null) { ws.restY = mc.transform.position.y + mc.orthographicSize + 0.3f; ws.showTint = false; }
+        // Deeper in the water: the surface sits well above the screen, and underwater fog swallows the far
+        // part of it, so the menu shows less surface and the can reads as properly submerged.
+        if (ws != null && mc != null) { ws.restY = mc.transform.position.y + mc.orthographicSize + surfaceAbove; ws.showTint = false; }
+        if (fx != null) { fx.planeWaterFog = 0.15f; fx.rayShadows = true; fx.rayShadowDensity = 3.5f; fx.shadowMaskHeight = 240; fx.raysPixel = 1f / 30f; fx.raysWaveFocus = 14f; }
         // These are saved switched OFF in this scene; without them there is no light at all. Water Surface
         // first (Depth FX reads its art and height), then the effects.
         if (ws != null && !ws.gameObject.activeSelf) ws.gameObject.SetActive(true);
@@ -212,6 +217,7 @@ public class CanisterMenu : MonoBehaviour
         if (selector != null) selector.enabled = true;
         for (int i = transform.childCount - 1; i >= 0; i--) Destroy(transform.GetChild(i).gameObject);
         bands.Clear(); bubbles.Clear(); bandHighlights.Clear();
+        if (body != null) DepthFX.RemoveOccluder(body);
         MenuAquarium aq = GetComponent<MenuAquarium>();
         if (aq != null) Destroy(aq);
         bigTitle = null; box = null; pointer = null; fish = null; fishImage = null; paintedSelected = -1;
@@ -255,7 +261,8 @@ public class CanisterMenu : MonoBehaviour
         glow.transform.localScale = new Vector3(radius * 3.6f, height * 1.35f, 1f);
 
         body = NewSprite("Body", MakeBodySprite(), sortingOrder);
-        body.transform.localScale = new Vector3(radius * 2f, height * BodyW / (float)BodyH, 1f);   // sprite is 1 unit wide, BodyH / BodyW tall
+        body.transform.localScale = new Vector3(radius * 2f, height * BodyW / (float)BodyH, 1f);
+        DepthFX.AddOccluder(body);   // the can blocks the god rays: a shadow shaft falls behind it   // sprite is 1 unit wide, BodyH / BodyW tall
 
         // (No coloured band behind the selected option any more: the paint itself shows it.)
 
@@ -333,7 +340,7 @@ public class CanisterMenu : MonoBehaviour
     {
         GameObject g = new GameObject(name);
         g.transform.SetParent(root, false);
-        SpriteRenderer r = g.AddComponent<SpriteRenderer>();
+        SpriteRenderer r = LitSprites.Apply(g.AddComponent<SpriteRenderer>());   // lit: reacts to 2D lights
         r.sprite = s;
         r.sortingLayerName = sortingLayer;
         r.sortingOrder = order;
@@ -536,7 +543,7 @@ public class CanisterMenu : MonoBehaviour
             nextBubble = now + Random.Range(0.3f, 1.1f) * (1f - 0.5f * hover);
             GameObject g = new GameObject("Bubble");
             g.transform.SetParent(transform, false);
-            SpriteRenderer r = g.AddComponent<SpriteRenderer>();
+            SpriteRenderer r = LitSprites.Apply(g.AddComponent<SpriteRenderer>());   // lit: reacts to 2D lights
             r.sprite = bubbleSprite; r.sortingLayerName = sortingLayer; r.sortingOrder = sortingOrder + 3;
             g.transform.localScale = Vector3.one * Random.Range(0.05f, 0.15f) * height / 4f;
             g.transform.position = root.TransformPoint(new Vector3(Random.Range(-0.8f, 0.8f) * radius, height * 0.47f, 0f));
@@ -569,47 +576,78 @@ public class CanisterMenu : MonoBehaviour
         // Divider rings: half way between each row of text and the next.
         var lines = new List<float>();
         if (dividerLines) for (int k = logoOnCan ? 0 : 1; k + 1 < bands.Count; k++) lines.Add((bands[k].y0 + bands[k + 1].y1) * 0.5f);
-        // Under water for a while: the bare tin has gone dull and the printed label has faded.
+        // A real tin, not a plain tube: rolled lips that stick out at the top and bottom, a tapered neck
+        // under them, raised beads (the painted rings sit on them), and a dent on one side. Its shape also
+        // becomes a normal map, so the 2D lights shade it.
         Color tin = metalColor;   // grey metal; the rust is painted over it
+        Color32[] nrm = new Color32[W * H];
+        float HalfW(float v, float side)
+        {
+            float av = Mathf.Abs(v);
+            float hw = 0.93f;
+            hw -= 0.035f * Smooth(0.36f, 0.43f, av) ;                                  // neck tapers in
+            hw = Mathf.Lerp(hw, 1f, Smooth(0.432f, 0.448f, av));                      // rolled lip sticks out
+            foreach (float lv in lines) hw += 0.028f * Mathf.Exp(-Mathf.Pow((v - lv) / 0.011f, 2f));   // beads
+            hw -= 0.045f * Smooth(0.15f, 0.75f, side) * Mathf.Exp(-Mathf.Pow((v + 0.16f) / 0.07f, 2f));   // dent, easing in on the right
+            return hw;
+        }
         for (int y = 0; y < H; y++)
             for (int x = 0; x < W; x++)
             {
                 int i = y * W + x;
                 float u = (x + 0.5f) / W * 2f - 1f;
-                float ex = Mathf.Sqrt(Mathf.Max(0f, 1f - u * u));
+                float v0 = (y + 0.5f) / H - 0.5f;
+                float hw = HalfW(v0, u);
+                float uL = u / hw;                                       // across this slice of the can
+                float ex = Mathf.Sqrt(Mathf.Max(0f, 1f - uL * uL));
                 float top = H - 1 - ell + ex * ell, bot = ell - ex * ell;
-                if (y < bot || y > top) { pxKind[i] = 0; continue; }
+                if (Mathf.Abs(uL) > 1f || y < bot || y > top) { pxKind[i] = 0; continue; }
 
                 // can-space y of this pixel, with the bands bowed by the cylinder (front lower than edges)
                 float v = (y + ex * ell) / H - 0.5f;
-                Color col = tin;   // bare metal all the way down: the options are painted straight onto it
-                if (Mathf.Abs(v - 0.455f) < 0.006f || Mathf.Abs(v + 0.455f) < 0.006f) col = Color.Lerp(tin, Color.black, 0.35f); // rolled rims
-
-                float shade = 0.5f + 0.5f * ex + 0.3f * Mathf.Exp(-Mathf.Pow((u + 0.38f) / 0.16f, 2f)) - 0.2f * Mathf.Pow(Mathf.Abs(u), 6f);
+                float av = Mathf.Abs(v);
+                Color col = tin;
+                // surface slope from the profile (for the normal): radius growing upward tilts the surface down
+                float dhw = (HalfW(v + 0.004f, u) - HalfW(v - 0.004f, u)) / 0.008f;
+                float shade = 0.72f + 0.28f * ex + 0.22f * Mathf.Exp(-Mathf.Pow((uL + 0.38f) / 0.13f, 2f)) - 0.15f * Mathf.Pow(Mathf.Abs(uL), 6f);
+                shade -= 0.12f * Smooth(0.40f, 0.44f, av) * (1f - Smooth(0.445f, 0.46f, av));   // shadow tucked under each lip
+                if (av > 0.448f) { col = Color.Lerp(tin, Color.white, 0.12f); shade += 0.06f; }   // bright rolled metal
+                if (Mathf.Abs(uL + 0.52f) < 0.035f && av < 0.43f) shade += 0.18f;                 // a crisp sheen line
+                Vector3 n = new Vector3(uL, -dhw * 2.2f, ex * 0.9f + 0.1f);
                 byte kind = 1;
 
                 float dy = (y - (H - 1 - ell)) / ell;   // lid
-                if (u * u + dy * dy <= 1f)
+                if (uL * uL + dy * dy <= 1f)
                 {
                     kind = 2;
                     col = Color.Lerp(tin, Color.white, 0.2f);
-                    float r2 = u * u + dy * dy;
+                    float r2 = uL * uL + dy * dy;
                     shade = r2 > 0.82f ? 0.65f : (r2 > 0.7f ? 1.05f : 0.85f + 0.12f * dy);
+                    n = r2 > 0.82f ? new Vector3(uL, dy, 0.6f) : new Vector3(0f, 0.55f, 0.85f);
+                    // pull-tab: a little ring and its rivet, off centre
+                    float tu = (uL - 0.18f) / 0.22f, tv = (dy + 0.05f) / 0.42f, tr = Mathf.Sqrt(tu * tu + tv * tv);
+                    if (tr < 1f && tr > 0.55f) { col = Color.Lerp(tin, Color.white, 0.35f); shade = 0.95f + 0.1f * tv; n = new Vector3(tu * 0.5f, tv * 0.5f + 0.3f, 0.8f); }
+                    if (Mathf.Abs(uL + 0.02f) < 0.06f && Mathf.Abs(dy + 0.05f) < 0.16f) { col = Color.Lerp(tin, Color.black, 0.25f); shade = 0.8f; }
                     if (rusty)
                     {   // rust on the lid: a ring in the rolled edge and a few blotches (it doesn't turn)
-                        float ln = VNoise(u * 4f + 9f, dy * 3f + 2f, 64, 31) + (r2 > 0.6f ? 0.28f : 0f);
+                        float ln = VNoise(uL * 4f + 9f, dy * 3f + 2f, 64, 31) + (r2 > 0.6f ? 0.28f : 0f);
                         float lr = Mathf.Round(Smooth(0.62f - 0.25f * rustCoverage, 0.82f - 0.25f * rustCoverage, ln) * 3f) / 3f;
-                        col = Color.Lerp(col, VNoise(u * 9f, dy * 9f, 64, 7) > 0.5f ? rustMid : rustDark, lr * 0.9f);
+                        col = Color.Lerp(col, VNoise(uL * 9f, dy * 9f, 64, 7) > 0.5f ? rustMid : rustDark, lr * 0.9f);
                     }
                 }
-                if (Mathf.Abs(u) > 0.975f || y - bot < 2.5f || top - y < 2.5f) kind |= 4;
+                if (Mathf.Abs(uL) > 0.965f || y - bot < 2.5f || top - y < 2.5f) kind |= 4;
                 baseCol[i] = col; baseShade[i] = shade; pxKind[i] = kind;
-                pxTheta[i] = Mathf.Asin(Mathf.Clamp(u, -1f, 1f)) * Mathf.Rad2Deg; pxV[i] = v;
-                if (kind == 1) foreach (float lv in lines) if (Mathf.Abs(v - lv) < 1.1f / H) pxLine[i] = true;
+                pxTheta[i] = Mathf.Asin(Mathf.Clamp(uL, -1f, 1f)) * Mathf.Rad2Deg; pxV[i] = v;
+                if ((kind & 3) == 1) foreach (float lv in lines) if (Mathf.Abs(v - lv) < 1.1f / H) pxLine[i] = true;
+                n.Normalize();
+                nrm[i] = new Color(n.x * 0.5f + 0.5f, n.y * 0.5f + 0.5f, n.z * 0.5f + 0.5f, 1f);
             }
+        bodyNormal = new Texture2D(W, H, TextureFormat.RGBA32, false, true) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, name = "Canister Normal" };
+        bodyNormal.SetPixels32(nrm); bodyNormal.Apply();
         if (rusty) BuildRust();
         PaintBody();
-        return Sprite.Create(bodyTex, new Rect(0, 0, W, H), new Vector2(0.5f, 0.5f), W, 0, SpriteMeshType.FullRect);
+        return Sprite.Create(bodyTex, new Rect(0, 0, W, H), new Vector2(0.5f, 0.5f), W, 0, SpriteMeshType.FullRect,
+                             Vector4.zero, false, new[] { new SecondarySpriteTexture { name = "_NormalMap", texture = bodyNormal } });
     }
 
     // The rust, unrolled: x goes once round the can, y from the bottom to the top. It covers the can
@@ -634,6 +672,20 @@ public class CanisterMenu : MonoBehaviour
                 rustTone[i, j] = VNoise(th * 22f, vy * 18f, 22, 57);
                 if (r > 0.25f && Hash(i, j, 3) > 0.988f) rustExtra[i, j] = 4;                                   // pits
                 else if (v < -0.24f && VNoise(th * 18f, vy * 22f, 18, 77) * Mathf.Clamp01((-0.24f - v) / 0.16f) > 0.42f) rustExtra[i, j] = 3;   // algae
+            }
+        }
+        // a torn, faded paper label still stuck round part of the back (comes round as the can turns)
+        for (int i = 0; i < RustW; i++)
+        {
+            float th = i / (float)RustW;
+            if (th < 0.52f || th > 0.86f) continue;
+            for (int j = 0; j < RustH; j++)
+            {
+                float v = j / (float)(RustH - 1) - 0.5f;
+                float tear = 0.05f * VNoise(th * 40f, 1.5f, 40, 17) + 0.04f * VNoise(th * 90f, 3.5f, 90, 19);
+                float edgeL = Smooth(0.52f, 0.56f + 0.03f * VNoise(v * 20f, 2f, 20, 23), th) * Smooth(0.86f, 0.82f - 0.03f * VNoise(v * 20f, 5f, 20, 29), th);
+                if (v > -0.30f + tear && v < 0.06f - tear && edgeL > 0.5f && rustMap[i, j] < 0.75f)
+                    rustExtra[i, j] = Mathf.Abs(v + 0.12f) < 0.025f ? (byte)8 : (byte)7;   // paper, with a faded stripe
             }
         }
         // barnacles and dark mussels, crowding the rims and scattered over the sides
@@ -690,6 +742,8 @@ public class CanisterMenu : MonoBehaviour
                     case 4: col = pit; break;
                     case 5: col = new Color(0.10f, 0.13f, 0.20f); break;   // mussel shell
                     case 6: col = new Color(0.05f, 0.07f, 0.12f); break;   // its dark edge
+                    case 7: col = Color.Lerp(new Color(0.86f, 0.82f, 0.70f), col, 0.25f); break;   // faded label paper
+                    case 8: col = new Color(0.30f, 0.62f, 0.64f); break;                            // its faded stripe
                 }
             }
             if (hb != null && (pxKind[i] & 3) == 1 && pxV[i] >= hb.y0 && pxV[i] <= hb.y1)

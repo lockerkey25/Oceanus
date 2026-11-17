@@ -98,6 +98,7 @@ public static class PrototypeSetup
         fx.tintShader = Shader.Find("Oceanus/DepthFX/DepthTint");
         fx.particleShader = Shader.Find("Oceanus/DepthFX/SoftParticle");
         fx.planeShader = Shader.Find("Oceanus/DepthFX/SurfacePlane");
+        fx.occluderShader = Shader.Find("Oceanus/DepthFX/Occluder");
         // Shared look (re-running this menu resets these): perspective surface on, blurry ridges and
         // white specks off (they read like microplastics), softer light.
         fx.surfacePlane = true; fx.planeUsesWaterArt = true; fx.parallaxRidges = false; fx.marineSnow = false;
@@ -140,14 +141,15 @@ public static class PrototypeSetup
                     }
                 }
                 break;
+            // The story goes deeper as it goes on: each stage a little darker (Global Light 2D scale).
             case "SharkChase":   // keep the chase readable: no foreground kelp
                 fx.ridgesFollowView = true; fx.ridgeViewTops = new[] { 0.35f, 0.24f, 0.12f };
                 fx.mouseParallax = 0f; fx.floorY = -10f; fx.maxTint = 0.3f;
-                fx.diverLight = false; fx.foregroundKelp = false;
+                fx.diverLight = false; fx.foregroundKelp = false; fx.globalLightScale = 1f;   // first stage: bright blue water
                 break;
             default:   // Reef: world depths, everything on
                 fx.ridgesFollowView = false; fx.mouseParallax = 0f; fx.floorY = -23f; fx.maxTint = 0.75f;
-                fx.diverLight = true; fx.foregroundKelp = false;
+                fx.diverLight = true; fx.foregroundKelp = false; fx.globalLightScale = 0.85f;   // deeper: a bit darker
                 break;
         }
         // Player fish shading: make its normal maps if they don't exist yet.
@@ -336,6 +338,8 @@ public static class PrototypeSetup
             can.dramaticLight = true;
             EditorUtility.SetDirty(can);
         }
+        foreach (DepthFX d in Object.FindObjectsByType<DepthFX>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        { d.occluderShader = Shader.Find("Oceanus/DepthFX/Occluder"); EditorUtility.SetDirty(d); }
         // Depth FX / Water Surface / Water FX were saved switched off here: switch them on.
         foreach (DepthFX d in Object.FindObjectsByType<DepthFX>(FindObjectsInactive.Include, FindObjectsSortMode.None)) d.gameObject.SetActive(true);
         foreach (WaterSurface w in Object.FindObjectsByType<WaterSurface>(FindObjectsInactive.Include, FindObjectsSortMode.None)) w.gameObject.SetActive(true);

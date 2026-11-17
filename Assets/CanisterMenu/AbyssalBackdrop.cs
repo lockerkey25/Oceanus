@@ -248,7 +248,7 @@ public class AbyssalBackdrop : MonoBehaviour
     {
         GameObject g = new GameObject(name);
         g.transform.SetParent(parent != null ? parent : root, false);
-        SpriteRenderer r = g.AddComponent<SpriteRenderer>();
+        SpriteRenderer r = LitSprites.Apply(g.AddComponent<SpriteRenderer>());   // lit: reacts to 2D lights
         r.sprite = s; r.sortingLayerName = sortingLayer; r.sortingOrder = baseOrder + order * 2;   // steps of two leave room for a detail on top
         if (parent == null && depth > 0f) layers.Add(new Layer { t = g.transform, depth = depth });
         return r;

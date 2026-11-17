@@ -27,6 +27,17 @@ public class FishHealth : MonoBehaviour
     [Tooltip("Seconds between each automatic HP loss.")]
     public float decayInterval = 5f;
 
+    [Tooltip("Hunger runs this many times faster while swimming (playtest feedback: moving should make you hungrier).")]
+    public float movingHungerRate = 1.35f;
+    [Tooltip("...and this fast while resting (still or barely drifting).")]
+    public float restingHungerRate = 0.55f;
+    [Tooltip("Speed (world units / s) above which the fish counts as swimming.")]
+    public float movingSpeed = 0.6f;
+    private Vector2 lastPos;
+    private float smoothSpeed;
+    /// <summary>True while the fish is swimming (hunger runs faster).</summary>
+    public bool IsSwimming => smoothSpeed > movingSpeed;
+
     [Header("Death")]
     [Tooltip("Log a message when HP hits zero. Hook your own game-over here later.")]
     public bool logOnDeath = true;
@@ -74,6 +85,7 @@ public class FishHealth : MonoBehaviour
         // Start, like the HP bar, always see a full bar instead of 0.
         currentHealth = maxHealth;
         decayTimer = decayInterval + firstBiteGrace;   // a gentle start: the first bite is later
+        lastPos = transform.position;
         reefPlayer = GetComponent<PlayerMovement>();
         chasePlayer = GetComponent<PlayerMovement_chase>();
         if (GetComponent<HpPopups>() == null) gameObject.AddComponent<HpPopups>();   // floating +/- numbers
@@ -89,8 +101,19 @@ public class FishHealth : MonoBehaviour
     {
         if (dead || !decayOverTime) return;
 
+        // How fast is the fish actually swimming? (smoothed, so a single twitch doesn't count)
+        Vector2 pos = transform.position;
+        float dt = Time.deltaTime;
+        if (dt > 0f)
+        {
+            float sp = (pos - lastPos).magnitude / dt;
+            if (sp > 50f) sp = 0f;   // teleport / respawn
+            smoothSpeed = Mathf.Lerp(smoothSpeed, sp, 1f - Mathf.Exp(-6f * dt));
+        }
+        lastPos = pos;
+
         if (!HasControl()) return;   // the hunger clock waits while the player cannot act
-        decayTimer -= Time.deltaTime;
+        decayTimer -= dt * (IsSwimming ? movingHungerRate : restingHungerRate);
         if (decayTimer <= 0f)
         {
             decayTimer += decayInterval;   // += (not =) keeps timing steady across frames

@@ -1,7 +1,7 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-public class PlayerMovement : MonoBehaviour, IDashCooldown  // NEW: lets the Dash Cooldown Bar read it
+public class PlayerMovement : MonoBehaviour, IDashCooldown, INetCatchable  // NEW: lets the Dash Cooldown Bar read it
 {
     public float speed = 2f;
 
@@ -126,6 +126,12 @@ public class PlayerMovement : MonoBehaviour, IDashCooldown  // NEW: lets the Das
     public float Radius => TerrainBlocker.RadiusOf(this);
     public bool IsDashing => dashTimer > 0f;
 
+    // Caught in a fishing net (NetTrap): while set, WASD and Space do nothing and the net
+    // decides where the fish is. Null = free.
+    [System.NonSerialized] public System.Func<Vector2, Vector2> heldInNet;
+    public System.Func<Vector2, Vector2> HeldInNet { get => heldInNet; set => heldInNet = value; }
+    public bool InputEnabled => inputEnabled;
+
     // NEW: how much dash cooldown is left, for the cooldown bar (1 = just dashed, 0 = ready)
     public float DashCooldownFraction
     {
@@ -204,7 +210,7 @@ public class PlayerMovement : MonoBehaviour, IDashCooldown  // NEW: lets the Das
 
         Vector3 move = Vector3.zero;
 
-        if (inputEnabled)
+        if (inputEnabled && heldInNet == null)
         {
             if (keyboard.wKey.isPressed) move.y += 1;
             if (keyboard.sKey.isPressed) move.y -= 1;
@@ -227,7 +233,7 @@ public class PlayerMovement : MonoBehaviour, IDashCooldown  // NEW: lets the Das
 
         // Press Space to dash. It goes the way you're steering (WASD), or straight
         // ahead in the direction the fish is facing if no direction is held.
-        bool dashInput = inputEnabled && keyboard.spaceKey.wasPressedThisFrame;
+        bool dashInput = inputEnabled && heldInNet == null && keyboard.spaceKey.wasPressedThisFrame;
 
         if (dashInput) dashBufferTimer = dashBufferTime;
         else dashBufferTimer -= Time.deltaTime;
@@ -338,6 +344,15 @@ public class PlayerMovement : MonoBehaviour, IDashCooldown  // NEW: lets the Das
         }
 
         basePosition += (Vector3)step;
+
+        // Held in a net: it pins the fish where it was caught (and pulls it along if dragged).
+        if (heldInNet != null)
+        {
+            Vector2 held = heldInNet(basePosition);
+            basePosition = new Vector3(held.x, held.y, basePosition.z);
+            velocity = Vector3.zero;
+            dashTimer = 0f;
+        }
 
         if (constrainPosition != null)
         {

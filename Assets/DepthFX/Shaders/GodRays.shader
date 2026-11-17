@@ -76,20 +76,23 @@ Shader "Oceanus/DepthFX/GodRays"
                 float t = _Time.y * _Speed;
 
                 // Where this ray came through the surface.
-                float S = _SurfaceY, xs;
+                float S = _SurfaceY, xs, ang = 0;
                 float fanMask = 1, glow = 0;
                 if (_Fan > 0.5)
                 {
                     float2 d = wp - _SourceW.xy;
-                    float k = (_SourceW.y - S) / max(1e-3, _SourceW.y - wp.y);
-                    xs = _SourceW.x + d.x * saturate(k);
-                    float ang = atan2(d.x, -d.y);
+                    // the line from this pixel through the light, carried on to the surface (works whether
+                    // the light sits above or below the surface line)
+                    float dyv = min(d.y, -1e-3);
+                    xs = _SourceW.x + d.x / dyv * (S - _SourceW.y);
+                    ang = atan2(d.x, -d.y);
                     fanMask = smoothstep(_FanWidth, _FanWidth * 0.55, abs(ang));
                     glow = _SourceGlow * exp(-length(d) / max(0.5, _QuadRect.w * 0.35));
                 }
                 else xs = wp.x + (S - wp.y) * _Slant;
 
-                float x = xs / _QuadRect.z + _ScrollX;
+                // pattern: by angle round the light (fan), or by where it crossed the surface (parallel)
+                float x = (_Fan > 0.5 ? ang * 0.55 : xs / _QuadRect.z) + _ScrollX;
                 float r = 0;
                 r += pow(saturate(sin(x * _Density * 6.2831 + t * 3.1) * 0.5 + 0.5), 6.0);
                 r += pow(saturate(sin(x * _Density * 3.7 + 1.7 - t * 2.3) * 0.5 + 0.5), 8.0) * 0.8;
@@ -109,14 +112,15 @@ Shader "Oceanus/DepthFX/GodRays"
                 {
                     float2 target = _Fan > 0.5 ? _SourceS.xy : suv + normalize(float2(_Slant * 0.6, 1)) * 1.5;
                     float occ = 0;
-                    const int N = 24;
+                    const int N = 32;
+                    float jitter = frac(sin(dot(floor(suv * 400), float2(12.9898, 78.233))) * 43758.5453);   // breaks up banding
                     for (int s = 1; s <= N; s++)
                     {
-                        float2 p = lerp(suv, target, s / (float)N);
-                        occ += SAMPLE_TEXTURE2D_LOD(_ShadowMask, sampler_point_clamp, p, 0).r * step(p.y, 1.0);
+                        float2 p = lerp(suv, target, (s - jitter) / (float)N);
+                        occ += SAMPLE_TEXTURE2D_LOD(_ShadowMask, sampler_linear_clamp, p, 0).r * step(p.y, 1.0);
                     }
                     trans = exp(-occ / N * _ShadowDensity);
-                    trans *= 1 - 0.6 * SAMPLE_TEXTURE2D_LOD(_ShadowMask, sampler_point_clamp, suv, 0).r;   // on the object itself
+                    trans *= 1 - 0.35 * SAMPLE_TEXTURE2D_LOD(_ShadowMask, sampler_linear_clamp, suv, 0).r;   // on the object itself
                 }
                 return half4(_Color.rgb, saturate(r * fade * edge * _Intensity * trans + glow * trans));
             }

@@ -114,6 +114,10 @@ public class DepthFX : MonoBehaviour
     public string[] occluderColliders = { "Rock Collider" };
     [Tooltip("Underwater fog on the surface plane: the further away (and the deeper you are), the more it fades. 0 = none.")]
     [Range(0f, 1f)] public float planeWaterFog = 0f;
+    [Tooltip("Makes the surface art undulate (playtest: waves should look wavy, not boxy). 0 = still.")]
+    [Range(0f, 0.2f)] public float planeWarp = 0.06f;
+    [Tooltip("Smooth (filtered) surface art instead of hard pixel blocks.")]
+    public bool planeSmooth = true;
     [Tooltip("Scales the scene's Global Light 2D (lower = darker, more dramatic light).")]
     [Range(0f, 1.5f)] public float globalLightScale = 1f;
     [Tooltip("A cone of real 2D light from the ray source, lighting every lit sprite under it.")]
@@ -304,7 +308,10 @@ public class DepthFX : MonoBehaviour
                 diver.intensity = 0f;
                 int[] all = new int[SortingLayer.layers.Length];
                 for (int i = 0; i < all.Length; i++) all[i] = SortingLayer.layers[i].id;
-                diver.targetSortingLayers = all;
+                // Only the fish's own sorting layer: lighting every layer made a glowing halo on the sky
+                // behind the fish whenever it jumped out of the water.
+                SpriteRenderer psr = player.GetComponentInChildren<SpriteRenderer>();
+                diver.targetSortingLayers = psr != null ? new[] { psr.sortingLayerID } : all;
                 // Use sprite normal maps (the setting is serialized-only, so set it by reflection).
                 var f = typeof(Light2D).GetField("m_NormalMapQuality", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
                 if (f != null) f.SetValue(diver, Light2D.NormalMapQuality.Accurate);
@@ -478,6 +485,8 @@ public class DepthFX : MonoBehaviour
             planeMat.SetFloat("_SurfaceY", surfaceY);
             if (raysQuad == null) UpdateWaveTexture(cp.x - w * 1.5f, w * 3f);
             planeMat.SetFloat("_WaterFog", planeWaterFog);
+            planeMat.SetFloat("_Warp", planeWarp);
+            planeMat.SetFloat("_Smooth", planeSmooth ? 1f : 0f);
             planeMat.SetFloat("_Far", planeHorizon);
             planeMat.SetColor("_UnderColor", planeUnderColor);
             planeMat.SetFloat("_Ripple", planeRippleSize);
@@ -511,7 +520,9 @@ public class DepthFX : MonoBehaviour
             float ray = raysLightFish && raysQuad != null ? RayAt(player.position, cp, w, h) * raysFishLight : 0f;
             // Light comes down the rays: sit it up and against the slant, so normal maps catch the top edge.
             diver.transform.position = player.position + new Vector3(-0.35f, 0.7f, 0f);
-            diver.intensity = fishKeyLight + deep + ray;
+            // Above the water there are no rays and no deep dark: fade the fish light out.
+            float wet = Mathf.Clamp01((surfaceY + 0.2f - player.position.y) / 0.4f);
+            diver.intensity = (fishKeyLight + deep + ray) * wet;
             diver.color = Color.Lerp(new Color(0.85f, 0.95f, 1f), raysFishColor, ray / Mathf.Max(0.001f, fishKeyLight + deep + ray));
         }
     }

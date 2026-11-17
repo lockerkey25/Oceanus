@@ -68,7 +68,10 @@ Shader "Oceanus/Water/SurfaceFX"
                 // ---- foam on the line
                 float churn = saturate(i.col.r + i.col.g);
                 float width = _FoamWidth * (0.6 + 1.8 * churn);
-                float n = hash(floor(x * 20) + floor(_Time.y * 6)) * 0.5 + 0.5;   // flickery broken edge
+                // Pixel mode: a flickery broken edge. Smooth mode (_FoamPixel = 0): soft rolling waves along the line.
+                float n = _FoamPixel > 0
+                    ? hash(floor(x * 20) + floor(_Time.y * 6)) * 0.5 + 0.5
+                    : 0.55 + 0.25 * sin(x * 6.3 + _Time.y * 1.4) + 0.2 * sin(x * 13.7 - _Time.y * 2.1);
                 float foam = step(d, width * n) + step(d, _FoamWidth * 0.35);
                 foam = saturate(foam) * saturate(1.2 - i.uv.y * 4);
                 half fa = foam * _FoamColor.a * (0.75 + 0.25 * churn);

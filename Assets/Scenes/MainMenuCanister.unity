@@ -6198,11 +6198,12 @@ MonoBehaviour:
   - {fileID: 8107155664838830064, guid: e1ba484775bf5422da9e77368466881c, type: 3}
   - {fileID: -560645910523198849, guid: bd8734f8d300042409ec6b1f162448f8, type: 3}
   dramaticLight: 1
-  rayStrength: 0.95
-  sceneLight: 0.5
+  rayStrength: 0.7
+  sceneLight: 0.85
   spotStrength: 1.6
   lightSource: {x: 0.42, y: 1.25}
-  backgroundLighten: 0.4
+  backgroundLighten: 0.6
+  surfaceAbove: 2.2
 --- !u!4 &687183204
 Transform:
   m_ObjectHideFlags: 0
@@ -18598,6 +18599,7 @@ MonoBehaviour:
   tintShader: {fileID: 4800000, guid: c9bc83d85a3374921b72f74aaff27b5a, type: 3}
   particleShader: {fileID: 4800000, guid: b9795871dc2e240db84277ae3a882b39, type: 3}
   planeShader: {fileID: 4800000, guid: 6c821c73f45044d41af41ea22830b91b, type: 3}
+  occluderShader: {fileID: 4800000, guid: c482ad3d5fd384253bee10fe769d94f7, type: 3}
   surfaceY: 3.15
   floorY: -12
   waterColor: {r: 0.08, g: 0.42, b: 0.62, a: 1}
@@ -18647,6 +18649,14 @@ MonoBehaviour:
   raysSource: {x: 0.62, y: 1.25}
   raysFanWidth: 0.9
   raysSourceGlow: 0
+  raysWaveFocus: 12
+  raysPixel: 0.033333335
+  rayShadows: 1
+  rayShadowDensity: 7
+  shadowMaskHeight: 180
+  occluderColliders:
+  - Rock Collider
+  planeWaterFog: 0
   globalLightScale: 1
   spotLight: 0
   spotIntensity: 1.4
