@@ -13,10 +13,15 @@ using UnityEngine.SceneManagement;
 public class CanisterGoal : MonoBehaviour
 {
     [Header("Where the goal is")]
-    [Tooltip("Reef: the goal's position in the world. Default: deep below the bottom right of the map.")]
-    public Vector2 reefGoal = new Vector2(22f, -62f);
+    [Tooltip("Reef: the goal's position in the world. Default: far off to the right of the map and a little below it, so the marker sits on the right edge of the screen.")]
+    public Vector2 reefGoal = new Vector2(150f, -24f);
     [Tooltip("Chase: the goal is this far ahead of the fish (right and down).")]
     public Vector2 chaseGoalOffset = new Vector2(90f, -30f);
+
+    [Tooltip("Reef: keep the marker at one fixed spot on the right edge of the screen instead of letting it slide along the edge.")]
+    public bool reefPinned = true;
+    [Tooltip("Reef, when pinned: how far up the screen the marker sits (0 = bottom, 1 = top). 0.25 = a quarter of the way up from the bottom right corner.")]
+    [Range(0f, 1f)] public float reefPinnedHeight = 0.25f;
 
     [Header("Look")]
     [Tooltip("Lean of the canister icon, in degrees.")]
@@ -159,6 +164,13 @@ public class CanisterGoal : MonoBehaviour
             float ty = Mathf.Abs(dir.y) > 0.001f ? ((dir.y > 0f ? top : bottom) - center.y) / dir.y : float.MaxValue;
             pos = center + dir * Mathf.Min(tx, ty);
             aim = dir.normalized;                               // pointing out toward the goal
+            if (reefPinned && reefPlayer != null)
+            {   // Reef: parked on the right edge, a quarter of the way up; the pointer still shows the way
+                pos = new Vector2(right, Mathf.Clamp(Screen.height * reefPinnedHeight, bottom, top));
+                Vector2 toGoal = target - pos;
+                if (behind) toGoal = -toGoal;
+                if (toGoal.sqrMagnitude > 1f) aim = toGoal.normalized;
+            }
         }
 
         RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, pos, null, out Vector2 local);

@@ -81,6 +81,13 @@ public class DepthFX : MonoBehaviour
     public float planeRippleSize = 1f;
     [Tooltip("Lay the ocean pixel art (the Water Surface sprite) on the plane in perspective. Off = procedural ripples.")]
     public bool planeUsesWaterArt = true;
+    [Tooltip("Sorting layer for the plane (empty = the back layer). The canister menu draws it over its backdrop's water.")]
+    public string planeSortingLayer = "";
+    public int planeOrder = -35;
+    [Tooltip("0 = plain water fills everything below the horizon (stages). >0 = fade out below the horizon so a backdrop shows.")]
+    [Range(0f, 1f)] public float planeBelowFade = 0f;
+    [Tooltip("The surface art slowly drifts, world units per second (0 = still).")]
+    public float planeDrift = 0f;
 
     [Header("Light")]
     [Range(0f, 2f)] public float raysIntensity = 0.25f;
@@ -166,7 +173,7 @@ public class DepthFX : MonoBehaviour
         {
             planeMat = new Material(planeShader);
             // Behind the fish and terrain, in front of the sky (bg -50) and the water art (bg -40).
-            planeQuad = MakeQuad("Surface Plane", planeMat, backSortingLayer, -35);
+            planeQuad = MakeQuad("Surface Plane", planeMat, string.IsNullOrEmpty(planeSortingLayer) ? backSortingLayer : planeSortingLayer, planeOrder);
         }
 
         if (caustics && causticsShader != null)
@@ -366,6 +373,8 @@ public class DepthFX : MonoBehaviour
             planeMat.SetFloat("_Far", planeHorizon);
             planeMat.SetColor("_UnderColor", planeUnderColor);
             planeMat.SetFloat("_Ripple", planeRippleSize);
+            planeMat.SetFloat("_BelowFade", planeBelowFade);
+            planeMat.SetFloat("_Drift", planeDrift);
             // Use the ocean pixel art (WaterSurface's sprite) as the plane's texture when there is one.
             WaterSurface ws = WaterSurface.Active;
             if (planeUsesWaterArt && ws != null && ws.waterSprite != null)

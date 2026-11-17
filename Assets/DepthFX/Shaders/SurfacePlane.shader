@@ -24,6 +24,8 @@ Shader "Oceanus/DepthFX/SurfacePlane"
         _BandFrac ("Wave Band (top fraction of the art)", Range(0.1,1)) = 0.42
         _TileW ("Art Tile Width (world)", Float) = 8.85
         _BandCurve ("Band Squeeze", Range(0.3,3)) = 1.0
+        _BelowFade ("Fade Below Horizon (0 = opaque)", Range(0,1)) = 0
+        _Drift ("Drift (world/sec)", Float) = 0
         _CamPos ("Camera XY (set by script)", Vector) = (0,0,0,0)
         _SurfaceY ("Surface Y (set by script)", Float) = 3
         _WaveTex ("Wave Heights (set by script)", 2D) = "black" {}
@@ -43,7 +45,7 @@ Shader "Oceanus/DepthFX/SurfacePlane"
             TEXTURE2D(_MainTex); SamplerState sampler_point_clamp;
             TEXTURE2D(_WaveTex); SamplerState sampler_linear_clamp;
             CBUFFER_START(UnityPerMaterial)
-                float4 _UVRect; float _HasTex; float _BandFrac; float _TileW; float _BandCurve;
+                float4 _UVRect; float _HasTex; float _BandFrac; float _TileW; float _BandCurve; float _BelowFade; float _Drift;
                 half4 _UnderColor; half4 _TopColor; half4 _HorizonColor;
                 float _Far; float _Ripple; float _RippleSpeed; float _Pixel; float4 _CamPos; float _SurfaceY; float4 _WaveRange;
             CBUFFER_END
@@ -74,43 +76,39 @@ Shader "Oceanus/DepthFX/SurfacePlane"
             {
                 float2 wp = i.wp;
                 if (_Pixel > 0 && _HasTex < 0.5) wp = floor(wp / _Pixel) * _Pixel + _Pixel * 0.5;
-                float sd = _SurfaceY - _CamPos.y;                             // + : camera below the surface
-                if (abs(sd) < 0.02) return 0;
-                float p = (wp.y - _CamPos.y) / sd;                            // 1 at the surface line, -> 0 at the horizon
                 // Clip to the LIVE wave line (same heights the water and foam use), not the flat rest line:
-                // under water, nothing above the wave; above water, nothing below it.
+                // nothing is ever drawn above the wave (above the surface is sky).
                 float wave = _SurfaceY;
                 if (_WaveRange.z > 0.5)
                     wave = SAMPLE_TEXTURE2D_LOD(_WaveTex, sampler_linear_clamp, float2((i.wp.x - _WaveRange.x) / _WaveRange.y, 0.5), 0).r;
-                if (sd > 0 ? i.wp.y > wave : i.wp.y < wave) return 0;
+                if (i.wp.y > wave) return 0;
+
+                float sd = _SurfaceY - _CamPos.y;                             // + : camera below the surface
+                float p = sd > 1e-4 ? (wp.y - _CamPos.y) / sd : 0.0;          // 1 at the surface line, -> 0 at the horizon
                 p = min(p, 0.9999);                                           // between rest line and a crest: the nearest row
                 float z = 1 / max(p, 1e-4);                                   // distance along the plane (1 = play area)
-                float X = _CamPos.x + (wp.x - _CamPos.x) * z;                 // where on the plane this pixel looks
-                float farT = p <= _Far ? 1 : saturate((z - 1) / (1 / _Far - 1));   // 0 near .. 1 at the horizon
+                float X = _CamPos.x + (wp.x - _CamPos.x) * z + _Time.y * _Drift;   // where on the plane this pixel looks
+                float farT = (sd <= 1e-4 || p <= _Far) ? 1 : saturate((z - 1) / (1 / _Far - 1));   // 0 near .. 1 at the horizon
 
                 if (_HasTex > 0.5)
                 {
                     // The ocean art itself, laid on the plane: big at the waterline, squeezed toward the
-                    // horizon, then the plain water from the bottom of the band all the way down.
+                    // horizon, then the plain water from the bottom of the band down through the top water band.
+                    // When the camera rises to or above the surface (sd <= 0), farT = 1 so the plain water fill
+                    // stays in place below the wave and never reveals the un-projected Water Body behind it.
                     half4 c = art(X, pow(farT, _BandCurve));
-                    if (sd > 0) return half4(c.rgb * lerp(_UnderColor.rgb * 1.15, 1, farT), 1);
-                    if (p <= _Far) return 0;                                  // above water: sky beyond the horizon
-                    half3 top = lerp(c.rgb * _TopColor.rgb * 1.6, _HorizonColor.rgb, pow(farT, 0.7));
-                    return half4(top, _TopColor.a * smoothstep(_Far, _Far + 0.04, p));
+                    // Optional: fade out below the horizon so a backdrop behind shows (canister menu).
+                    half below = (_BelowFade > 0 && sd > 1e-4 && p < _Far) ? saturate(1 - (_Far - p) / _BelowFade) : 1;
+                    return half4(c.rgb * lerp(_UnderColor.rgb * 1.15, 1, farT), below);
                 }
 
-                if (p <= _Far) return 0;
+                if (sd <= 1e-4 || p <= _Far) return 0;
                 float2 q = float2(X, z * 3) / max(0.05, _Ripple);
                 float r = ripples(q, _Time.y * _RippleSpeed);
                 float edgeNear = smoothstep(1.0, 0.93, p);
                 float edgeFar = smoothstep(_Far, _Far + 0.08, p);
-                if (sd > 0)
-                {
-                    float streak = smoothstep(0.25, 0.85, r);
-                    return half4(_UnderColor.rgb * (0.85 + 0.35 * streak), _UnderColor.a * (0.45 + 0.55 * streak) * (1 - farT * 0.8) * edgeNear * edgeFar);
-                }
-                half3 c2 = lerp(_TopColor.rgb, _HorizonColor.rgb, pow(farT, 0.6)) + smoothstep(0.7, 0.95, r) * 0.18 * (1 - farT);
-                return half4(c2, _TopColor.a * edgeFar * smoothstep(1.0, 0.985, p));
+                float streak = smoothstep(0.25, 0.85, r);
+                return half4(_UnderColor.rgb * (0.85 + 0.35 * streak), _UnderColor.a * (0.45 + 0.55 * streak) * (1 - farT * 0.8) * edgeNear * edgeFar);
             }
             ENDHLSL
         }

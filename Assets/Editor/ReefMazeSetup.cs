@@ -195,10 +195,11 @@ public static class ReefMazeSetup
             Rect r = WorldRect(bp);
             float left = data.boundsLeft != 0f ? data.boundsLeft : r.xMin;
             float right = data.boundsRight > 0f ? data.boundsRight : r.xMax;
+            float top = Mathf.Min(r.yMax, 11.0f);
             Vector2[] rect =
             {
-                new Vector2(left, r.yMax), new Vector2(left, data.boundsBottom),
-                new Vector2(right, data.boundsBottom), new Vector2(right, r.yMax),
+                new Vector2(left, top), new Vector2(left, data.boundsBottom),
+                new Vector2(right, data.boundsBottom), new Vector2(right, top),
             };
             for (int i = 0; i < rect.Length; i++)
                 rect[i] = (Vector2)bp.transform.InverseTransformPoint(rect[i]) - bp.offset;
@@ -223,6 +224,10 @@ public static class ReefMazeSetup
         // 4b. Extend sky background tiles leftward if the map was extended to the left.
         if (data.boundsLeft != 0f)
             ExtendSkyTiles(scene, data.boundsLeft);
+        // 4c. ...and rightward, for a map extended to the right (the right-hand cliff is gone, so the
+        //     sky above the open sea there is on screen).
+        if (data.boundsRight > 0f)
+            ExtendSkyTilesRight(scene, data.boundsRight);
 
         // 5. Spawn areas cover the whole reef.
         int spawners = 0;
@@ -350,6 +355,37 @@ public static class ReefMazeSetup
             Vector3 p = leftmostSky.transform.position;
             clone.transform.position = new Vector3(currentCenterX, p.y, p.z);
             Undo.RegisterCreatedObjectUndo(clone, "Extend Sky Left");
+        }
+    }
+
+    static void ExtendSkyTilesRight(Scene scene, float targetRightX)
+    {
+        SpriteRenderer rightmostSky = null;
+        float maxCenterX = float.MinValue;
+        foreach (GameObject root in scene.GetRootGameObjects())
+        {
+            if (!root.name.StartsWith("Free-Sky-with-Clouds")) continue;
+            SpriteRenderer sr = root.GetComponent<SpriteRenderer>();
+            if (sr == null || sr.sprite == null) continue;
+            if (root.transform.position.x > maxCenterX)
+            {
+                maxCenterX = root.transform.position.x;
+                rightmostSky = sr;
+            }
+        }
+        if (rightmostSky == null) return;
+
+        float tileWidth = rightmostSky.bounds.size.x > 1f ? rightmostSky.bounds.size.x : 14.65f;
+        float stepX = 14.65f;
+        float currentCenterX = maxCenterX;
+        while (currentCenterX + tileWidth * 0.5f < targetRightX + 2f)
+        {
+            currentCenterX += stepX;
+            GameObject clone = Object.Instantiate(rightmostSky.gameObject);
+            clone.name = rightmostSky.gameObject.name;
+            Vector3 p = rightmostSky.transform.position;
+            clone.transform.position = new Vector3(currentCenterX, p.y, p.z);
+            Undo.RegisterCreatedObjectUndo(clone, "Extend Sky Right");
         }
     }
 

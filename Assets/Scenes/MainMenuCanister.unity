@@ -522,7 +522,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!60 &62485230
 PolygonCollider2D:
   m_ObjectHideFlags: 0
@@ -1426,7 +1426,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!60 &107890211
 PolygonCollider2D:
   m_ObjectHideFlags: 0
@@ -1645,7 +1645,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!60 &114258275
 PolygonCollider2D:
   m_ObjectHideFlags: 0
@@ -2626,7 +2626,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!114 &167652733
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -3091,7 +3091,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!114 &210422514
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -3413,7 +3413,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!212 &243547620
 SpriteRenderer:
   serializedVersion: 3
@@ -5140,7 +5140,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!114 &601944994
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -5375,7 +5375,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!212 &609855571
 SpriteRenderer:
   serializedVersion: 3
@@ -5727,7 +5727,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!60 &658808314
 PolygonCollider2D:
   m_ObjectHideFlags: 0
@@ -6628,7 +6628,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!60 &749008131
 PolygonCollider2D:
   m_ObjectHideFlags: 0
@@ -6923,7 +6923,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!114 &818693881
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -7316,7 +7316,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!114 &830720197
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -7929,7 +7929,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!60 &838720143
 PolygonCollider2D:
   m_ObjectHideFlags: 0
@@ -8304,7 +8304,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!114 &850079806
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -8735,7 +8735,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!114 &966945875
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -9806,7 +9806,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!114 &1218517073
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -10203,7 +10203,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!60 &1259549162
 PolygonCollider2D:
   m_ObjectHideFlags: 0
@@ -10423,7 +10423,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!60 &1274941965
 PolygonCollider2D:
   m_ObjectHideFlags: 0
@@ -10760,7 +10760,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!60 &1311000913
 PolygonCollider2D:
   m_ObjectHideFlags: 0
@@ -11175,7 +11175,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!212 &1375185640
 SpriteRenderer:
   serializedVersion: 3
@@ -11921,7 +11921,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!60 &1379799118
 PolygonCollider2D:
   m_ObjectHideFlags: 0
@@ -12825,7 +12825,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!212 &1435592803
 SpriteRenderer:
   serializedVersion: 3
@@ -13235,7 +13235,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!60 &1493497505
 PolygonCollider2D:
   m_ObjectHideFlags: 0
@@ -13454,7 +13454,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!60 &1505354398
 PolygonCollider2D:
   m_ObjectHideFlags: 0
@@ -14275,7 +14275,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!60 &1561839256
 PolygonCollider2D:
   m_ObjectHideFlags: 0
@@ -15022,7 +15022,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!114 &1579398687
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -15257,7 +15257,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!60 &1582531903
 PolygonCollider2D:
   m_ObjectHideFlags: 0
@@ -15667,7 +15667,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!114 &1622533373
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -15769,12 +15769,15 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CanisterMenu
   mainMenu: {fileID: 724587631}
-  screenPosition: {x: 0.27, y: 0.47}
-  screenHeight: 0.78
-  aspect: 0.5
-  tilt: -9
+  screenPosition: {x: 0.36, y: 0.5}
+  screenHeight: 0.62
+  aspect: 0.72
+  tilt: -15
   bobAmount: 0.06
   bobSpeed: 0.35
+  waterBlend: 0.3
+  waterTint: {r: 0.024, g: 0.494, b: 0.659, a: 1}
+  abyssalBackdrop: 1
   tinColor: {r: 0.6, g: 0.68, b: 0.7, a: 1}
   titleBand: {r: 0.1, g: 0.28, b: 0.42, a: 1}
   optionBand: {r: 0.86, g: 0.8, b: 0.64, a: 1}
@@ -15785,9 +15788,25 @@ MonoBehaviour:
   selectedText: {r: 1, g: 1, b: 1, a: 1}
   sortingLayer: Default
   sortingOrder: 40
-  idleSpin: 6
-  mouseTurn: 0.5
-  labelRepeats: 2
+  stairStep: 32
+  turnTime: 0.18
+  paintFont: 
+  paintColor: {r: 0.62, g: 0.9, b: 0.9, a: 1}
+  paintSelectedColor: {r: 1, g: 1, b: 1, a: 1}
+  dividerLines: 1
+  dividerColor: {r: 0.62, g: 0.9, b: 0.9, a: 0.75}
+  paintShadow: {r: 0.12, g: 0.05, b: 0.03, a: 0.85}
+  paintSize: 30
+  logoSize: 84
+  selectedScale: 1.18
+  handPainted: 0.6
+  rusty: 1
+  rustCoverage: 0.8
+  barnacles: 70
+  rustDark: {r: 0.478, g: 0.204, b: 0.094, a: 1}
+  rustMid: {r: 0.753, g: 0.314, b: 0.165, a: 1}
+  rustLight: {r: 0.878, g: 0.478, b: 0.235, a: 1}
+  algaeColor: {r: 0.353, g: 0.659, b: 0.227, a: 1}
   optionFontSize: 30
   titleFontSize: 110
 --- !u!4 &1649004073
@@ -16059,7 +16078,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!114 &1711048283
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -16447,7 +16466,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!114 &1738130780
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -17073,7 +17092,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!114 &1897289968
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -17218,7 +17237,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!60 &1919186522
 PolygonCollider2D:
   m_ObjectHideFlags: 0
@@ -18536,7 +18555,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!114 &2101821783
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -18594,6 +18613,10 @@ MonoBehaviour:
   planeUnderColor: {r: 0.72, g: 0.92, b: 1, a: 0.38}
   planeRippleSize: 1
   planeUsesWaterArt: 1
+  planeSortingLayer: 
+  planeOrder: -35
+  planeBelowFade: 0
+  planeDrift: 0
   raysIntensity: 0.3
   causticsIntensity: 0.1
   maxTint: 0.5

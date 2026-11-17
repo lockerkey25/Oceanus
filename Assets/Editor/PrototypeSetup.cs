@@ -82,6 +82,7 @@ public static class PrototypeSetup
 
     static void AddDepthFX(string scenePath)
     {
+        if (scenePath == CanisterPath) return;   // the canister menu draws its own scene behind the can (AbyssalBackdrop)
         DepthFX fx = Object.FindAnyObjectByType<DepthFX>(FindObjectsInactive.Include);
         if (fx == null)
         {
@@ -101,6 +102,7 @@ public static class PrototypeSetup
         // white specks off (they read like microplastics), softer light.
         fx.surfacePlane = true; fx.planeUsesWaterArt = true; fx.parallaxRidges = false; fx.marineSnow = false;
         fx.raysIntensity = 0.25f; fx.causticsIntensity = 0.1f;
+        fx.planeSortingLayer = ""; fx.planeOrder = -35; fx.planeBelowFade = 0f; fx.planeDrift = 0f;
 
         string scene = Path.GetFileNameWithoutExtension(scenePath);
         switch (scene)
@@ -114,6 +116,29 @@ public static class PrototypeSetup
                 fx.ridgesFollowView = true; fx.ridgeViewTops = new[] { 0.55f, 0.38f, 0.20f };
                 fx.mouseParallax = 0.45f; fx.floorY = -5f; fx.maxTint = 0.5f;
                 fx.diverLight = false; fx.foregroundKelp = false; fx.raysIntensity = 0.3f;
+                fx.maxTint = 0.35f;
+                // The surface sits just above the top of the screen, so the top half is its underside in
+                // perspective, drifting slowly. Drawn over the backdrop's water (Default 10), behind its junk.
+                fx.planeSortingLayer = "Default"; fx.planeOrder = 11; fx.planeBelowFade = 0.25f; fx.planeDrift = 0.15f;
+                {
+                    Camera mc = Camera.main;
+                    WaterSurface ws = Object.FindAnyObjectByType<WaterSurface>(FindObjectsInactive.Include);
+                    if (ws != null && mc != null)
+                    {
+                        ws.restY = mc.transform.position.y + mc.orthographicSize + 0.3f;
+                        ws.showTint = false;   // the flat blue strip would sit over the can
+                        EditorUtility.SetDirty(ws);
+                    }
+                    CanisterMenu can = Object.FindAnyObjectByType<CanisterMenu>(FindObjectsInactive.Include);
+                    if (can != null)
+                    {
+                        can.tilt = 15f;   // top leans left
+                        can.paintColor = new Color(0.62f, 0.90f, 0.90f);
+                        can.paintSelectedColor = Color.white;
+                        can.dividerLines = true;
+                        EditorUtility.SetDirty(can);
+                    }
+                }
                 break;
             case "SharkChase":   // keep the chase readable: no foreground kelp
                 fx.ridgesFollowView = true; fx.ridgeViewTops = new[] { 0.35f, 0.24f, 0.12f };
@@ -159,6 +184,7 @@ public static class PrototypeSetup
         bool refr = SetRefractionTexture(true);
         ForEachScene(DepthScenes, path =>
         {
+            if (path == CanisterPath) return;   // no water surface there any more: AbyssalBackdrop draws that scene
             if (Object.FindAnyObjectByType<WaterSurface>(FindObjectsInactive.Include) == null) return;
             WaterFX fx = Object.FindAnyObjectByType<WaterFX>(FindObjectsInactive.Include);
             if (fx == null) fx = new GameObject(WaterName).AddComponent<WaterFX>();
@@ -232,10 +258,13 @@ public static class PrototypeSetup
         foreach (SpriteRenderer sr in Object.FindObjectsByType<SpriteRenderer>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             if (sr.gameObject.name.Contains("Sky")) sr.gameObject.SetActive(false);
 
-        // 3. The canister + depth.
+        // 3. Only the canister stays. The copied aquarium (fish, corals, floor, water surface and the
+        //    depth / water effects) is switched off, not deleted: CanisterMenu adds AbyssalBackdrop,
+        //    which draws the whole scene behind the can in code.
+        foreach (GameObject rootObject in scene.GetRootGameObjects())
+            if (IsAquarium(rootObject)) rootObject.SetActive(false);
         GameObject go = new GameObject(CanisterName);
         go.AddComponent<CanisterMenu>().mainMenu = Object.FindAnyObjectByType<MainMenu>();
-        AddDepthFX(CanisterPath);
         EditorSceneManager.SaveScene(scene);
 
         // 4. Build Settings: add after MainMenu, so the game can load it.
@@ -253,6 +282,16 @@ public static class PrototypeSetup
         EditorUtility.SetDirty(vs); AssetDatabase.SaveAssets();
         Dialog("Built Assets/Scenes/MainMenuCanister.unity and switched the main menu to it.\n\n" +
                "Press Play here, or from the MainMenu scene (it hops over). Untick Oceanus > Prototype > Canister Main Menu On to go back to the original menu.");
+    }
+
+    // Part of the old aquarium menu: anything drawn with sprites, the water, the spawners and the
+    // effect kits. The camera, the light, the UI canvases and the helpers are left alone.
+    static bool IsAquarium(GameObject g)
+    {
+        if (g.GetComponentInChildren<Canvas>(true) != null || g.GetComponentInChildren<Camera>(true) != null) return false;
+        return g.GetComponentInChildren<SpriteRenderer>(true) != null || g.GetComponentInChildren<WaterSurface>(true) != null
+            || g.GetComponentInChildren<EcosystemKeeper>(true) != null || g.GetComponentInChildren<ItemSpawner>(true) != null
+            || g.GetComponentInChildren<DepthFX>(true) != null || g.GetComponentInChildren<WaterFX>(true) != null;
     }
 
     // ------------------------------------------------------------------ scene loop

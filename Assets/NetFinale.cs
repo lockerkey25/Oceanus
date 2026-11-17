@@ -16,6 +16,8 @@ public class NetFinale : MonoBehaviour
     [Header("When")]
     [Tooltip("How far the fish has to swim in total (world units) before the net comes. Dashes count too.")]
     public float distanceToNet = 140f;
+    [Tooltip("The net also comes as soon as the fish gets this close to the right edge of the map (the right side of CameraBounds), however little it has swum. 0 = off.")]
+    public float rightEdgeTrigger = 4f;
     [Header("The net")]
     public float dropSeconds = 3.2f;
     public Color netTint = new Color(1f, 1f, 1f, 0.92f);
@@ -29,6 +31,7 @@ public class NetFinale : MonoBehaviour
     private bool haveLast;
     private float travelled;
     private bool triggered;
+    private float rightEdge = float.PositiveInfinity;   // world X of the map's right edge
 
     private Canvas canvas;
     private RectTransform netRect;
@@ -53,7 +56,10 @@ public class NetFinale : MonoBehaviour
     {
         if (SceneFlow.DevQuickNet) distanceToNet = 8f;   // editor test switch
         player = FindAnyObjectByType<PlayerMovement>();
-        if (player == null) Destroy(gameObject);
+        if (player == null) { Destroy(gameObject); return; }
+        GameObject boundsObject = GameObject.Find("CameraBounds");
+        Collider2D bounds = boundsObject != null ? boundsObject.GetComponent<Collider2D>() : null;
+        if (bounds != null) rightEdge = bounds.bounds.max.x;
     }
 
     // ------------------------------------------------------------------ watching the fish
@@ -69,7 +75,8 @@ public class NetFinale : MonoBehaviour
         }
         last = p;
         haveLast = true;
-        if (travelled >= distanceToNet) StartCoroutine(Sequence());
+        bool atRightEdge = rightEdgeTrigger > 0f && p.x >= rightEdge - rightEdgeTrigger;   // reached the end of the map
+        if (travelled >= distanceToNet || atRightEdge) StartCoroutine(Sequence());
     }
 
     // ------------------------------------------------------------------ the net

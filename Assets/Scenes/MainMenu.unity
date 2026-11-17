@@ -18528,6 +18528,10 @@ MonoBehaviour:
   planeUnderColor: {r: 0.72, g: 0.92, b: 1, a: 0.38}
   planeRippleSize: 1
   planeUsesWaterArt: 1
+  planeSortingLayer: 
+  planeOrder: -35
+  planeBelowFade: 0
+  planeDrift: 0
   raysIntensity: 0.25
   causticsIntensity: 0.1
   maxTint: 0.3
