@@ -46,6 +46,7 @@ public class MenuAquarium : MonoBehaviour
             if (can.aquariumFish != null && can.aquariumFish.Length > 0) fishSprites = can.aquariumFish;
             if (can.aquariumTrash != null && can.aquariumTrash.Length > 0) trashSprites = can.aquariumTrash;
             backOrder = can.sortingOrder - 25; frontOrder = can.sortingOrder + 6;
+            fogColor = Color.Lerp(fogColor, new Color(0.28f, 0.72f, 0.90f), can.backgroundLighten);   // fog matches the water
         }
         root = new GameObject("Menu Aquarium").transform;   // not a child: CanisterMenu clears its own children
         System.Random rng = new System.Random(7);
@@ -86,7 +87,7 @@ public class MenuAquarium : MonoBehaviour
     {
         GameObject g = new GameObject(sp.name);
         g.transform.SetParent(root, false);
-        SpriteRenderer r = g.AddComponent<SpriteRenderer>();   // default sprite material = Sprite-Lit-Default (2D lights apply)
+        SpriteRenderer r = LitSprites.Apply(g.AddComponent<SpriteRenderer>());   // lit: 2D lights + normal maps apply
         r.sprite = sp;
         r.sortingLayerName = sortingLayer;
         r.sortingOrder = near ? frontOrder + (i % 3) : backOrder + Mathf.RoundToInt(k * 20f);   // nearer draws on top

@@ -44,6 +44,9 @@ public class AbyssalBackdrop : MonoBehaviour
     public float kelpSway = 2.6f;        // degrees
     [Tooltip("The old flat pixel sunbeams. Off: Depth FX draws animated god rays (shader) instead.")]
     public bool pixelRays = false;
+    [Tooltip("Lightens the water colour (0 = the original deep blue). The canister menu sets it.")]
+    [Range(0f, 1f)] public float lighten = 0f;
+    static readonly Color LightWater = new Color(0.28f, 0.72f, 0.90f);   // 48b8e6
     public float raySpeed = 0.35f;
     [Range(0f, 1f)] public float rayStrength = 0.24f;
     [Range(0f, 1f)] public float causticStrength = 0.32f;
@@ -261,7 +264,8 @@ public class AbyssalBackdrop : MonoBehaviour
         if (cam == null) { enabled = false; return; }
         CanisterMenu can = GetComponent<CanisterMenu>();
         if (can != null) { sortingLayer = can.sortingLayer; baseOrder = can.sortingOrder - 30; }   // everything behind the can
-        if (can != null && can.aquarium) { debrisCount = 0; snowSpecks = 0; }   // the aquarium brings the game's own fish and trash
+        if (can != null && can.aquarium) { debrisCount = 0; snowSpecks = 0; }
+        if (can != null) lighten = can.backgroundLighten;   // the aquarium brings the game's own fish and trash
         // Not a child of this object: CanisterMenu clears its own children when it is switched off.
         root = new GameObject("Abyssal Backdrop").transform;
         dot = MakeSprite(new[] { new Color32(255, 255, 255, 255) }, 1, 1, new Vector2(0.5f, 0.5f));
@@ -308,7 +312,7 @@ public class AbyssalBackdrop : MonoBehaviour
                 float u = (x + 0.5f) / W, v = (y + 0.5f) / H;
                 float depth = open ? RadialDepth(u, v) : 1f - v;
                 float band = Mathf.Floor(depth * 30f + (VNoise(u * 60f, v * 34f, 3) - 0.5f) * 1.1f) / 30f + 0.5f / 30f;
-                Color c = Band(band);
+                Color c = Color.Lerp(Band(band), LightWater, lighten * (0.6f + 0.4f * (1f - depth)));   // lighter near the light
                 if (!open && VNoise(u * 26f + v * 6f, v * 40f, 9) > 0.52f) c = Color.Lerp(c, surf, Smooth(0.90f, 1f, v) * 0.55f);
                 c.a = 1f;
                 px[y * W + x] = c;

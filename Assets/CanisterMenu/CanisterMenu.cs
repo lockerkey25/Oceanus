@@ -28,7 +28,7 @@ public class CanisterMenu : MonoBehaviour
 
     [Header("Placement")]
     [Tooltip("Canister centre, as a fraction of the screen (0,0 = bottom-left, 1,1 = top-right).")]
-    public Vector2 screenPosition = new Vector2(0.36f, 0.5f);
+    public Vector2 screenPosition = new Vector2(0.27f, 0.46f);
     [Tooltip("Canister height as a fraction of the screen height.")]
     public float screenHeight = 0.62f;
     [Tooltip("Width / height of the can.")]
@@ -102,7 +102,7 @@ public class CanisterMenu : MonoBehaviour
     [Tooltip("Off: OCEANUS is a big title beside the can instead of painted on it.")]
     public bool logoOnCan = false;
     [Tooltip("Big title centre, as a fraction of the screen.")]
-    public Vector2 titlePosition = new Vector2(0.69f, 0.64f);
+    public Vector2 titlePosition = new Vector2(0.69f, 0.50f);
     public int bigTitleSize = 220;
     [Tooltip("Box, > pointer and swimming fish on the selected option, like the original menu.")]
     public bool hoverBox = true;
@@ -120,6 +120,8 @@ public class CanisterMenu : MonoBehaviour
     [Range(0f, 1.5f)] public float sceneLight = 0.5f;
     [Range(0f, 4f)] public float spotStrength = 1.6f;
     public Vector2 lightSource = new Vector2(0.42f, 1.25f);
+    [Tooltip("Lightens the backdrop's water (0 = the original deep blue).")]
+    [Range(0f, 1f)] public float backgroundLighten = 0.4f;
 
     // ------------------------------------------------------------------ runtime
     MenuSelector selector;
@@ -148,12 +150,14 @@ public class CanisterMenu : MonoBehaviour
     float[,] rustMap, rustTone;
     byte[,] rustExtra;      // 1 barnacle shell, 2 barnacle mouth, 3 algae, 4 pit
     float paintedSpin = float.NaN;
+    int paintedSelected = -1;
+    float labelToAngle = 1f;
     int selected, n;
     bool wasOver;
     Vector2 lastMouse;
     float radius, height;   // world units, from the screen fractions
 
-    class Band { public float y0, y1; public bool title; public int option; public List<Glyph> glyphs = new List<Glyph>(); }
+    class Band { public float y0, y1, centre, half; public bool title; public int option; public List<Glyph> glyphs = new List<Glyph>(); }
     class Glyph { public Text t; public float angle, rot, dy, wear = 1f; }
     class Bubble { public Transform t; public SpriteRenderer r; public float speed, wobble, life; }
 
@@ -176,6 +180,12 @@ public class CanisterMenu : MonoBehaviour
         }
         WaterSurface ws = FindAnyObjectByType<WaterSurface>(FindObjectsInactive.Include);
         if (ws != null && mc != null) { ws.restY = mc.transform.position.y + mc.orthographicSize + 0.3f; ws.showTint = false; }
+        // These are saved switched OFF in this scene; without them there is no light at all. Water Surface
+        // first (Depth FX reads its art and height), then the effects.
+        if (ws != null && !ws.gameObject.activeSelf) ws.gameObject.SetActive(true);
+        if (fx != null && !fx.gameObject.activeSelf) fx.gameObject.SetActive(true);
+        WaterFX wfx = FindAnyObjectByType<WaterFX>(FindObjectsInactive.Include);
+        if (wfx != null && !wfx.gameObject.activeSelf) wfx.gameObject.SetActive(true);
     }
 
     void OnEnable()
@@ -204,7 +214,7 @@ public class CanisterMenu : MonoBehaviour
         bands.Clear(); bubbles.Clear(); bandHighlights.Clear();
         MenuAquarium aq = GetComponent<MenuAquarium>();
         if (aq != null) Destroy(aq);
-        bigTitle = null; box = null; fish = null; fishImage = null;
+        bigTitle = null; box = null; pointer = null; fish = null; fishImage = null; paintedSelected = -1;
     }
 
     void HideOldMenu()
@@ -284,6 +294,8 @@ public class CanisterMenu : MonoBehaviour
             total += adv[i];
         }
         float toAngle = Mathf.Rad2Deg / Mathf.Max(0.01f, radius * cpu);   // canvas units of arc -> degrees
+        labelToAngle = toAngle;
+        b.centre = centre; b.half = total * 0.5f * toAngle;   // where the label sits round the can (for the highlight)
 
         {
             float a = centre - total * 0.5f * toAngle;
@@ -378,7 +390,7 @@ public class CanisterMenu : MonoBehaviour
 
         // Turning: only ever towards the selected label, so it ends up in the middle of the front.
         spin = Mathf.SmoothDamp(spin, -selected * stairStep, ref spinVel, Mathf.Max(0.01f, turnTime), Mathf.Infinity, dt);
-        if (rusty && (float.IsNaN(paintedSpin) || Mathf.Abs(spin - paintedSpin) > 0.7f)) PaintBody();
+        if (float.IsNaN(paintedSpin) || Mathf.Abs(spin - paintedSpin) > 0.7f || paintedSelected != selected) PaintBody();
 
         // Hover glow --------------------------------------------------
         hover = Mathf.MoveTowards(hover, over && active ? 1f : 0f, dt * 4f);
@@ -431,7 +443,7 @@ public class CanisterMenu : MonoBehaviour
 
     // ------------------------------------------------------------------ big title + hover box
     Text bigTitle;
-    RectTransform box, boxInner, pointer, fish;
+    RectTransform box, pointer, fish;
     Image fishImage;
     float boxMin, boxMax, boxCenterPerp; int boxCount;
     Vector2 boxPos, boxSize; float boxAlpha;
@@ -458,17 +470,12 @@ public class CanisterMenu : MonoBehaviour
         bigTitle.rectTransform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(now * 0.45f) * 1.2f);
     }
 
+    // The highlight itself is painted on the can (PaintBody). Here: the > pointer, painted-on too (placed
+    // round the cylinder like the letters), and the little fish from the original menu swimming beside it.
     void BuildBox()
     {
-        Image border = UIKit.Image("Highlight Box", canvasRect, outlineColor);
-        box = border.rectTransform;
-        Image inner = UIKit.Image("Fill", box, boxFill);
-        boxInner = inner.rectTransform;
-        boxInner.anchorMin = Vector2.zero; boxInner.anchorMax = Vector2.one;
-        boxInner.offsetMin = new Vector2(4f, 4f); boxInner.offsetMax = new Vector2(-4f, -4f);
-        Text arrow = UIKit.Text(">", box, ">", paintSize, Color.white);
+        Text arrow = UIKit.Text(">", canvasRect, ">", paintSize, Color.white);
         pointer = arrow.rectTransform;
-        pointer.anchorMin = pointer.anchorMax = new Vector2(0f, 0.5f);
         pointer.sizeDelta = new Vector2(paintSize * 1.2f, paintSize * 1.4f);
         if (selector.cursorFrames != null && selector.cursorFrames.Length > 0)
         {
@@ -482,34 +489,27 @@ public class CanisterMenu : MonoBehaviour
 
     void UpdateBox(float dt, float now, bool active)
     {
-        if (box == null) return;
-        bool show = boxCount > 0 && active;
-        boxAlpha = Mathf.MoveTowards(boxAlpha, show ? 1f : 0f, dt * 6f);
-        if (boxCount > 0)
-        {
-            Quaternion rot = root.rotation;
-            Vector2 ax = rot * Vector3.right, perp = new Vector2(-ax.y, ax.x);
-            float big = selectedScale;
-            float lead = paintSize * 1.3f;                                            // room for the > pointer
-            float a0 = boxMin - paintSize * 0.9f * big - lead, a1 = boxMax + paintSize * 0.9f * big;
-            Vector2 centre = ax * ((a0 + a1) * 0.5f) + perp * (boxCenterPerp / boxCount);
-            Vector2 size = new Vector2(a1 - a0, paintSize * 1.9f * big);
-            float t = boxAlpha < 0.05f ? 1f : 1f - Mathf.Exp(-16f * dt);             // jump while hidden, glide when shown
-            boxPos = Vector2.Lerp(boxPos, centre, t); boxSize = Vector2.Lerp(boxSize, size, t);
-            box.anchoredPosition = boxPos; box.sizeDelta = boxSize; box.localRotation = rot;
-            pointer.anchoredPosition = new Vector2(lead * 0.55f, 0f);
-            if (fish != null)
-            {   // the little fish swims beside the box, like the original menu
-                Vector2 left = boxPos - ax * (boxSize.x * 0.5f + fish.sizeDelta.x * 0.6f + 6f + Mathf.Sin(now * 6f) * 6f);
-                fish.anchoredPosition = left; fish.localRotation = rot;
-                if (selector.cursorFrameTime > 0f)
-                    fishImage.sprite = selector.cursorFrames[(int)(now / selector.cursorFrameTime) % selector.cursorFrames.Length];
-            }
+        if (pointer == null || selected + 1 >= bands.Count) return;
+        boxAlpha = Mathf.MoveTowards(boxAlpha, active ? 1f : 0f, dt * 6f);
+        Band b = bands[selected + 1];
+        float aDeg = b.centre - b.half - paintSize * 0.8f * selectedScale * labelToAngle - paintSize * 0.7f * labelToAngle + spin;
+        float a = aDeg * Mathf.Deg2Rad, cos = Mathf.Cos(a);
+        float yMid = (b.y0 + b.y1) * 0.5f * height, bow = cos * Ell / TexH * height;
+        Vector3 world = root.TransformPoint(new Vector3(Mathf.Sin(a) * radius, yMid - bow, 0f));
+        RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, cam.WorldToScreenPoint(world), null, out Vector2 lp);
+        pointer.anchoredPosition = lp;
+        pointer.localRotation = root.rotation;
+        pointer.localScale = new Vector3(Mathf.Max(0.05f, cos), 1f, 1f);
+        pointer.GetComponent<Text>().color = new Color(1f, 1f, 1f, boxAlpha * Mathf.Clamp01(cos * 2f));
+        if (fish != null)
+        {   // swims just outside the left end of the highlight
+            Vector2 ax = root.rotation * Vector3.right;
+            fish.anchoredPosition = lp - ax * (fish.sizeDelta.x * 0.7f + paintSize * 0.5f + 6f + Mathf.Sin(now * 6f) * 6f);
+            fish.localRotation = root.rotation;
+            if (selector.cursorFrameTime > 0f)
+                fishImage.sprite = selector.cursorFrames[(int)(now / selector.cursorFrameTime) % selector.cursorFrames.Length];
+            fishImage.color = new Color(1f, 1f, 1f, boxAlpha);
         }
-        Color b = outlineColor; b.a = boxAlpha; box.GetComponent<Image>().color = b;
-        Color f = boxFill; f.a = boxFill.a * boxAlpha; boxInner.GetComponent<Image>().color = f;
-        pointer.GetComponent<Text>().color = new Color(1f, 1f, 1f, boxAlpha);
-        if (fishImage != null) fishImage.color = new Color(1f, 1f, 1f, boxAlpha);
     }
 
     void SetSelected(int i)
@@ -661,13 +661,20 @@ public class CanisterMenu : MonoBehaviour
     void PaintBody()
     {
         if (bodyTex == null) return;
-        paintedSpin = spin;
+        paintedSpin = spin; paintedSelected = selected;
+        // The highlight is painted ON the can: the selected label's patch of its band (plus room for the >
+        // pointer), so it bows and wraps round the cylinder and turns with it.
+        Band hb = hoverBox && selected + 1 < bands.Count ? bands[selected + 1] : null;
+        float hLead = paintSize * 1.4f * labelToAngle, hPad = paintSize * 0.8f * selectedScale * labelToAngle;
+        float hA0 = hb != null ? hb.centre - hb.half - hPad - hLead : 0f, hA1 = hb != null ? hb.centre + hb.half + hPad : 0f;
+        float hBorderA = 1.6f, hBorderV = 1.8f / BodyH;
         Color edge = outlineColor, shell = new Color(0.953f, 0.835f, 0.733f), mouth = new Color(0.69f, 0.56f, 0.42f), pit = new Color(0.29f, 0.10f, 0.05f);   // navy outline 0e2236, sand-coloured shells f3d5bb
         for (int i = 0; i < bodyPx.Length; i++)
         {
             int kind = pxKind[i] & 3;
             if (kind == 0) { bodyPx[i] = new Color32(0, 0, 0, 0); continue; }
             Color col = baseCol[i];
+            bool hi = false;
             if (kind == 1 && rusty && rustMap != null)
             {
                 float th = Mathf.Repeat((pxTheta[i] - spin) / 360f, 1f);
@@ -685,13 +692,23 @@ public class CanisterMenu : MonoBehaviour
                     case 6: col = new Color(0.05f, 0.07f, 0.12f); break;   // its dark edge
                 }
             }
+            if (hb != null && (pxKind[i] & 3) == 1 && pxV[i] >= hb.y0 && pxV[i] <= hb.y1)
+            {
+                float la = pxTheta[i] - spin;   // angle round the can in label space
+                if (la >= hA0 && la <= hA1)
+                {
+                    bool border = la - hA0 < hBorderA || hA1 - la < hBorderA || pxV[i] - hb.y0 < hBorderV || hb.y1 - pxV[i] < hBorderV;
+                    col = border ? outlineColor : Color.Lerp(col, new Color(boxFill.r, boxFill.g, boxFill.b), Mathf.Clamp01(boxFill.a + 0.25f));
+                    hi = true;
+                }
+            }
             if (pxLine != null && pxLine[i])
             {   // painted ring, a little worn here and there
                 float th = Mathf.Repeat((pxTheta[i] - spin) / 360f, 1f);
                 if (Hash((int)(th * 400f), 0, 13) > 0.18f) col = Color.Lerp(col, dividerColor, dividerColor.a);
             }
             Color c = col * baseShade[i];
-            if (waterBlend > 0f)
+            if (waterBlend > 0f && !hi)
             {   // under water: cooler, dimmer and hazier, a little more so towards the bottom of the can
                 float low = 1f - Mathf.Clamp01(pxV[i] + 0.5f);
                 c = Color.Lerp(c, waterTint, waterBlend * (0.42f + 0.18f * low));

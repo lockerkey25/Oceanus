@@ -3615,7 +3615,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!114 &251223648
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -6139,7 +6139,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CanisterMenu
   mainMenu: {fileID: 724587631}
-  screenPosition: {x: 0.33, y: 0.46}
+  screenPosition: {x: 0.27, y: 0.46}
   screenHeight: 0.62
   aspect: 0.72
   tilt: 15
@@ -6182,7 +6182,7 @@ MonoBehaviour:
   metalColor: {r: 0.6, g: 0.62, b: 0.64, a: 1}
   outlineColor: {r: 0.1254902, g: 0.13333334, b: 0.7411765, a: 1}
   logoOnCan: 0
-  titlePosition: {x: 0.69, y: 0.64}
+  titlePosition: {x: 0.69, y: 0.5}
   bigTitleSize: 220
   hoverBox: 1
   boxFill: {r: 0.2, g: 0.5, b: 0.82, a: 0.55}
@@ -6202,6 +6202,7 @@ MonoBehaviour:
   sceneLight: 0.5
   spotStrength: 1.6
   lightSource: {x: 0.42, y: 1.25}
+  backgroundLighten: 0.4
 --- !u!4 &687183204
 Transform:
   m_ObjectHideFlags: 0
@@ -15775,7 +15776,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!114 &1622533373
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -18578,7 +18579,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!114 &2101821783
 MonoBehaviour:
   m_ObjectHideFlags: 0

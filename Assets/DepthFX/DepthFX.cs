@@ -29,6 +29,7 @@ public class DepthFX : MonoBehaviour
     public Shader tintShader;
     public Shader particleShader;
     public Shader planeShader;
+    public Shader occluderShader;
 
     [Header("World")]
     [Tooltip("Water surface height. Read from WaterSurface if there is one.")]
@@ -100,6 +101,19 @@ public class DepthFX : MonoBehaviour
     [Tooltip("Half the fan's spread, in radians.")]
     public float raysFanWidth = 0.9f;
     [Range(0f, 2f)] public float raysSourceGlow = 0f;
+    [Tooltip("Light focusing from the live pixel waves where each ray comes through the surface.")]
+    [Range(0f, 40f)] public float raysWaveFocus = 12f;
+    [Tooltip("God-ray pixel size in world units (0 = smooth). 1/30 is about the art's pixel size.")]
+    public float raysPixel = 1f / 30f;
+    [Tooltip("Rays are blocked by terrain (named colliders below) and by registered sprites (the menu's can), casting shadow shafts.")]
+    public bool rayShadows = true;
+    [Range(0f, 20f)] public float rayShadowDensity = 7f;
+    [Tooltip("Shadow mask height in pixels (low = chunkier, cheaper).")]
+    public int shadowMaskHeight = 180;
+    [Tooltip("GameObjects whose colliders block the light (the Reef's terrain is 'Rock Collider').")]
+    public string[] occluderColliders = { "Rock Collider" };
+    [Tooltip("Underwater fog on the surface plane: the further away (and the deeper you are), the more it fades. 0 = none.")]
+    [Range(0f, 1f)] public float planeWaterFog = 0f;
     [Tooltip("Scales the scene's Global Light 2D (lower = darker, more dramatic light).")]
     [Range(0f, 1.5f)] public float globalLightScale = 1f;
     [Tooltip("A cone of real 2D light from the ray source, lighting every lit sprite under it.")]
@@ -132,6 +146,15 @@ public class DepthFX : MonoBehaviour
     Material raysMat, causticsMat, tintMat, planeMat;
     ParticleSystem snowFar, snowNear;
     Light2D globalLight, diver, spot;
+
+    // ---- ray shadows: sprites that block the light (e.g. the menu's can) register here
+    static readonly List<Renderer> extraOccluders = new List<Renderer>();
+    public static void AddOccluder(Renderer r) { if (r != null && !extraOccluders.Contains(r)) extraOccluders.Add(r); }
+    public static void RemoveOccluder(Renderer r) { extraOccluders.Remove(r); }
+    readonly List<Mesh> occluderMeshes = new List<Mesh>();
+    Material occMat;
+    RenderTexture shadowRT;
+    CommandBuffer occCmd;
     float globalLightBase = 1f;
     Transform player;
 
@@ -157,6 +180,10 @@ public class DepthFX : MonoBehaviour
         if (globalLight != null) globalLight.intensity = globalLightBase;
         for (int i = transform.childCount - 1; i >= 0; i--) Destroy(transform.GetChild(i).gameObject);
         layers.Clear();
+        foreach (Mesh m in occluderMeshes) if (m != null) Destroy(m);
+        occluderMeshes.Clear();
+        if (shadowRT != null) { shadowRT.Release(); shadowRT = null; }
+        occCmd?.Release(); occCmd = null;
     }
 
     // ------------------------------------------------------------------ build
@@ -205,6 +232,22 @@ public class DepthFX : MonoBehaviour
             raysMat = new Material(raysShader);
             raysMat.SetFloat("_Intensity", raysIntensity);
             raysQuad = MakeQuad("God Rays", raysMat, frontSortingLayer, 20);
+            if (rayShadows)
+            {
+                if (occluderShader == null) occluderShader = Shader.Find("Oceanus/DepthFX/Occluder");
+                if (occluderShader != null) occMat = new Material(occluderShader);
+                occCmd = new CommandBuffer { name = "DepthFX ray shadows" };
+                foreach (string n in occluderColliders)
+                {
+                    GameObject go = string.IsNullOrEmpty(n) ? null : GameObject.Find(n);
+                    if (go == null) continue;
+                    foreach (Collider2D col in go.GetComponents<Collider2D>())
+                    {
+                        Mesh m = col.CreateMesh(false, false);   // world space
+                        if (m != null) occluderMeshes.Add(m);
+                    }
+                }
+            }
         }
         if (depthTint && tintShader != null)
         {
@@ -396,17 +439,29 @@ public class DepthFX : MonoBehaviour
             float rh = h * 1.1f;
             raysQuad.position = new Vector3(cp.x, top - rh * 0.5f, 0f);
             raysQuad.localScale = new Vector3(w * 1.2f, rh, 1f);
-            raysMat.SetFloat("_ScrollX", cp.x * 0.02f);
+            raysMat.SetFloat("_ScrollX", 0f);
             raysMat.SetFloat("_Intensity", raysIntensity * (1f - depth01 * raysDepthFade));
             raysMat.SetFloat("_Fan", raysFan ? 1f : 0f);
             raysMat.SetVector("_Source", new Vector4(raysSource.x, raysSource.y, 0f, 0f));
             raysMat.SetFloat("_FanWidth", raysFanWidth);
             raysMat.SetFloat("_Aspect", (w * 1.2f) / rh);
             raysMat.SetFloat("_SourceGlow", raysSourceGlow);
+            float sx = cp.x - w * 0.6f + w * 1.2f * raysSource.x, sy = (top - rh) + rh * raysSource.y;
+            Vector3 svp = cam.WorldToViewportPoint(new Vector3(sx, sy, 0f));
+            raysMat.SetVector("_SourceW", new Vector4(sx, sy, 0f, 0f));
+            raysMat.SetVector("_SourceS", new Vector4(svp.x, svp.y, 0f, 0f));
+            raysMat.SetVector("_QuadRect", new Vector4(cp.x - w * 0.6f, top - rh, w * 1.2f, rh));
+            raysMat.SetFloat("_SurfaceY", surfaceY);
+            raysMat.SetFloat("_PixelWorld", raysPixel);
+            raysMat.SetFloat("_WaveFocus", raysWaveFocus);
+            raysMat.SetFloat("_ShadowDensity", rayShadowDensity);
+            bool shadows = rayShadows && occMat != null && RenderShadowMask(w, h);
+            raysMat.SetFloat("_ShadowOn", shadows ? 1f : 0f);
+            if (shadows) raysMat.SetTexture("_ShadowMask", shadowRT);
+            UpdateWaveTexture(cp.x - w * 1.5f, w * 3f);
             if (spot != null)
             {
                 // Sit at the ray source, pointing straight down (a point light shines along its up axis).
-                float sx = cp.x - w * 0.6f + w * 1.2f * raysSource.x, sy = (top - rh) + rh * raysSource.y;
                 spot.transform.position = new Vector3(sx, sy, 0f);
                 spot.transform.rotation = Quaternion.Euler(0f, 0f, 180f);
                 spot.pointLightOuterRadius = (sy - (cp.y - h * 0.5f)) * 1.15f;
@@ -421,7 +476,8 @@ public class DepthFX : MonoBehaviour
             Vector2 look = mouseOffset * mouseParallax * 0.6f;
             planeMat.SetVector("_CamPos", new Vector4(cp.x + look.x, cp.y + look.y, 0f, 0f));
             planeMat.SetFloat("_SurfaceY", surfaceY);
-            UpdateWaveTexture(cp.x - w * 0.6f, w * 1.2f);
+            if (raysQuad == null) UpdateWaveTexture(cp.x - w * 1.5f, w * 3f);
+            planeMat.SetFloat("_WaterFog", planeWaterFog);
             planeMat.SetFloat("_Far", planeHorizon);
             planeMat.SetColor("_UnderColor", planeUnderColor);
             planeMat.SetFloat("_Ripple", planeRippleSize);
@@ -466,7 +522,12 @@ public class DepthFX : MonoBehaviour
     void UpdateWaveTexture(float left, float width)
     {
         WaterSurface ws = WaterSurface.Active;
-        if (ws == null) { planeMat.SetVector("_WaveRange", new Vector4(left, width, 0f, 0f)); return; }
+        if (ws == null)
+        {
+            if (planeMat != null) planeMat.SetVector("_WaveRange", new Vector4(left, width, 0f, 0f));
+            if (raysMat != null) raysMat.SetVector("_WaveRange", new Vector4(left, width, 0f, 0f));
+            return;
+        }
         const int N = 512;
         if (waveTex == null)
         {
@@ -476,8 +537,38 @@ public class DepthFX : MonoBehaviour
         for (int i = 0; i < N; i++) waveRow[i] = ws.HeightAt(left + width * (i + 0.5f) / N);
         waveTex.SetPixelData(waveRow, 0);
         waveTex.Apply(false);
-        planeMat.SetTexture("_WaveTex", waveTex);
-        planeMat.SetVector("_WaveRange", new Vector4(left, width, 1f, 0f));
+        foreach (Material m in new[] { planeMat, raysMat })
+        {
+            if (m == null) continue;
+            m.SetTexture("_WaveTex", waveTex);
+            m.SetVector("_WaveRange", new Vector4(left, width, 1f, 0f));
+        }
+    }
+
+    // Draws everything that blocks the light (terrain collider shapes + registered sprites) white into a
+    // small mask the size of the screen. The god-ray shader marches toward the light through it.
+    bool RenderShadowMask(float w, float h)
+    {
+        int mh = Mathf.Max(32, shadowMaskHeight), mw = Mathf.Max(32, Mathf.RoundToInt(mh * cam.aspect));
+        if (shadowRT == null || shadowRT.width != mw || shadowRT.height != mh)
+        {
+            if (shadowRT != null) shadowRT.Release();
+            shadowRT = new RenderTexture(mw, mh, 0, RenderTextureFormat.R8) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, name = "DepthFX Ray Shadow Mask" };
+        }
+        if (occluderMeshes.Count == 0 && extraOccluders.Count == 0) return false;
+        occCmd.Clear();
+        occCmd.SetRenderTarget(shadowRT);
+        occCmd.ClearRenderTarget(false, true, Color.black);
+        occCmd.SetViewProjectionMatrices(cam.worldToCameraMatrix, GL.GetGPUProjectionMatrix(cam.projectionMatrix, true));
+        foreach (Mesh m in occluderMeshes) occCmd.DrawMesh(m, Matrix4x4.identity, occMat);
+        for (int i = extraOccluders.Count - 1; i >= 0; i--)
+        {
+            Renderer r = extraOccluders[i];
+            if (r == null) { extraOccluders.RemoveAt(i); continue; }
+            if (r.enabled && r.gameObject.activeInHierarchy) occCmd.DrawRenderer(r, occMat);
+        }
+        Graphics.ExecuteCommandBuffer(occCmd);
+        return true;
     }
 
     // Same maths as GodRays.shader (defaults: slant 0.25, density 7, speed 0.15, falloff 1.6), so the

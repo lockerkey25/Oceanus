@@ -26,6 +26,7 @@ Shader "Oceanus/DepthFX/SurfacePlane"
         _BandCurve ("Band Squeeze", Range(0.3,3)) = 1.0
         _BelowFade ("Fade Below Horizon (0 = opaque)", Range(0,1)) = 0
         _Drift ("Drift (world/sec)", Float) = 0
+        _WaterFog ("Underwater Fog (0 = none)", Range(0,1)) = 0
         _CamPos ("Camera XY (set by script)", Vector) = (0,0,0,0)
         _SurfaceY ("Surface Y (set by script)", Float) = 3
         _WaveTex ("Wave Heights (set by script)", 2D) = "black" {}
@@ -45,7 +46,7 @@ Shader "Oceanus/DepthFX/SurfacePlane"
             TEXTURE2D(_MainTex); SamplerState sampler_point_clamp;
             TEXTURE2D(_WaveTex); SamplerState sampler_linear_clamp;
             CBUFFER_START(UnityPerMaterial)
-                float4 _UVRect; float _HasTex; float _BandFrac; float _TileW; float _BandCurve; float _BelowFade; float _Drift;
+                float4 _UVRect; float _HasTex; float _BandFrac; float _TileW; float _BandCurve; float _BelowFade; float _Drift; float _WaterFog;
                 half4 _UnderColor; half4 _TopColor; half4 _HorizonColor;
                 float _Far; float _Ripple; float _RippleSpeed; float _Pixel; float4 _CamPos; float _SurfaceY; float4 _WaveRange;
             CBUFFER_END
@@ -99,6 +100,10 @@ Shader "Oceanus/DepthFX/SurfacePlane"
                     half4 c = art(X, pow(farT, _BandCurve));
                     // Optional: fade out below the horizon so a backdrop behind shows (canister menu).
                     half below = (_BelowFade > 0 && sd > 1e-4 && p < _Far) ? saturate(1 - (_Far - p) / _BelowFade) : 1;
+                    // Water fog: light from far along the surface (and from high above a deep camera) fades out.
+                    float fog = _WaterFog > 0 && sd > 1e-4 ? 1 - exp(-sd * z * _WaterFog * 0.35) : 0;
+                    if (_BelowFade > 0) below *= 1 - fog;
+                    else c.rgb = lerp(c.rgb, art(X, 1).rgb, fog);
                     return half4(c.rgb * lerp(_UnderColor.rgb * 1.15, 1, farT), below);
                 }
 

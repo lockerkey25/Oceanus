@@ -324,18 +324,22 @@ public static class PrototypeSetup
         {
             Undo.RecordObject(can, "Canister Menu Look");
             can.tilt = 15f;                                      // top leans left
-            can.screenPosition = new Vector2(0.33f, 0.46f);      // on the left third
+            can.screenPosition = new Vector2(0.27f, 0.46f);      // left third, nudged left
             can.metalColor = new Color(0.60f, 0.62f, 0.64f);
             can.rustCoverage = 0.35f; can.barnacles = 30; can.waterBlend = 0.18f;
             can.outlineColor = new Color(32f / 255f, 34f / 255f, 189f / 255f);
             can.paintColor = new Color(0.62f, 0.90f, 0.90f); can.paintSelectedColor = Color.white;
             can.dividerLines = true; can.dividerColor = new Color(0.62f, 0.90f, 0.90f, 0.75f);
-            can.logoOnCan = false; can.titlePosition = new Vector2(0.69f, 0.64f); can.bigTitleSize = 220;   // upper-right third
+            can.logoOnCan = false; can.titlePosition = new Vector2(0.69f, 0.50f); can.backgroundLighten = 0.4f; can.bigTitleSize = 220;   // upper-right third
             can.hoverBox = true;
             can.aquarium = true; can.aquariumFish = fishSprites; can.aquariumTrash = trashSprites;
             can.dramaticLight = true;
             EditorUtility.SetDirty(can);
         }
+        // Depth FX / Water Surface / Water FX were saved switched off here: switch them on.
+        foreach (DepthFX d in Object.FindObjectsByType<DepthFX>(FindObjectsInactive.Include, FindObjectsSortMode.None)) d.gameObject.SetActive(true);
+        foreach (WaterSurface w in Object.FindObjectsByType<WaterSurface>(FindObjectsInactive.Include, FindObjectsSortMode.None)) w.gameObject.SetActive(true);
+        foreach (WaterFX w in Object.FindObjectsByType<WaterFX>(FindObjectsInactive.Include, FindObjectsSortMode.None)) w.gameObject.SetActive(true);
         EditorSceneManager.MarkSceneDirty(sc);
         EditorSceneManager.SaveScene(sc);
 
