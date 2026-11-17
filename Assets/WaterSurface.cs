@@ -26,6 +26,9 @@ public class WaterSurface : MonoBehaviour
     // Fired when a fish splashes through the surface: position, velocity, fish radius, entering
     // (true = diving in), is the player. WaterFX uses it for spray, droplets and bubbles.
     public static event System.Action<Vector2, Vector2, float, bool, bool> Crossed;
+    // For things the water doesn't track itself (the bird): report a crossing so WaterFX splashes.
+    public static void RaiseCrossed(Vector2 pos, Vector2 vel, float radius, bool entering, bool player) =>
+        Crossed?.Invoke(pos, vel, radius, entering, player);
 
     [Header("Shape")]
     [Tooltip("World Y of the calm surface.")]

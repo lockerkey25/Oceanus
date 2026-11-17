@@ -31,6 +31,7 @@ Shader "Oceanus/DepthFX/SurfaceLayers"
         _SurfaceY ("Surface Y (set by script)", Float) = 3
         _WaveTex ("Wave Heights (set by script)", 2D) = "black" {}
         _WaveRange ("Wave X Range (set by script)", Vector) = (0,1,0,0)
+        _MinUnderDepth ("Underside as seen from at least this deep (world)", Float) = 0.8
     }
     SubShader
     {
@@ -48,7 +49,7 @@ Shader "Oceanus/DepthFX/SurfaceLayers"
             CBUFFER_START(UnityPerMaterial)
                 float4 _UVRect; float4 _ArtSize; float _TileW; float _BandFrac; float _Slices; float _Far; float _LayerFog;
                 half4 _FogColor; half4 _TopTint; half4 _HorizonColor; float _BelowFade; float _Drift;
-                float4 _CamPos; float _SurfaceY; float4 _WaveRange;
+                float4 _CamPos; float _SurfaceY; float4 _WaveRange; float _MinUnderDepth;
             CBUFFER_END
             struct A { float4 pos : POSITION; };
             struct V { float4 pos : SV_POSITION; float2 wp : TEXCOORD0; };
@@ -73,11 +74,18 @@ Shader "Oceanus/DepthFX/SurfaceLayers"
             half4 frag (V i) : SV_Target
             {
                 float2 wp = i.wp;
-                float S = _SurfaceY, camY = _CamPos.y, sd = S - camY;   // sd > 0: camera under water
-                float wave = waveAt(wp.x);
-                bool under = sd > 0.02;
-                if (abs(sd) <= 0.02) return 0;
-                if (under ? wp.y > wave : wp.y < wave) return 0;         // the live wave line is the mask
+                float S = _SurfaceY, camY = _CamPos.y;
+                float wave = waveAt(wp.x);                                // the live wave line is the mask
+                // Below the waterline it is ALWAYS the water (layered underside), even when the camera has
+                // risen above the surface (otherwise the old flat ocean art behind showed through). Above the
+                // waterline: the sea's top, only while the camera is above the surface; else the sky.
+                bool under = wp.y <= wave;
+                float sdRaw = S - camY;                                   // > 0: camera under water
+                if (!under && sdRaw > -0.02) return 0;
+                // Under the line, lay the slices out as seen from at least Min Under Depth below the surface
+                // (a virtual eye), so a camera above the water still gets a continuous underwater look.
+                float cy = under ? min(camY, S - _MinUnderDepth) : camY;
+                float sd = S - cy;
 
                 float px = _TileW / _ArtSize.x;                           // world size of one art pixel
                 int K = (int)clamp(_Slices, 2, 16);
@@ -89,7 +97,7 @@ Shader "Oceanus/DepthFX/SurfaceLayers"
                 [loop] for (int k = 0; k < K; k++)
                 {
                     float z0 = pow(zFar, k / (float)K), z1 = pow(zFar, (k + 1) / (float)K);
-                    float y0 = camY + sd / z0, y1 = camY + sd / z1;      // y0 is nearer the surface line
+                    float y0 = cy + sd / z0, y1 = cy + sd / z1;          // y0 is nearer the surface line
                     bool inSlice = under ? (wp.y <= (k == 0 ? wave : y0) && wp.y > y1)
                                          : (wp.y >= (k == 0 ? wave : y0) && wp.y < y1);
                     if (!inSlice) continue;
@@ -111,7 +119,7 @@ Shader "Oceanus/DepthFX/SurfaceLayers"
                 // Past the farthest slice.
                 if (!under) return 0;                                     // above water: the sky beyond the horizon
                 half3 plain = artPixel(0.5 * _TileW, _ArtSize.y - 2).rgb; // the plain water under the waves
-                float yH = camY + sd / zFar;
+                float yH = cy + sd / zFar;
                 half a = _BelowFade > 0 ? saturate(1 - (yH - wp.y) / max(0.01, _BelowFade * 6)) : 1;
                 return half4(lerp(plain, _FogColor.rgb, _LayerFog * 0.6), a);
             }

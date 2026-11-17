@@ -103,7 +103,7 @@ public class CanisterMenu : MonoBehaviour
     public bool logoOnCan = false;
     [Tooltip("Big title centre, as a fraction of the screen.")]
     public Vector2 titlePosition = new Vector2(0.69f, 0.50f);
-    public int bigTitleSize = 220;
+    public int bigTitleSize = 200;   // the original title's size
     [Tooltip("Box, > pointer and swimming fish on the selected option, like the original menu.")]
     public bool hoverBox = true;
     public Color boxFill = new Color(0.20f, 0.50f, 0.82f, 0.55f);
@@ -462,12 +462,11 @@ public class CanisterMenu : MonoBehaviour
         RectTransform rt = bigTitle.rectTransform;
         rt.anchorMin = rt.anchorMax = titlePosition;
         rt.sizeDelta = new Vector2(bigTitleSize * 5f, bigTitleSize * 1.4f);
-        Outline o = bigTitle.gameObject.AddComponent<Outline>();          // saturated blue edge, like the fish
-        o.effectColor = outlineColor; o.effectDistance = new Vector2(6f, -6f);
-        Outline o2 = bigTitle.gameObject.AddComponent<Outline>();
-        o2.effectColor = outlineColor; o2.effectDistance = new Vector2(-6f, 6f);
-        Shadow sh = bigTitle.gameObject.AddComponent<Shadow>();           // and a deep drop shadow
-        sh.effectColor = new Color(0.02f, 0.05f, 0.14f, 0.9f); sh.effectDistance = new Vector2(12f, -14f);
+        // Same look as the original main menu title: white, heavy dark outline, soft drop shadow.
+        Outline o = bigTitle.gameObject.AddComponent<Outline>();
+        o.effectColor = new Color(0.02f, 0.07f, 0.16f, 1f); o.effectDistance = new Vector2(6f, -6f);
+        Shadow sh = bigTitle.gameObject.AddComponent<Shadow>();
+        sh.effectColor = new Color(0f, 0f, 0f, 0.55f); sh.effectDistance = new Vector2(0f, -14f);
     }
 
     void UpdateBigTitle(float now)

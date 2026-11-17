@@ -93,9 +93,13 @@ public class GameOverMenu : MonoBehaviour
         if (health != null) health.OnDied -= HandleDied;
     }
 
+    // Optional: a stage can say a death shouldn't open this menu (the bird stage's success ending).
+    [System.NonSerialized] public System.Func<bool> openWhen;
+
     void HandleDied()
     {
         if (dying || open) return;
+        if (openWhen != null && !openWhen()) return;
         StartCoroutine(DeathSequence());
     }
 
@@ -106,6 +110,83 @@ public class GameOverMenu : MonoBehaviour
         dying = true;
         if (menuDelay > 0f) yield return new WaitForSeconds(menuDelay);
         Open();
+    }
+
+    // ------------------------------------------------------------------ built in code
+    // The same menu the editor's "Create Game Over Menu" builds into a scene, for stages that are built in
+    // code (the bird stage), so every stage has the same game over screen. Art comes from Resources/UI.
+    public static GameOverMenu CreateRuntime(FishHealth fish)
+    {
+        Color dimColor = new Color(0.01f, 0.05f, 0.14f, 0.72f);
+        Color selFill = new Color(0.2f, 0.5f, 0.82f, 1f);
+        Vector2 buttonSize = new Vector2(440f, 84f), cursorSize = new Vector2(72f, 72f);
+        const float titleY = 150f, firstY = -130f, spacing = 108f, border = 6f;
+        string[] names = { "TRY AGAIN", "RETURN" };
+        Font font = UIKit.PixelFont();
+
+        GameObject canvasGO = new GameObject("Game Over Canvas", typeof(RectTransform));
+        canvasGO.SetActive(false);
+        Canvas canvas = canvasGO.AddComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 200;
+        canvas.pixelPerfect = true;
+        CanvasScaler scaler = canvasGO.AddComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920f, 1080f);
+        scaler.matchWidthOrHeight = 0.5f;
+
+        RectTransform root = UIKit.Rect("Menu", canvasGO.transform);
+        UIKit.Stretch(root);
+        CanvasGroup fade = root.gameObject.AddComponent<CanvasGroup>();
+        UIKit.Stretch(UIKit.Image("Dim", root, dimColor).rectTransform);
+
+        Sprite title = Resources.Load<Sprite>("UI/GameOver");
+        if (title != null)
+        {
+            Image ti = UIKit.Image("Title", root, Color.white);
+            ti.sprite = title; ti.preserveAspect = true;
+            float w = 600f / 0.81f, h = w * title.rect.height / title.rect.width;
+            UIKit.Center(ti.rectTransform, new Vector2(w, h), new Vector2(0f, titleY));
+        }
+        else
+        {
+            Text tt = UIKit.Text("Title", root, "GAME OVER", 96, Color.white);
+            UIKit.Center(tt.rectTransform, new Vector2(1000f, 300f), new Vector2(0f, titleY));
+            Outline o = tt.gameObject.AddComponent<Outline>(); o.effectColor = Color.black; o.effectDistance = new Vector2(8f, -8f);
+        }
+
+        var rows = new RectTransform[2]; var labels = new Text[2]; var fills = new Image[2]; var arrows = new Graphic[2];
+        for (int i = 0; i < 2; i++)
+        {
+            Image b = UIKit.Image("Button - " + names[i], root, Color.black);
+            UIKit.Center(b.rectTransform, buttonSize, new Vector2(0f, firstY - spacing * i));
+            Image fill = UIKit.Image("Fill", b.rectTransform, i == 0 ? selFill : Color.white);
+            UIKit.Stretch(fill.rectTransform, border);
+            Text arrow = UIKit.Text("Arrow", b.rectTransform, ">", 32, Color.black, TextAnchor.MiddleLeft);
+            arrow.font = font; UIKit.Stretch(arrow.rectTransform); arrow.rectTransform.offsetMin = new Vector2(30f, 0f);
+            arrow.enabled = i == 0;
+            Text label = UIKit.Text("Label", b.rectTransform, names[i], 32, Color.black);
+            label.font = font; UIKit.Stretch(label.rectTransform);
+            rows[i] = b.rectTransform; labels[i] = label; fills[i] = fill; arrows[i] = arrow;
+        }
+
+        Sprite[] frames = { Resources.Load<Sprite>("UI/cursor_fish1"), Resources.Load<Sprite>("UI/cursor_fish2") };
+        Image cursor = UIKit.Image("Fish Cursor", root, Color.white);
+        cursor.preserveAspect = true;
+        if (frames[0] != null) cursor.sprite = frames[0];
+        UIKit.Center(cursor.rectTransform, cursorSize, new Vector2(-buttonSize.x * 0.5f - 24f - cursorSize.x * 0.5f, firstY));
+
+        GameOverMenu menu = canvasGO.AddComponent<GameOverMenu>();
+        menu.health = fish;
+        menu.menuRoot = root.gameObject;
+        menu.fade = fade;
+        menu.options = rows; menu.labels = labels; menu.fills = fills; menu.arrows = arrows;
+        menu.selectedFill = selFill; menu.unselectedFill = Color.white;
+        menu.cursor = cursor.rectTransform; menu.cursorImage = cursor;
+        menu.cursorFrames = System.Array.FindAll(frames, f => f != null);
+        menu.cursorGap = 24f; menu.cursorBob = 6f;
+        canvasGO.SetActive(true);   // Awake hides the menu; OnEnable listens for the death
+        return menu;
     }
 
     void OnDestroy()

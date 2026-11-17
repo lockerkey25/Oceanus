@@ -588,7 +588,7 @@ public class DepthFX : MonoBehaviour
 
     // Live wave heights across the view, so the surface plane is clipped exactly at the moving water line.
     Texture2D waveTex;
-    float[] waveRow;
+    ushort[] waveRow;   // half floats: WebGL can filter those (32-bit float textures often can't be filtered there)
     void UpdateWaveTexture(float left, float width)
     {
         WaterSurface ws = WaterSurface.Active;
@@ -601,10 +601,10 @@ public class DepthFX : MonoBehaviour
         const int N = 512;
         if (waveTex == null)
         {
-            waveTex = new Texture2D(N, 1, TextureFormat.RFloat, false, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
-            waveRow = new float[N];
+            waveTex = new Texture2D(N, 1, TextureFormat.RHalf, false, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            waveRow = new ushort[N];
         }
-        for (int i = 0; i < N; i++) waveRow[i] = ws.HeightAt(left + width * (i + 0.5f) / N);
+        for (int i = 0; i < N; i++) waveRow[i] = Mathf.FloatToHalf(ws.HeightAt(left + width * (i + 0.5f) / N));
         waveTex.SetPixelData(waveRow, 0);
         waveTex.Apply(false);
         foreach (Material m in new[] { planeMat, raysMat })

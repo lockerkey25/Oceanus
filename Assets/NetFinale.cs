@@ -24,7 +24,14 @@ public class NetFinale : MonoBehaviour
     [Tooltip("How many times the drawn net repeats across the screen (ignored when Resources/Net/net.png is used).")]
     public Vector2 tiling = new Vector2(6f, 3.75f);
     [Header("Ending")]
-    public string endText = "The main character turns into a bird.";   // placeholder for a cutscene
+    public string endTitle = "[cutscene placeholder]";
+    [TextArea] public string endText = "A fishing net closes around the fish and hauls it up, out of the sea.";
+    [TextArea] public string endText2 = "To the main character's surprise, he turns into a bird.";
+    [Header("Struggle (looks breakable, isn't)")]
+    [Tooltip("Seconds of the PRESS SPACE struggle before the net hauls the fish away anyway.")]
+    public float struggleSeconds = 3.5f;
+    [Tooltip("...or this many presses, whichever comes first.")]
+    public int struggleMaxPresses = 12;
 
     private PlayerMovement player;
     private Vector2 last;
@@ -83,6 +90,8 @@ public class NetFinale : MonoBehaviour
     IEnumerator Sequence()
     {
         triggered = true;
+        Time.timeScale = 1f;                       // never run the ending paused
+        PauseMenu.Block(true);                    // no pausing during the ending
         BuildUi();
         FishHealth health = player.GetComponent<FishHealth>();
         AudioManager.Sfx("chase_start", 0.9f, 0f);
@@ -102,15 +111,53 @@ public class NetFinale : MonoBehaviour
                 caught = true;
                 player.inputEnabled = false;
                 if (health != null) health.decayOverTime = false;
-                // The fish is dragged up with the net.
-                player.constrainPosition = pos => pos + Vector2.up * 1.4f * Time.deltaTime;
+                // Caught: the fish can't move at all.
+                Vector2 held = player.transform.position;
+                player.constrainPosition = pos => held;
             }
             yield return null;
         }
         netRect.anchoredPosition = Vector2.zero;
         AudioManager.Sfx("predator_bite", 0.9f, 0f);
         HurtFlash.Play();
+
+        // Struggle: a PRESS SPACE prompt makes the net look breakable (no bar: it can't actually be broken).
+        // Small, right by the fish (not across the screen).
+        Text qte = UIKit.Text("QTE", canvas.transform, "SPACE!", 18, Color.white);
+        qte.rectTransform.sizeDelta = new Vector2(200f, 30f);
+        Outline qo = qte.gameObject.AddComponent<Outline>(); qo.effectColor = new Color(0.02f, 0.07f, 0.16f, 1f); qo.effectDistance = new Vector2(2f, -2f);
+        RectTransform canvasRect = (RectTransform)canvas.transform;
+        float punch = 0f; int presses = 0;
+        for (float t = 0f; t < struggleSeconds && presses < struggleMaxPresses; t += Time.deltaTime)
+        {
+            var kb = UnityEngine.InputSystem.Keyboard.current;
+            if (kb != null && kb.spaceKey.wasPressedThisFrame)
+            {
+                presses++;
+                punch = 1f;
+                AudioManager.Sfx(presses % 2 == 0 ? "splash_in" : "splash_out", 0.6f, 0.12f, 0.05f);
+                if (WaterSurface.Active != null) WaterSurface.Active.Splash(player.transform.position.x, -1.2f, 0.6f);
+            }
+            punch = Mathf.MoveTowards(punch, 0f, Time.deltaTime * 5f);
+            float pulse = 1f + 0.06f * Mathf.Sin(t * 10f) + 0.25f * punch;
+            qte.rectTransform.localScale = new Vector3(pulse, pulse, 1f);
+            Camera qc = Camera.main;
+            if (qc != null)
+            {
+                Vector2 sp = qc.WorldToScreenPoint(player.transform.position + new Vector3(0f, 0.55f, 0f));
+                if (RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, sp, null, out Vector2 lp))
+                    qte.rectTransform.anchoredPosition = lp;
+            }
+            qte.color = Color.Lerp(Color.white, new Color(1f, 0.85f, 0.4f), punch);
+            netRect.anchoredPosition = new Vector2(Mathf.Sin(t * 45f) * 18f * punch, Mathf.Sin(t * 37f) * 10f * punch);
+            yield return null;
+        }
+        Destroy(qte.gameObject);
         AudioManager.FadeOutMusic(3f, false);
+        // ...but the net holds, and hauls the fish away.
+        Vector2 heldAt = player.transform.position;
+        float haulStart = Time.time;
+        player.constrainPosition = pos => heldAt + Vector2.up * 1.4f * (Time.time - haulStart);
 
         // The net shudders, then everything fades to black.
         for (float t = 0f; t < 1.8f; t += Time.deltaTime)
@@ -122,25 +169,43 @@ public class NetFinale : MonoBehaviour
         }
         black.color = Color.black;
 
-        Text word = UIKit.Text("End", canvas.transform, endText, 44, Color.white);
-        UIKit.Center(word.rectTransform, new Vector2(1500f, 80f), Vector2.zero);
-        for (float t = 0f; t < 1f; t += Time.deltaTime)
+        // Placeholder cutscene card: a title line and what happens.
+        Text title = UIKit.Text("Cutscene", canvas.transform, endTitle, 40, new Color(0.7f, 0.85f, 1f));
+        UIKit.Center(title.rectTransform, new Vector2(1500f, 70f), new Vector2(0f, 50f));
+        Text word = UIKit.Text("End", canvas.transform, endText, 30, Color.white, TextAnchor.MiddleCenter, true);
+        UIKit.Center(word.rectTransform, new Vector2(1300f, 120f), new Vector2(0f, -40f));
+        for (float t = 0f; t < 1f; t += Time.unscaledDeltaTime)
         {
+            title.color = new Color(0.7f, 0.85f, 1f, t);
             word.color = new Color(1f, 1f, 1f, t);
             yield return null;
         }
         word.color = Color.white;
-        yield return new WaitForSecondsRealtime(2.6f);
+        yield return new WaitForSecondsRealtime(2.8f);
+        // Then the surprise.
+        Text word2 = UIKit.Text("End 2", canvas.transform, endText2, 30, new Color(1f, 0.85f, 0.4f), TextAnchor.MiddleCenter, true);
+        UIKit.Center(word2.rectTransform, new Vector2(1300f, 120f), new Vector2(0f, -130f));
+        for (float t = 0f; t < 1f; t += Time.unscaledDeltaTime)
+        {
+            word2.color = new Color(1f, 0.85f, 0.4f, t);
+            yield return null;
+        }
+        yield return new WaitForSecondsRealtime(3f);
 
         Progress.Complete(SceneFlow.Game);   // unlocks Reef ENDLESS
         Time.timeScale = 1f;
+        PauseMenu.Block(false);
         if (SceneFlow.CanLoad(SceneFlow.Bird))
         {
-            BubbleWipe wipe = BubbleWipe.Get();
-            yield return wipe.Cover(0.9f);
+            // The screen is already black: load the bird stage straight away (the bubble wipe could
+            // stall the hand-over, which is why the bird stage sometimes never came).
             SceneManager.LoadScene(SceneFlow.Bird);
         }
-        else SceneFlow.LoadMainMenu();
+        else
+        {
+            Debug.LogError("NetFinale: the Overfishing (bird) scene isn't in Build Settings, going to the menu instead.");
+            SceneFlow.LoadMainMenu();
+        }
     }
 
     void BuildUi()

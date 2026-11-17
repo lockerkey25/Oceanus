@@ -24,10 +24,15 @@ public class BirdController : MonoBehaviour, IDashCooldown
     public float diveTime = 1.05f;
     [Tooltip("How far forward the bird travels during a swoop (it arcs forward and back).")]
     public float forwardLunge = 1.3f;
-    [Header("Stamina")]
+    [Header("Stamina (shown as DIVES pips under the HP bar: one pip = one swoop)")]
     public float staminaMax = 100f;
-    public float diveCost = 35f;
-    public float regenPerSecond = 22f;
+    public float diveCost = 100f / 3f;      // exactly three swoops when full
+    public float regenPerSecond = 22f;      // one pip back in about 1.5 s
+    [Header("Hold underwater (BREATH)")]
+    [Tooltip("Keep holding Space at the bottom of a swoop to stay underwater this many seconds at most.")]
+    public float breathMax = 1.6f;
+    [Tooltip("Breath back per second while flying.")]
+    public float breathRegen = 0.55f;
     [Tooltip("A Space press this soon before a swoop is possible is remembered.")]
     public float inputBuffer = 0.25f;
     [Header("Oil")]
@@ -49,6 +54,10 @@ public class BirdController : MonoBehaviour, IDashCooldown
     public bool IsUnderwater { get; private set; }
     public float Oiled01 => Mathf.Clamp01(oiled / 100f);
     public float Stamina01 => Mathf.Clamp01(stamina / staminaMax);
+    public float Breath01 => Mathf.Clamp01(breath / Mathf.Max(0.01f, breathMax));
+    public bool IsHolding => holding;
+    public int DivesFull => Mathf.FloorToInt(stamina / Mathf.Max(0.01f, diveCost) + 1e-3f);   // ready swoops
+    public float NextDive01 => (stamina % Mathf.Max(0.01f, diveCost)) / Mathf.Max(0.01f, diveCost);   // the pip refilling
     public float DashCooldownFraction => 1f - Stamina01;       // IDashCooldown: 1 = just used, 0 = ready
     public int DashCount => dives;
     public Vector2 Velocity { get; private set; }
@@ -59,7 +68,8 @@ public class BirdController : MonoBehaviour, IDashCooldown
 
     private SpriteRenderer sr;
     private FishHealth health;
-    private float stamina, oiled;
+    private float stamina, oiled, breath;
+    private bool holding;
     private bool diving, crossedDown, crossedUp, oilyEntry;
     private float diveT, animTime, bufferTimer, flash, deadVy, deadAngle;
     private int dives;
@@ -73,6 +83,7 @@ public class BirdController : MonoBehaviour, IDashCooldown
         health = h;
         sr = GetComponent<SpriteRenderer>();
         stamina = staminaMax;
+        breath = breathMax;
         health.OnDied += Die;
         health.OnDamaged += (amount, fromDecay) => flash = 1f;
         health.controlOverride = () => inputEnabled && !IsDead;
@@ -105,6 +116,7 @@ public class BirdController : MonoBehaviour, IDashCooldown
         bool paused = Time.timeScale < 0.01f;
         if (!IsDead && !paused && inputEnabled && kb != null && kb.spaceKey.wasPressedThisFrame) bufferTimer = inputBuffer;
         else bufferTimer -= dt;
+        if (!IsUnderwater) breath = Mathf.Min(breathMax, breath + breathRegen * dt);
         if (!diving && !IsDead)
         {
             float regen = regenPerSecond * (1f - 0.6f * Oiled01);
@@ -127,7 +139,11 @@ public class BirdController : MonoBehaviour, IDashCooldown
         }
         else if (diving)
         {
-            diveT += dt / diveTime;
+            // Hold Space at the bottom of the swoop to stay underwater while there's breath.
+            bool holdKey = inputEnabled && kb != null && kb.spaceKey.isPressed && !paused;
+            holding = holdKey && diveT >= 0.5f && diveT < 0.55f && crossedDown && breath > 0f;
+            if (holding) { breath = Mathf.Max(0f, breath - dt); diveT = 0.5f; }
+            else diveT += dt / diveTime;
             float u = Mathf.Clamp01(diveT);
             float depth = (flyHeight - diveBottomY) * (1f - 0.25f * Oiled01);          // oil makes the swoop shallower
             y = flyHeight - depth * 4f * u * (1f - u);                                   // the parabola
@@ -148,7 +164,8 @@ public class BirdController : MonoBehaviour, IDashCooldown
                 crossedUp = true;
                 WaterCrossed?.Invoke(new Vector2(worldX, surfaceY), false, oilyEntry);
             }
-            if (u >= 1f) { diving = false; y = flyHeight; }
+            if (holding) y += Mathf.Sin(Time.time * 5f) * 0.05f;                      // treading water
+            if (u >= 1f) { diving = false; holding = false; y = flyHeight; }
         }
         else
         {

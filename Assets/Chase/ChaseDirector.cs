@@ -86,6 +86,14 @@ public class ChaseDirector : MonoBehaviour
     public float promptZoom = 2.7f;
     public float chaseZoom = 3f;
 
+    [Header("Tutorial warm-up (first-time tutorial only; never later in the stage or in Endless)")]
+    [Tooltip("Practice lunges after the dash lesson.")]
+    public int warmUpLunges = 4;
+    [Tooltip("How many of them are fakes: the shark surges, slows down and stops short, and can't bite.")]
+    public int warmUpFakes = 2;
+    [Tooltip("Seconds between practice lunges.")]
+    public float warmUpGap = 3.5f;
+
     [Header("Easy start (so the first moments are forgiving)")]
     [Tooltip("Seconds after the tutorial with no lunges at all.")]
     public float calmStartSeconds = 5f;
@@ -245,8 +253,9 @@ public class ChaseDirector : MonoBehaviour
             yield return SwimLesson();
             yield return OpenWater();
             yield return DashLesson();
+            yield return WarmUp();
             tutorialDone = true;
-            pauseAllowed = true;            // the dash is taught: Esc can pause now
+            pauseAllowed = true;            // the tutorial is over: Esc can pause now
         }
         else
         {
@@ -272,7 +281,9 @@ public class ChaseDirector : MonoBehaviour
             shark.telegraphBonus = earlyTelegraphBonus * (1f - easeT);
             speedTarget = Mathf.Lerp(startSpeed, maxSpeed, d) * Mathf.Lerp(earlySpeedScale, 1f, easeT);
 
-            if (shark.CurrentMode == ChaseShark.Mode.Cruise)
+            // While the first net (and its card) is on its way, the shark holds off, so the card can show.
+            bool waitingForNetCard = netTutorial && !netCardShown && level.netsAllowed;
+            if (shark.CurrentMode == ChaseShark.Mode.Cruise && !waitingForNetCard)
             {
                 lungeTimer -= dt;
                 if (lungeTimer <= 0f)
@@ -288,7 +299,10 @@ public class ChaseDirector : MonoBehaviour
 
             // Fishing nets start coming after a while; the first one gets a card.
             if (!level.netsAllowed && netStartSeconds > 0f && endlessTime >= netStartSeconds)
+            {
                 level.netsAllowed = true;
+                if (netTutorial && !netCardShown) level.forceNetNext = true;   // the first net comes right away
+            }
             if (netTutorial && !netCardShown && level.netsAllowed && !netLessonRunning &&
                 shark.CurrentMode == ChaseShark.Mode.Cruise && NetTrap.Holding == null)
             {
@@ -297,7 +311,8 @@ public class ChaseDirector : MonoBehaviour
             }
 
             // Time for the shelter
-            if (!endless && !netLessonRunning && shelterTime > 0f && endlessTime >= shelterTime)
+            if (!endless && !netLessonRunning && (netCardShown || !netTutorial || netStartSeconds <= 0f) &&
+                shelterTime > 0f && endlessTime >= shelterTime)
             {
                 StartCoroutine(ShelterSequence());
             }
@@ -570,6 +585,34 @@ public class ChaseDirector : MonoBehaviour
 
         // Let the jaws snap shut behind the fish, then put the danger back.
         for (float t = 0f; t < 2.5f && shark.IsLunging; t += Time.deltaTime) yield return null;
+        shark.biteEnabled = true;
+    }
+
+    // A gentle warm-up so the tutorial doesn't jump straight into the real chase: the shark is slow to
+    // line up with the fish and gives extra warning; the first lunges are fakes that surge, slow down and
+    // stop short (and can't bite). Only in the first-time tutorial: not later in the stage, not in Endless.
+    IEnumerator WarmUp()
+    {
+        speedTarget = tutorialSpeed;
+        for (float t = 0f; t < 2.5f; t += Time.deltaTime) yield return null;
+        ui.Punch("DODGE!", 1.2f);
+        for (int i = 0; i < warmUpLunges; i++)
+        {
+            if (player.IsDead) yield break;
+            bool fake = i < warmUpFakes;
+            shark.biteEnabled = !fake;
+            shark.StartLunge(new ChaseShark.LungeOptions
+            {
+                overshoot = fake ? -1.4f : 0f,          // fakes stop short of the fish; real ones aim at it
+                ignoreMaxReach = true,
+                surgeTime = fake ? 1.0f : 0.6f,         // slower surges, easing off at the end
+                extraTelegraph = fake ? 0.9f : 0.6f,    // more warning
+                aimLag = fake ? 3f : 2f,                // slow to line up: moving up/down dodges easily
+            });
+            while (shark.IsLunging) yield return null;
+            shark.biteEnabled = true;
+            for (float t = 0f; t < warmUpGap; t += Time.deltaTime) yield return null;
+        }
         shark.biteEnabled = true;
     }
 

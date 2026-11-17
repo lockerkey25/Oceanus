@@ -3635,6 +3635,7 @@ MonoBehaviour:
   scatter: 0.22
   foamWidth: 0.06
   foamPixel: 0.033333335
+  smoothWaves: 1
   refraction: 0.004
   refractionAvailable: 1
   sortingLayer: overlay
@@ -6183,7 +6184,7 @@ MonoBehaviour:
   outlineColor: {r: 0.1254902, g: 0.13333334, b: 0.7411765, a: 1}
   logoOnCan: 0
   titlePosition: {x: 0.69, y: 0.5}
-  bigTitleSize: 220
+  bigTitleSize: 200
   hoverBox: 1
   boxFill: {r: 0.2, g: 0.5, b: 0.82, a: 0.55}
   aquarium: 1
@@ -18600,6 +18601,7 @@ MonoBehaviour:
   particleShader: {fileID: 4800000, guid: b9795871dc2e240db84277ae3a882b39, type: 3}
   planeShader: {fileID: 4800000, guid: 6c821c73f45044d41af41ea22830b91b, type: 3}
   occluderShader: {fileID: 4800000, guid: c482ad3d5fd384253bee10fe769d94f7, type: 3}
+  layersShader: {fileID: 4800000, guid: e1be6880692af417990fe83e5239ed31, type: 3}
   surfaceY: 3.15
   floorY: -12
   waterColor: {r: 0.08, g: 0.42, b: 0.62, a: 1}
@@ -18657,6 +18659,26 @@ MonoBehaviour:
   occluderColliders:
   - Rock Collider
   planeWaterFog: 0
+  surfaceLayers: 1
+  surfaceSlices: 8
+  surfaceLayerFog: 0.55
+  layeredTerrain: 0
+  terrainBaseline: -1
+  terrainDepths:
+  - 0.3
+  - 0.48
+  - 0.66
+  terrainFog:
+  - 0.62
+  - 0.42
+  - 0.24
+  terrainHeights:
+  - 3.2
+  - 2.6
+  - 2
+  terrainOrder: -30
+  planeWarp: 0.06
+  planeSmooth: 1
   globalLightScale: 1
   spotLight: 0
   spotIntensity: 1.4

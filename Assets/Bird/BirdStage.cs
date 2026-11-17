@@ -33,15 +33,18 @@ public class BirdStage : MonoBehaviour
     }
     [Header("Story / endless")]
     [Tooltip("Story: how far (metres) you fly before the whole sea is oil.")]
-    public float storyMeters = 700f;
+    public float storyMeters = 450f;   // was 700: playtest said the bird stage was far too long
     [Tooltip("Endless: the most the sea is covered, however far you fly.")]
     public float endlessCap = 0.9f;
     [Tooltip("Endless: how quickly coverage approaches the cap (metres).")]
     public float endlessHalf = 500f;
     [Range(0.5f, 1f)] public float endCoverage = 0.97f;
     [Header("Flight")]
-    public float minSpeed = 5f;
-    public float maxSpeed = 8.2f;
+    public float minSpeed = 5.6f;
+    public float maxSpeed = 9f;
+    [Header("Weight (oil on the feathers makes the bird heavier, so it flies lower)")]
+    [Tooltip("How much lower the bird flies when fully oiled. It rises again as the oil washes off.")]
+    public float maxHeightLoss = 1.5f;
     public float horizonY = -1f;
     [Header("Fish")]
     public float spawnInterval = 0.8f;
@@ -51,9 +54,19 @@ public class BirdStage : MonoBehaviour
     public Species[] species = DefaultSpecies();
     [Header("Hunger")]
     public float baseHunger = 5f;
+    [Tooltip("Seconds between hunger bites on a clean sea, and on a fully oiled one.")]
+    public float hungerIntervalClean = 3.5f;
+    public float hungerIntervalOiled = 1.2f;
+    [Tooltip("Story: HP lost per second once the whole sea is oil (100 HP gone in about 3 s).")]
+    public float fullOilDrain = 35f;
+    private float fullOilDebt;
     [Header("Feel")]
     public float diveCameraDip = 0.9f;
-    public string endText = "The bird falls into the dark water.";
+    [Tooltip("Story: dying once the sea is at least this much oil counts as finishing the stage (it looks all oil well before 100%).")]
+    [Range(0.5f, 1f)] public float successCoverage = 0.8f;   // lowered for now (was 0.9): it was too easy to die first
+    public string endTitle = "[cutscene placeholder]";
+    [TextArea] public string endText = "The sea is buried under oil. With no clean water to dive into and no fish left to catch,\nthe bird's oil-soaked wings give out, and it falls into the dark water.";
+    public string tbcText = "TO BE CONTINUED";
     // ---- run state ----
     private Camera cam;
     private float camX, camY, startX, speed, runTime, shake, punch;
@@ -68,6 +81,10 @@ public class BirdStage : MonoBehaviour
     private Image oilFill, darken;
     private bool story;
     private float coverageNow;
+    private int fishEaten;
+    private float baseFlyHeight;
+    private WaterSurface water;
+    private Image[] divePips; private Image breathFill, breathBack;
     private Sprite pixel, ring;
     private readonly List<Fish> fish = new List<Fish>();
     private readonly List<Particle> particles = new List<Particle>();
@@ -123,8 +140,18 @@ public class BirdStage : MonoBehaviour
         // These two look for the bird's FishHealth, so they come last.
         new GameObject("Pause Menu").AddComponent<PauseMenu>();
         new GameObject("Hunger Indicator").AddComponent<HungerIndicator>();
-        AudioManager.PlayAmbience();
+        BuildStageAudio();
+        // Story: the same Game Over menu as the other stages (endless keeps its score panel below).
+        // It doesn't open for the success ending (dying once the sea is all oil).
+        if (story)
+        {
+            GameOverMenu gom = GameOverMenu.CreateRuntime(health);
+            gom.openWhen = () => coverageNow < successCoverage;
+        }
+        AudioClip theme = Resources.Load<AudioClip>("Music/bird_theme");   // the bird stage's own music
+        if (theme != null) AudioManager.EnsureMusic(theme, 0.6f, 1.2f); else AudioManager.PlayAmbience();
         if (BubbleWipe.Exists) StartCoroutine(BubbleWipe.Get().Reveal(0.9f));   // arriving from the net cutscene
+        StartCoroutine(Tutorial());
         float total = 0f;
         foreach (Species s in species) total += s.weight;
         totalWeight = total;
@@ -185,14 +212,25 @@ public class BirdStage : MonoBehaviour
         // The sea: the reused water body, tint and the wave line, all at the horizon.
         GameObject w = new GameObject("Water");
         w.SetActive(false);
-        WaterSurface water = w.AddComponent<WaterSurface>();
-        water.restY = horizonY;
+        water = w.AddComponent<WaterSurface>();
+        // The live wave line sits where the bird actually enters (the near edge of the perspective sea),
+        // so its splashes, ripples and foam happen where the bird hits the water.
+        water.restY = horizonY - 0.9f;
         water.followCamera = true;
         water.waterSprite = FirstSprite("Bird/water");
         water.tileSize = new Vector2(9.2f, 5.18f);
         water.scrollSpeed = 0f;
         water.tintBottomY = -12f;
         w.SetActive(true);
+        // Plain water between the horizon and the wave line, behind the perspective rows.
+        SpriteRenderer band = new GameObject("Far Water Band").AddComponent<SpriteRenderer>();
+        band.sprite = pixel;
+        band.color = new Color(0.10f, 0.42f, 0.62f, 1f);
+        band.sortingLayerName = "bg"; band.sortingOrder = -39;
+        farBand = band.transform;
+        // The same water effects and light as the fish stages: splash waves, spray, bubbles and foam
+        // (WaterFX), god rays, caustics and the deepening tint under the surface (DepthFX).
+        BuildWaterEffects();
         // Depth: the sea gets darker the deeper it is.
         depthQuad = new GameObject("Depth").transform;
         SpriteRenderer dr = depthQuad.gameObject.AddComponent<SpriteRenderer>();
@@ -203,12 +241,46 @@ public class BirdStage : MonoBehaviour
         oil = new GameObject("Oil Surface").AddComponent<OilSurface>();
         oil.Build(cam, horizonY);
     }
+    Transform farBand;
+
+    void BuildWaterEffects()
+    {
+        if (VisualSettings.WaterFXOn)
+        {
+            GameObject g = new GameObject("Water FX (bird)");
+            g.SetActive(false);
+            WaterFX fx = g.AddComponent<WaterFX>();
+            fx.surfaceShader = Shader.Find("Oceanus/Water/SurfaceFX");
+            fx.particleShader = Shader.Find("Oceanus/Water/Particle");
+            fx.refractionAvailable = false;
+            g.SetActive(true);
+        }
+        if (VisualSettings.DepthFXOn)
+        {
+            GameObject g = new GameObject("Depth FX (bird)");
+            g.SetActive(false);
+            DepthFX d = g.AddComponent<DepthFX>();
+            d.layerShader = Shader.Find("Oceanus/DepthFX/Layer");
+            d.raysShader = Shader.Find("Oceanus/DepthFX/GodRays");
+            d.causticsShader = Shader.Find("Oceanus/DepthFX/Caustics");
+            d.tintShader = Shader.Find("Oceanus/DepthFX/DepthTint");
+            d.particleShader = Shader.Find("Oceanus/DepthFX/SoftParticle");
+            d.surfacePlane = false;          // the perspective sea (OilSurface) is this stage's surface
+            d.parallaxRidges = false; d.foregroundKelp = false; d.marineSnow = false; d.layeredTerrain = false;
+            d.diverLight = false; d.raysLightFish = false; d.spotLight = false; d.rayShadows = false;
+            d.godRays = true; d.raysFan = false; d.raysIntensity = 0.1f; d.raysDepthFade = 0.2f;   // subtle here
+            d.caustics = true; d.causticsIntensity = 0.1f;
+            d.depthTint = true; d.maxTint = 0.4f; d.floorY = -7f;
+            g.SetActive(true);
+        }
+    }
+
     void BuildBird()
     {
         Sprite[] frames = new Sprite[7];
         for (int i = 0; i < frames.Length; i++) frames[i] = FirstSprite("Bird/bird_" + i);
         GameObject go = new GameObject("Bird");
-        SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
+        SpriteRenderer sr = LitSprites.Apply(go.AddComponent<SpriteRenderer>());   // lit: reacts to the light
         sr.sprite = frames[0];
         sr.sortingLayerName = "Default";
         sr.sortingOrder = 10;
@@ -216,8 +288,9 @@ public class BirdStage : MonoBehaviour
         health.decayAmount = baseHunger;
         bird = go.AddComponent<BirdController>();
         bird.Init(frames, oil, health);
-        DashCooldownBar bar = go.AddComponent<DashCooldownBar>();   // the stamina bar under the bird
-        bar.addDashSprite = false;
+        bird.surfaceY = horizonY - 0.9f;
+        baseFlyHeight = bird.flyHeight;
+        // (Stamina is shown as DIVES pips under the HP bar now, not as a bar under the bird.)
         bird.WaterCrossed += OnWaterCrossed;
         bird.DiveStarted += () => { shake = Mathf.Max(shake, 0.02f); };
         health.OnDied += OnDied;
@@ -256,18 +329,251 @@ public class BirdStage : MonoBehaviour
         hpBar.health = health;
         hpBar.states = hp;
         go.SetActive(true);
-        // How much of the sea is oil: a thin dark bar, top centre.
-        Image border = UIKit.Image("Oil Meter", ui.transform, Color.black);
-        UIKit.Center(border.rectTransform, new Vector2(360f, 18f), new Vector2(0f, 0f));
-        border.rectTransform.anchorMin = border.rectTransform.anchorMax = new Vector2(0.5f, 1f);
-        border.rectTransform.anchoredPosition = new Vector2(0f, -40f);
-        Image track = UIKit.Image("Track", border.rectTransform, new Color(0.62f, 0.8f, 0.95f, 1f));
-        UIKit.Stretch(track.rectTransform, 3f);
-        oilFill = UIKit.Image("Oil", track.rectTransform, new Color(0.06f, 0.04f, 0.1f, 1f));
-        oilFill.rectTransform.anchorMin = Vector2.zero;
-        oilFill.rectTransform.anchorMax = new Vector2(0f, 1f);
-        oilFill.rectTransform.offsetMin = oilFill.rectTransform.offsetMax = Vector2.zero;
+        // Meters under the HP bar (and under the hunger bar), labelled so they read at a glance:
+        //   DIVES     one pip per swoop; an empty pip refills
+        //   BREATH    how long you can hold Space to stay underwater
+        //   SEA OIL   how much of the sea is oil (was a bar in the middle of the screen)
+        RectTransform panel = UIKit.Rect("Meters", ui.transform);
+        panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(0f, 1f);
+        panel.anchoredPosition = new Vector2(46f, -190f);
+        panel.sizeDelta = new Vector2(420f, 130f);
+        divePips = new Image[3];
+        MeterLabel(panel, "DIVES", 0);
+        for (int i = 0; i < divePips.Length; i++)
+        {
+            Image pipBack = UIKit.Image("Pip", panel, new Color(0.03f, 0.08f, 0.17f, 0.85f));
+            pipBack.rectTransform.anchorMin = pipBack.rectTransform.anchorMax = pipBack.rectTransform.pivot = new Vector2(0f, 1f);
+            pipBack.rectTransform.anchoredPosition = new Vector2(150f + i * 46f, -2f);
+            pipBack.rectTransform.sizeDelta = new Vector2(38f, 22f);
+            divePips[i] = UIKit.Image("Fill", pipBack.rectTransform, new Color(0.3f, 0.7f, 1f, 1f));
+            divePips[i].rectTransform.anchorMin = Vector2.zero; divePips[i].rectTransform.anchorMax = Vector2.one;
+            divePips[i].rectTransform.offsetMin = new Vector2(3f, 3f); divePips[i].rectTransform.offsetMax = new Vector2(-3f, -3f);
+        }
+        oilFill = MeterBar(panel, "SEA OIL", 1, new Color(0.06f, 0.04f, 0.1f, 1f), out _);
+        BuildBreathBar();
+        BuildOilBlind(ui.transform.parent != null ? ui.transform.parent : transform);
+
     }
+    private Text hint;
+
+    void MeterLabel(RectTransform panel, string text, int row)
+    {
+        Text t = UIKit.Text(text, panel, text, 18, Color.white, TextAnchor.MiddleLeft);
+        t.rectTransform.anchorMin = t.rectTransform.anchorMax = t.rectTransform.pivot = new Vector2(0f, 1f);
+        t.rectTransform.anchoredPosition = new Vector2(0f, -row * 40f);
+        t.rectTransform.sizeDelta = new Vector2(150f, 26f);
+        Outline o = t.gameObject.AddComponent<Outline>(); o.effectColor = new Color(0.02f, 0.07f, 0.16f, 1f); o.effectDistance = new Vector2(2f, -2f);
+    }
+
+    Image MeterBar(RectTransform panel, string label, int row, Color fill, out Image back)
+    {
+        MeterLabel(panel, label, row);
+        back = UIKit.Image(label + " Bar", panel, new Color(0.03f, 0.08f, 0.17f, 0.85f));
+        RectTransform r = back.rectTransform;
+        r.anchorMin = r.anchorMax = r.pivot = new Vector2(0f, 1f);
+        r.anchoredPosition = new Vector2(150f, -row * 40f - 2f);
+        r.sizeDelta = new Vector2(230f, 22f);
+        Image track = UIKit.Image("Track", r, new Color(0.62f, 0.8f, 0.95f, 0.35f));
+        UIKit.Stretch(track.rectTransform, 3f);
+        Image f = UIKit.Image("Fill", track.rectTransform, fill);
+        f.rectTransform.anchorMin = Vector2.zero; f.rectTransform.anchorMax = new Vector2(0f, 1f);
+        f.rectTransform.offsetMin = f.rectTransform.offsetMax = Vector2.zero;
+        return f;
+    }
+
+    // ------------------------------------------------------------------ stage sounds
+    // Ocean waves under everything (on top of the usual ambience), and wing flaps while the bird flies.
+    [Header("Sounds")]
+    [Range(0f, 1f)] public float wavesVolume = 0.45f;
+    [Range(0f, 1f)] public float wingsVolume = 0.35f;
+    AudioSource waves, wings;
+    float wingsLevel;
+
+    void BuildStageAudio()
+    {
+        waves = MakeLoop("Bird/ocean_waves");
+        wings = MakeLoop("Bird/wings_flapping");
+        if (waves != null) { waves.time = Random.value * waves.clip.length; waves.Play(); }
+    }
+
+    AudioSource MakeLoop(string resource)
+    {
+        AudioClip clip = Resources.Load<AudioClip>(resource);
+        if (clip == null) return null;
+        AudioSource a = gameObject.AddComponent<AudioSource>();
+        a.clip = clip; a.loop = true; a.playOnAwake = false; a.volume = 0f;
+        if (AudioManager.Instance != null) a.outputAudioMixerGroup = AudioManager.Instance.SfxGroup;
+        return a;
+    }
+
+    void UpdateStageAudio(float dt)
+    {
+        float baseVol = AudioManager.Instance != null ? AudioManager.Instance.SfxBaseVolume : 1f;
+        if (waves != null) waves.volume = wavesVolume * baseVol * (bird != null && bird.IsUnderwater ? 0.5f : 1f);
+        if (wings == null || bird == null) return;
+        bool flying = !bird.IsDead && !bird.IsDiving && !ended;           // flapping only while flying, not swooping
+        wingsLevel = Mathf.MoveTowards(wingsLevel, flying ? 1f : 0f, dt / 0.25f);
+        wings.volume = wingsVolume * baseVol * wingsLevel * (1f - 0.4f * bird.Oiled01);   // heavier, tired wings
+        wings.pitch = 1f - 0.15f * bird.Oiled01;                                      // oiled wings flap slower
+        if (wingsLevel > 0f && !wings.isPlaying) wings.Play();
+        else if (wingsLevel <= 0f && wings.isPlaying) wings.Pause();
+    }
+
+    // ------------------------------------------------------------------ breath bar (follows the bird)
+    // Small bar under the bird, only while breath is being used or refilling; hidden when full.
+    SpriteRenderer breathBg, breathFg;
+    float breathAlpha;
+    const float BreathW = 0.8f, BreathH = 0.09f;
+
+    void BuildBreathBar()
+    {
+        breathBg = new GameObject("Breath Bar").AddComponent<SpriteRenderer>();
+        breathBg.sprite = pixel; breathBg.sortingLayerName = "Default"; breathBg.sortingOrder = 30;
+        breathFg = new GameObject("Breath Fill").AddComponent<SpriteRenderer>();
+        breathFg.sprite = pixel; breathFg.sortingLayerName = "Default"; breathFg.sortingOrder = 31;
+    }
+
+    void UpdateBreathBar(float dt)
+    {
+        if (breathBg == null || bird == null) return;
+        float b = bird.Breath01;
+        bool show = !bird.IsDead && (b < 0.995f || bird.IsHolding);
+        breathAlpha = Mathf.MoveTowards(breathAlpha, show ? 1f : 0f, dt / 0.25f);
+        Vector3 at = bird.transform.position + new Vector3(0f, -0.62f, 0f);
+        breathBg.transform.position = at;
+        breathBg.transform.localScale = new Vector3(BreathW + 0.06f, BreathH + 0.06f, 1f);
+        breathBg.color = new Color(0.03f, 0.08f, 0.17f, 0.85f * breathAlpha);
+        breathFg.transform.position = at + new Vector3(-BreathW * 0.5f * (1f - b), 0f, 0f);
+        breathFg.transform.localScale = new Vector3(Mathf.Max(0.001f, BreathW * b), BreathH, 1f);
+        Color c = b < 0.25f ? new Color(1f, 0.45f, 0.35f) : new Color(0.55f, 0.95f, 0.9f);
+        if (bird.IsHolding) c = Color.Lerp(c, Color.white, 0.4f + 0.4f * Mathf.Sin(Time.time * 18f));
+        c.a = breathAlpha;
+        breathFg.color = c;
+    }
+
+    // ------------------------------------------------------------------ oil blindness
+    // As oil builds up on the bird (and over the sea), dark oily smears close in from the edges of the
+    // screen and cover more of it: the player is partly blinded.
+    RawImage oilBlind;
+    float blindAmount;
+    [Header("Oil blindness")]
+    [Tooltip("How much of the screen oil can cover at most (0 = never, 1 = can black it out).")]
+    [Range(0f, 1f)] public float maxBlind = 0.85f;
+
+    void BuildOilBlind(Transform parent)
+    {
+        Canvas c = UIKit.NewCanvas("Oil Blindness", 60, transform);
+        c.pixelPerfect = false;
+        oilBlind = new GameObject("Smear", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
+        oilBlind.transform.SetParent(c.transform, false);
+        UIKit.Stretch(oilBlind.rectTransform);
+        oilBlind.raycastTarget = false;
+        oilBlind.texture = MakeOilSmear(512, 288);
+        oilBlind.color = new Color(1f, 1f, 1f, 0f);
+    }
+
+    void UpdateOilBlind(float dt)
+    {
+        if (oilBlind == null || bird == null) return;
+        float want = Mathf.Clamp01(bird.Oiled01 * 0.85f + Mathf.Max(0f, coverageNow - 0.35f) * 0.6f);
+        blindAmount = Mathf.MoveTowards(blindAmount, want, dt * (want > blindAmount ? 2.5f : 0.4f));   // fast to smear, slow to clear
+        // Show the middle part of a wide smear texture; more oil shows more of it, so it closes in.
+        // The window always stays inside the texture (no clamped edge pixels = no streaks).
+        float zoom = Mathf.Lerp(0.5f, 0.96f, blindAmount);
+        float wob = Mathf.Sin(Time.time * 0.3f) * 0.015f * (1f - zoom);
+        oilBlind.uvRect = new Rect(0.5f - zoom * 0.5f + wob, 0.5f - zoom * 0.5f, zoom, zoom);
+        oilBlind.color = new Color(1f, 1f, 1f, Mathf.Clamp01(blindAmount * 1.4f) * maxBlind);
+    }
+
+    // Dark, glossy oil: solid at the edges, broken blotches further in, clear in the middle.
+    static Texture2D MakeOilSmear(int w, int h)
+    {
+        Texture2D t = new Texture2D(w, h, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+        Color32[] px = new Color32[w * h];
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                // The texture spans twice the screen each way: zooming in only ever shows its middle.
+                float u = ((x + 0.5f) / w * 2f - 1f) * 2f, v = ((y + 0.5f) / h * 2f - 1f) * 2f;
+                float r = Mathf.Sqrt(u * u * 0.8f + v * v);
+                float n = Mathf.PerlinNoise(x * 0.0225f, y * 0.03f) * 0.6f + Mathf.PerlinNoise(x * 0.06f + 7f, y * 0.06f) * 0.4f;
+                float a = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.55f, 1.05f, r + (n - 0.5f) * 0.55f));
+                float sheen = Mathf.PerlinNoise(x * 0.04f + 3f, y * 0.025f) > 0.72f ? 0.12f : 0f;   // a little gloss
+                px[y * w + x] = new Color(0.03f + sheen * 0.6f, 0.02f + sheen * 0.4f, 0.05f + sheen, a);
+            }
+        t.SetPixels32(px); t.Apply();
+        return t;
+    }
+
+    // ------------------------------------------------------------------ tutorial (story mode, first time)
+    Text cardTitle, cardBody; RectTransform cardRect; CanvasGroup cardGroup;
+
+    void ShowCard(string title, string body)
+    {
+        if (cardRect == null)
+        {
+            Canvas c = UIKit.NewCanvas("Bird Tutorial", 120, transform);
+            Image face = UIKit.Box("Card", c.transform, new Vector2(980f, 170f), new Vector2(0f, 330f), UIKit.Navy, 6f, out Image border);
+            cardRect = border.rectTransform;
+            cardGroup = border.gameObject.AddComponent<CanvasGroup>();
+            cardTitle = UIKit.Text("Title", face.rectTransform, "", 34, new Color(1f, 0.85f, 0.4f));
+            UIKit.Center(cardTitle.rectTransform, new Vector2(940f, 50f), new Vector2(0f, 40f));
+            cardBody = UIKit.Text("Body", face.rectTransform, "", 22, Color.white, TextAnchor.MiddleCenter, true);
+            UIKit.Center(cardBody.rectTransform, new Vector2(900f, 80f), new Vector2(0f, -25f));
+        }
+        cardTitle.text = title; cardBody.text = body;
+        cardGroup.alpha = 1f;
+        cardRect.gameObject.SetActive(true);
+        AudioManager.Sfx("card_show", 0.7f, 0.02f);
+    }
+
+    void HideCard() { if (cardRect != null) cardRect.gameObject.SetActive(false); }
+
+    IEnumerator WaitReal(float seconds) { for (float t = 0f; t < seconds; t += Time.unscaledDeltaTime) yield return null; }
+
+    // The tutorial plays once per new game: not again after TRY AGAIN.
+    static bool tutorialShown;
+    public static void ResetTutorial() => tutorialShown = false;
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetTutorialOnPlay() => tutorialShown = false;
+
+    IEnumerator Tutorial()
+    {
+        if (!story || SceneFlow.DevBirdNearEnd || tutorialShown) yield break;
+        tutorialShown = true;
+        yield return WaitReal(1.2f);
+        ShowCard("SWOOP!", "Press SPACE to dive into the sea and catch fish.");
+        while (bird != null && !bird.IsDiving && !bird.IsDead) yield return null;
+        HideCard();
+        while (bird != null && !bird.IsUnderwater && !bird.IsDead) yield return null;
+        if (bird == null || bird.IsDead) yield break;
+        // Slow motion while it's explained, so the first dive can be held.
+        Time.timeScale = 0.35f;
+        ShowCard("HOLD SPACE", "Keep holding SPACE to stay underwater.\nThe bar under the bird is your BREATH.");
+        for (float t = 0f; t < 2.5f && bird.IsUnderwater && !bird.IsHolding; t += Time.unscaledDeltaTime) yield return null;
+        Time.timeScale = 1f;
+        yield return WaitReal(1.6f);
+        ShowCard("DIVES", "Each swoop uses one DIVE pip (top left). They refill while you fly.");
+        yield return WaitReal(3.5f);
+        HideCard();
+        for (float t = 0f; t < 30f && fishEaten == 0 && !bird.IsDead; t += Time.deltaTime) yield return null;
+        if (fishEaten > 0 && !bird.IsDead)
+        {
+            ShowCard("FISH", "Fish keep you fed. Catch them before the oil takes the sea.");
+            yield return WaitReal(3.5f);
+            HideCard();
+        }
+        while (!bird.IsDead && bird.Oiled01 <= 0f && coverageNow < 0.25f) yield return null;
+        if (!bird.IsDead)
+        {
+            ShowCard("OIL!", "Oil coats your feathers: you get heavier and fly lower,\nand it clouds your sight. Look for clean water.");
+            yield return WaitReal(4f);
+            HideCard();
+        }
+    }
+
+    void OnDisable() { if (Time.timeScale > 0f && Time.timeScale < 1f) Time.timeScale = 1f; }
+
     // ------------------------------------------------------------------ running
     float ComputeCoverage()
     {
@@ -278,7 +584,7 @@ public class BirdStage : MonoBehaviour
     {
         UpdatePanel();                    // the panel runs while the game is paused
         float dt = Time.deltaTime;
-        if (dt <= 0f) return;
+        if (dt <= 0f) { if (wings != null && wings.isPlaying) wings.Pause(); return; }   // paused: no flapping
         coverageNow = ComputeCoverage();
         runTime += dt;
         // Flight.
@@ -305,10 +611,43 @@ public class BirdStage : MonoBehaviour
         // The sea fills with oil.
         oil.coverage = coverageNow;
         // Hunger bites harder when oiled and when the sea is nearly gone.
-        health.decayAmount = baseHunger * (1f + 0.5f * bird.Oiled01) * (1f + Mathf.SmoothStep(0f, 1f, (coverageNow - 0.8f) / 0.2f));
+        // Hunger bites harder and more often as the sea fills with oil (and when the bird is oiled), so HP
+        // runs out around the time the sea is gone instead of staying full.
+        health.decayInterval = Mathf.Lerp(hungerIntervalClean, hungerIntervalOiled, coverageNow);
+        health.decayAmount = baseHunger * (1f + 0.5f * bird.Oiled01) * (1f + 1.5f * coverageNow);
+        // A fully oiled sea: nothing left to eat, the bird dies within a few seconds.
+        // (in 5 HP bites, so the hurt flash and the -HP numbers don't fire every frame)
+        if (story && !bird.IsDead && coverageNow >= successCoverage)
+        {
+            fullOilDebt += fullOilDrain * dt;
+            if (fullOilDebt >= 5f) { health.Damage(5f, "Hunger"); fullOilDebt -= 5f; }
+        }
         darken.color = new Color(0f, 0f, 0.02f, 0.4f * coverageNow * coverageNow);
         RectTransform f = oilFill.rectTransform;
         f.anchorMax = new Vector2(Mathf.Lerp(f.anchorMax.x, coverageNow, 1f - Mathf.Exp(-6f * dt)), 1f);
+        // Oil weighs the bird down: the more it's coated, the closer it flies to the water.
+        if (bird != null && !bird.IsDead) bird.flyHeight = Mathf.Lerp(bird.flyHeight, baseFlyHeight - maxHeightLoss * bird.Oiled01, 1f - Mathf.Exp(-3f * dt));
+        // Meters.
+        if (divePips != null)
+        {
+            int full = bird.DivesFull;
+            for (int i = 0; i < divePips.Length; i++)
+            {
+                RectTransform pr = divePips[i].rectTransform;
+                float k = i < full ? 1f : (i == full ? bird.NextDive01 : 0f);
+                pr.anchorMax = new Vector2(k, 1f);
+                divePips[i].color = i < full ? new Color(0.3f, 0.7f, 1f, 1f) : new Color(0.3f, 0.7f, 1f, 0.45f);
+            }
+        }
+        UpdateBreathBar(dt);
+        UpdateStageAudio(dt);
+        UpdateOilBlind(dt);
+        if (farBand != null)
+        {
+            float halfW = cam.orthographicSize * cam.aspect, top = horizonY, bottom = water != null ? water.restY - 0.3f : horizonY - 1.2f;
+            farBand.position = new Vector3(camX, (top + bottom) * 0.5f, 0f);
+            farBand.localScale = new Vector3(halfW * 2f + 4f, top - bottom, 1f);
+        }
         // Fish.
         if (!bird.IsDead) Spawning(dt);
         MoveFish(dt);
@@ -347,7 +686,7 @@ public class BirdStage : MonoBehaviour
         if (f == null)
         {
             GameObject go = new GameObject("Fish");
-            f = new Fish { t = go.transform, sr = go.AddComponent<SpriteRenderer>() };
+            f = new Fish { t = go.transform, sr = LitSprites.Apply(go.AddComponent<SpriteRenderer>()) };
             f.sr.sortingLayerName = "Default";
             f.sr.sortingOrder = 2;
             fish.Add(f);
@@ -392,6 +731,7 @@ public class BirdStage : MonoBehaviour
         Vector3 at = f.t.position;
         Kill(f);
         health.Heal(f.sp.food, "Food");
+        fishEaten++;
         AudioManager.SfxRandom(1f, "eat_food_1", "eat_food_2");
         Emit(at, 12, new Color(0.85f, 0.95f, 1f, 0.9f), 3.2f, 0.5f, 0f, 0.07f, 0.6f);        // bubbles
         Emit(at, 6, new Color(1f, 0.85f, 0.4f, 1f), 2.6f, 0.3f, 0f, 0.06f, 0.4f);
@@ -401,6 +741,11 @@ public class BirdStage : MonoBehaviour
     void OnWaterCrossed(Vector2 pos, bool entering, bool oily)
     {
         Color drop = oily ? new Color(0.1f, 0.07f, 0.15f, 1f) : new Color(0.9f, 0.97f, 1f, 1f);
+        // The water reacts like it does to the fish: the surface is pushed (waves spread), and WaterFX
+        // throws spray, a burst of bubbles and foam.
+        Vector2 v = new Vector2(0f, entering ? -6f : 4.5f);
+        if (water != null) water.Splash(pos.x, entering ? -2.4f : 1.6f, 0.7f);
+        if (!oily) WaterSurface.RaiseCrossed(pos, v, 0.45f, entering, true);
         AudioManager.Sfx(entering ? "splash_in" : "splash_out", entering ? 0.8f : 0.55f, 0.08f);
         Emit(new Vector3(pos.x, pos.y, 0f), entering ? 16 : 10, drop, entering ? 4.5f : 3.4f, 1f, 9f, 0.08f, 0.7f);
         SpawnRipple(new Vector3(pos.x, pos.y, 0f), drop);
@@ -486,8 +831,9 @@ public class BirdStage : MonoBehaviour
         if (ended) return;
         ended = true;
         AudioManager.FadeOutMusic(1.5f, false);
-        if (story && coverageNow >= endCoverage) StartCoroutine(StoryEnding());
-        else StartCoroutine(GameOver());
+        if (story && coverageNow >= successCoverage) StartCoroutine(StoryEnding());   // the sea is gone: that was the point
+        else if (!story) StartCoroutine(GameOver());   // endless: its own panel with the distance and best
+        // (story deaths before that open the shared Game Over menu by themselves)
     }
     IEnumerator StoryEnding()
     {
@@ -502,15 +848,35 @@ public class BirdStage : MonoBehaviour
             yield return null;
         }
         black.color = Color.black;
-        Text word = UIKit.Text("End", c.transform, endText, 36, Color.white);
-        UIKit.Center(word.rectTransform, new Vector2(1600f, 80f), Vector2.zero);
+        // Placeholder cutscene: why the bird died, then To Be Continued.
+        Text title = UIKit.Text("Cutscene", c.transform, endTitle, 40, new Color(0.7f, 0.85f, 1f));
+        UIKit.Center(title.rectTransform, new Vector2(1500f, 70f), new Vector2(0f, 90f));
+        Text word = UIKit.Text("End", c.transform, endText, 28, Color.white, TextAnchor.MiddleCenter, true);
+        UIKit.Center(word.rectTransform, new Vector2(1500f, 140f), new Vector2(0f, -20f));
         for (float t = 0f; t < 1f; t += Time.unscaledDeltaTime)
         {
+            title.color = new Color(0.7f, 0.85f, 1f, t);
             word.color = new Color(1f, 1f, 1f, t);
             yield return null;
         }
         word.color = Color.white;
-        yield return new WaitForSecondsRealtime(2.8f);
+        yield return new WaitForSecondsRealtime(4.5f);
+        for (float t = 0f; t < 0.8f; t += Time.unscaledDeltaTime)
+        {
+            float a = 1f - t / 0.8f;
+            title.color = new Color(0.7f, 0.85f, 1f, a); word.color = new Color(1f, 1f, 1f, a);
+            yield return null;
+        }
+        Destroy(title.gameObject); Destroy(word.gameObject);
+        Text tbc = UIKit.Text("TBC", c.transform, tbcText, 72, Color.white);
+        tbc.font = UIKit.TitleFont();
+        UIKit.Center(tbc.rectTransform, new Vector2(1600f, 140f), Vector2.zero);
+        for (float t = 0f; t < 1.2f; t += Time.unscaledDeltaTime)
+        {
+            tbc.color = new Color(1f, 1f, 1f, t / 1.2f);
+            yield return null;
+        }
+        yield return new WaitForSecondsRealtime(3.5f);
         Progress.Complete(SceneFlow.Bird);   // unlocks Overfishing ENDLESS
         Time.timeScale = 1f;
         if (SceneFlow.CanLoad("Oceanus")) SceneManager.LoadScene("Oceanus");   // stage 4, when it exists
@@ -537,6 +903,13 @@ public class BirdStage : MonoBehaviour
         panel = c.gameObject;
         Image dim = UIKit.Image("Dim", c.transform, new Color(0f, 0.03f, 0.08f, 0.6f));
         UIKit.Stretch(dim.rectTransform);
+        if (story)
+        {
+            Text over = UIKit.Text("Game Over", c.transform, "GAME OVER", 110, Color.white);
+            over.font = UIKit.TitleFont();
+            UIKit.Center(over.rectTransform, new Vector2(1400f, 150f), new Vector2(0f, 230f));
+            Outline oo = over.gameObject.AddComponent<Outline>(); oo.effectColor = new Color(0.02f, 0.07f, 0.16f, 1f); oo.effectDistance = new Vector2(6f, -6f);
+        }
         if (!story)
         {
             Text score = UIKit.Text("Score", c.transform, record ? "NEW BEST  " + metres + " m" : metres + " m", 44, Color.white);

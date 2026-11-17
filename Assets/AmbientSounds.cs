@@ -10,17 +10,21 @@ using UnityEngine.SceneManagement;
 // when the game starts. Sounds live in Assets/Resources/Ambient. Names starting with
 //   loop_  = looping layers,  shot_ = random one-shots,  whale_ = rare calls.
 // Drop more files in with those prefixes and they are used automatically.
+// reefloop_ = looping layers that only play in the coral (Reef) stage (the water ambience overlay).
 public class AmbientSounds : MonoBehaviour
 {
     [Header("Loops")]
-    [Range(0f, 1f)] public float loopVolume = 0.22f;
+    [Range(0f, 1f)] public float loopVolume = 0.4f;   // was 0.22: hard to hear in the stages
     [Tooltip("Loop name (without .wav) -> how loud it is compared to Loop Volume.")]
     public float bubblesShare = 1f;
     public float rumbleShare = 0.6f;
+    [Tooltip("Volume of the Reef-only water ambience overlay (reefloop_ files), relative to the other loops.")]
+    public float reefOverlayShare = 1.4f;
+    private bool inReef;
     public float fadeSeconds = 3f;
     [Header("Per scene loudness")]
     public float menuLevel = 0.8f;
-    public float chaseLevel = 0.5f;   // the chase is busy, keep it low
+    public float chaseLevel = 0.75f;   // the chase is busy, a little lower than the Reef
     public float reefLevel = 1f;
     [Header("One-shots")]
     public Vector2 shotEvery = new Vector2(6f, 14f);
@@ -69,6 +73,11 @@ public class AmbientSounds : MonoBehaviour
                 loopClips.Add(c);
                 shares.Add(c.name.Contains("rumble") ? rumbleShare : bubblesShare);
             }
+            else if (c.name.StartsWith("reefloop_"))
+            {
+                loopClips.Add(c);
+                shares.Add(-reefOverlayShare);   // negative = Reef only (see Update)
+            }
             else if (c.name.StartsWith("whale_")) whales.Add(c);
             else if (c.name.StartsWith("shot_")) shots.Add(c);
         }
@@ -90,6 +99,7 @@ public class AmbientSounds : MonoBehaviour
 
     void SetScene(string sceneName)
     {
+        inReef = sceneName == SceneFlow.Game;
         if (sceneName == SceneFlow.Intro) levelTarget = 0f;            // the cutscene has its own sound
         else if (sceneName == SceneFlow.Chase) levelTarget = chaseLevel;
         else if (SceneFlow.IsMainMenu(sceneName)) levelTarget = menuLevel;
@@ -109,7 +119,8 @@ public class AmbientSounds : MonoBehaviour
         float baseVol = am.SfxBaseVolume * level * loopVolume;
         for (int i = 0; i < loops.Length; i++)
         {
-            loops[i].volume = baseVol * loopShare[i];
+            float share = loopShare[i] >= 0f ? loopShare[i] : (inReef ? -loopShare[i] : 0f);   // Reef-only layers
+            loops[i].volume = baseVol * share;
             if (level > 0f && !loops[i].isPlaying)
             {
                 loops[i].time = Random.value * loops[i].clip.length;   // different start each time

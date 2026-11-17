@@ -30,6 +30,9 @@ public class ReefTutorial : MonoBehaviour
     public bool showMicroplasticCard = true;
     public string microplasticTitle = "MICROPLASTICS!";
     [TextArea] public string microplasticBody = "Decreases HP.";
+    public bool showNetCard = true;
+    public string netTitle = "FISHING NETS!";
+    [TextArea] public string netBody = "Caught? Spam SPACE to break free.\nDASH to tear through. Free trapped fish!";
 
     [Header("Look")]
     public Color flashColor = new Color(1f, 0.1f, 0.1f, 1f);
@@ -98,7 +101,13 @@ public class ReefTutorial : MonoBehaviour
         if (showMicroplasticCard && microplasticSprite != null && !shown.Contains("microplastic"))
         {
             List<GameObject> all = Microplastics();
-            if (AnyOnScreen(all)) StartCoroutine(Lesson("microplastic", all, microplasticTitle, microplasticBody));
+            if (AnyOnScreen(all)) { StartCoroutine(Lesson("microplastic", all, microplasticTitle, microplasticBody)); return; }
+        }
+        if (showNetCard && !shown.Contains("net") && NetTrap.All.Count > 0)
+        {
+            var nets = new List<GameObject>();
+            foreach (NetTrap n in NetTrap.All) if (n != null && !n.IsTorn) nets.Add(n.gameObject);
+            if (AnyOnScreen(nets)) StartCoroutine(Lesson("net", nets, netTitle, netBody));
         }
     }
 
@@ -146,7 +155,7 @@ public class ReefTutorial : MonoBehaviour
             SpriteRenderer tr = t != null ? t.GetComponent<SpriteRenderer>() : null;
             if (tr != null && tr.sprite != null) { seen = tr.sprite; break; }
         }
-        Catalog.Discover(catalogId, seen);
+        if (Catalog.Get(catalogId) != null) Catalog.Discover(catalogId, seen);   // (nets have no catalog page)
         CatalogEntry entry = Catalog.Get(catalogId);
         if (useCatalogNames && entry != null && !string.IsNullOrEmpty(entry.title)) title = entry.title.ToUpperInvariant();
         Sprite pic = entry != null ? Catalog.IconFor(entry) : null;

@@ -920,6 +920,16 @@ MonoBehaviour:
   obstacleChance: {x: 0.15, y: 0.6}
   obstacleHeight: {x: 1.3, y: 1.9}
   foodByObstacleChance: 0.6
+  nets: 1
+  netChance: {x: 0.3, y: 0.45}
+  netGap: 1.5
+  netPressesToEscape: 6
+  netSortingLayer: shelter
+  netSortingOrder: 2
+  seabedHazards: 1
+  seabedChance: {x: 0.55, y: 0.85}
+  seabedHeight: 0.55
+  seabedNetChance: 0.45
   harmlessDecor: 0
   decorSprites:
   - {fileID: 5908595241948060632, guid: e651c4f5143a3475481bc7cc40f4fda4, type: 3}
@@ -1323,6 +1333,9 @@ MonoBehaviour:
   size: 3
   zoomTime: 0.6
   speed: 0
+  followFish: 0.35
+  followTime: 0.45
+  maxTop: 5.2
   focusWeight: 0
   focusPoint: {x: 0, y: 0}
 --- !u!1 &600406460
@@ -1964,6 +1977,7 @@ MonoBehaviour:
   trashLayout: {x: 190, y: 45, z: 0, w: -38}
   shelterLayout: {x: 190, y: 45, z: 0, w: -38}
   foodLayout: {x: 190, y: 45, z: 0, w: -38}
+  netLayout: {x: 330, y: 115, z: 15, w: -100}
   swimTitle: SWIM
   swimBody: 
   dashTitle: DASH!
@@ -1974,6 +1988,10 @@ MonoBehaviour:
   trashBody: Decreases HP.
   shelterTitle: SHELTER!
   shelterBody: Hide in the coral.
+  netTitle: NETS!
+  netBody: 'Dash through.
+
+    Caught? Mash SPACE!'
   hudRevealTime: 0.6
   hudSlideDistance: 600
   punch: {fileID: 1750405752}
@@ -2250,6 +2268,7 @@ MonoBehaviour:
   scatter: 0.22
   foamWidth: 0.06
   foamPixel: 0.033333335
+  smoothWaves: 1
   refraction: 0.004
   refractionAvailable: 1
   sortingLayer: overlay
@@ -3160,6 +3179,9 @@ MonoBehaviour:
   chainLungeChance: {x: 0.15, y: 0.45}
   lungeInterval: {x: 6.5, y: 10}
   lungeIntervalLate: {x: 3.5, y: 6}
+  netStartSeconds: 6
+  netTutorial: 1
+  netFlashColor: {r: 1, g: 0.6, b: 0.15, a: 1}
   shelterTime: 20
   coralSprite: {fileID: 0}
   coralHeight: 2
@@ -3838,6 +3860,7 @@ MonoBehaviour:
   maxReach: 5.6
   minReachFraction: 0.6
   overshoot: 0.4
+  aimAtFish: 1
   exitAcceleration: 9
   showLungeLine: 1
   lungeLineColor: {r: 1, g: 0.15, b: 0.1, a: 0.8}
@@ -4835,7 +4858,8 @@ MonoBehaviour:
   tintShader: {fileID: 4800000, guid: c9bc83d85a3374921b72f74aaff27b5a, type: 3}
   particleShader: {fileID: 4800000, guid: b9795871dc2e240db84277ae3a882b39, type: 3}
   planeShader: {fileID: 4800000, guid: 6c821c73f45044d41af41ea22830b91b, type: 3}
-  occluderShader: {fileID: 0}
+  occluderShader: {fileID: 4800000, guid: c482ad3d5fd384253bee10fe769d94f7, type: 3}
+  layersShader: {fileID: 4800000, guid: e1be6880692af417990fe83e5239ed31, type: 3}
   surfaceY: 3.15
   floorY: -10
   waterColor: {r: 0.08, g: 0.42, b: 0.62, a: 1}
@@ -4893,11 +4917,31 @@ MonoBehaviour:
   occluderColliders:
   - Rock Collider
   planeWaterFog: 0
-  globalLightScale: 1
-  spotLight: 0
-  spotIntensity: 1.4
+  surfaceLayers: 1
+  surfaceSlices: 8
+  surfaceLayerFog: 0.55
+  layeredTerrain: 0
+  terrainBaseline: -1
+  terrainDepths:
+  - 0.3
+  - 0.48
+  - 0.66
+  terrainFog:
+  - 0.62
+  - 0.42
+  - 0.24
+  terrainHeights:
+  - 3.2
+  - 2.6
+  - 2
+  terrainOrder: -30
+  planeWarp: 0.06
+  planeSmooth: 1
+  globalLightScale: 0.85
+  spotLight: 1
+  spotIntensity: 0.9
   spotColor: {r: 0.8, g: 0.95, b: 1, a: 1}
-  spotAngle: 42
+  spotAngle: 75
   causticsIntensity: 0.1
   maxTint: 0.3
   globalLightAtFloor: 0.55
@@ -5315,6 +5359,9 @@ MonoBehaviour:
   firstBiteGrace: 10
   decayAmount: 5
   decayInterval: 5
+  movingHungerRate: 1.35
+  restingHungerRate: 0.55
+  movingSpeed: 0.6
   logOnDeath: 1
 --- !u!114 &2059976637
 MonoBehaviour:
@@ -5399,6 +5446,7 @@ MonoBehaviour:
   doubleDash: 1
   doubleDashWindow: 0.6
   dashBufferTime: 0.25
+  verticalDashForward: 0.9
 --- !u!1 &2083150143
 GameObject:
   m_ObjectHideFlags: 0

@@ -113,6 +113,7 @@ public static class SceneFlow
         ClearEndless();
         bool playIntro = !DevSkipIntro && CanLoad(Intro);
         ChaseDirector.ResetTutorial();  // a fresh start always gets the chase tutorial
+        BirdStage.ResetTutorial();      // ...and the bird tutorial
         Karma.ResetRun();               // a new story starts with no karma
         Load(playIntro ? Intro : FirstLevel);
     }

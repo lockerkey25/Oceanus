@@ -19,6 +19,9 @@ public class IntroCutscene : MonoBehaviour
     [Header("Video")]
     [Tooltip("Path inside Assets/StreamingAssets. Replace the file to swap the cutscene.")]
     public string videoPath = "Video/first_section.mp4";
+    [Tooltip("Played in order right after the main video (paths inside Assets/StreamingAssets): the boy going to\n" +
+             "sleep, then the ocean spirit cursing him. When any of them plays, the placeholder card is skipped.")]
+    public string[] moreVideos = { "Video/mc_sleep.mp4", "Video/spirit_curse.mp4" };
     [Range(0f, 1f)] public float videoVolume = 1f;
     [Tooltip("Seconds to wait for the video to load before giving up.")]
     public float videoLoadTimeout = 6f;
@@ -80,10 +83,25 @@ public class IntroCutscene : MonoBehaviour
             AudioManager.PlayAmbience();
         }
 
-        if (line != null)
+        // The next part of the story (the boy falls asleep, the ocean spirit curses him).
+        bool morePlayed = false;
+        if (moreVideos != null)
+            foreach (string more in moreVideos)
+            {
+                if (string.IsNullOrEmpty(more) || finished) continue;
+                string p2 = web ? Application.streamingAssetsPath + "/" + more : Path.Combine(Application.streamingAssetsPath, more);
+                if (!web && !File.Exists(p2)) continue;
+                videoDone = false; videoFailed = false;
+                if (AudioManager.Instance != null) AudioManager.Instance.StopMusic();
+                yield return PlayVideo(p2);
+                if (!videoFailed) morePlayed = true;
+            }
+        if (morePlayed) AudioManager.PlayAmbience();
+
+        if (line != null && !finished)
         {
-            if (!videoPlayed) yield return TypeLines(lines);
-            yield return TypeLines(afterVideoLines);
+            if (!videoPlayed && !morePlayed) yield return TypeLines(lines);
+            if (!morePlayed) yield return TypeLines(afterVideoLines);   // placeholder, until the real scene exists
         }
         Finish();
     }

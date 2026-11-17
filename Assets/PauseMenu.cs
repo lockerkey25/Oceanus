@@ -4,12 +4,12 @@ using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
-// Press ESC in the shark chase (once the dash has been taught) or in the Reef to pause.
-//   RESUME    carries on
-//   MUSIC     volume, 1 to 10 (A / D, left / right, or click a block)
-//   SOUND     volume, 1 to 10
-//   RESTART   starts this stage again
-//   MENU      back to the main menu
+// Press ESC in any stage to pause (in the shark chase only after its tutorial).
+// Minimal on purpose:
+//   RESUME      carries on
+//   RESTART     starts this stage again
+//   MAIN MENU   back to the main menu
+// (Volume lives in the main menu's OPTIONS.)
 // W / S or up / down choose, Enter or Space confirm, Esc resumes. Same pixel look as the main menu.
 // Not in any scene: it builds itself when the chase or the Reef loads.
 public class PauseMenu : MonoBehaviour
@@ -28,7 +28,14 @@ public class PauseMenu : MonoBehaviour
     private static readonly Color Selected = new Color(0.2f, 0.5f, 0.82f, 1f);
 
     private GameObject root;
-    private readonly Row[] rows = new Row[5];
+    private readonly Row[] rows = new Row[3];
+    private static readonly Kind[] Order = { Kind.Resume, Kind.Restart, Kind.Menu };
+
+    // Cutscenes (e.g. the Reef's net ending) switch pausing off while they run.
+    static bool blocked;
+    public static void Block(bool on) => blocked = on;
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetBlock() => blocked = false;
     private int selected;
     private bool open, leaving;
     private float openedAt, savedScale = 1f;
@@ -69,15 +76,15 @@ public class PauseMenu : MonoBehaviour
         RectTransform rt = (RectTransform)root.transform;
         UIKit.Stretch(rt);
         UIKit.Stretch(UIKit.Image("Dim", rt, new Color(0f, 0.03f, 0.08f, 0.7f)).rectTransform);
-        Image face = UIKit.Box("Panel", rt, new Vector2(700f, 760f), Vector2.zero, UIKit.Navy, 8f, out Image border);
-        Text title = UIKit.Text("Title", face.rectTransform, "PAUSED", 52, Color.white);
-        UIKit.Center(title.rectTransform, new Vector2(600f, 70f), new Vector2(0f, 310f));
+        Image face = UIKit.Box("Panel", rt, new Vector2(520f, 440f), Vector2.zero, UIKit.Navy, 8f, out Image border);
+        Text title = UIKit.Text("Title", face.rectTransform, "PAUSED", 44, Color.white);
+        UIKit.Center(title.rectTransform, new Vector2(460f, 60f), new Vector2(0f, 150f));
 
-        string[] names = { "RESUME", "MUSIC", "SOUND", "RESTART", "MENU" };
+        string[] names = { "RESUME", "RESTART", "MAIN MENU" };
         for (int i = 0; i < rows.Length; i++)
         {
-            Row r = new Row { kind = (Kind)i };
-            Image rowFace = UIKit.Box("Row", face.rectTransform, new Vector2(560f, 78f), new Vector2(0f, 190f - i * 104f), Color.white, 5f, out Image rowBorder);
+            Row r = new Row { kind = Order[i] };
+            Image rowFace = UIKit.Box("Row", face.rectTransform, new Vector2(400f, 70f), new Vector2(0f, 50f - i * 92f), Color.white, 5f, out Image rowBorder);
             r.rect = rowBorder.rectTransform;
             r.face = rowFace;
             r.arrow = UIKit.Text("Arrow", rowFace.rectTransform, ">", 26, Color.black, TextAnchor.MiddleLeft);
@@ -146,7 +153,7 @@ public class PauseMenu : MonoBehaviour
 
     bool CanPause()
     {
-        if (leaving || Time.timeScale < 0.99f || !HasControl() || CatalogUI.SwallowsKeys) return false;
+        if (blocked || leaving || Time.timeScale < 0.99f || !HasControl() || CatalogUI.SwallowsKeys) return false;
         if (SceneManager.GetActiveScene().name == SceneFlow.Chase && !ChaseDirector.PauseAllowed) return false;   // after the dash lesson
         return true;
     }

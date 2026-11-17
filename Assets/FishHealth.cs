@@ -33,7 +33,7 @@ public class FishHealth : MonoBehaviour
     public float restingHungerRate = 0.55f;
     [Tooltip("Speed (world units / s) above which the fish counts as swimming.")]
     public float movingSpeed = 0.6f;
-    private Vector2 lastPos;
+    private Vector2 lastPos, lastCam;
     private float smoothSpeed;
     /// <summary>True while the fish is swimming (hunger runs faster).</summary>
     public bool IsSwimming => smoothSpeed > movingSpeed;
@@ -104,13 +104,16 @@ public class FishHealth : MonoBehaviour
         // How fast is the fish actually swimming? (smoothed, so a single twitch doesn't count)
         Vector2 pos = transform.position;
         float dt = Time.deltaTime;
+        // In the shark chase the scrolling level carries the fish along: measure its own swimming
+        // relative to the camera there, or it would always count as swimming.
+        Vector2 camPos = chasePlayer != null && Camera.main != null ? (Vector2)Camera.main.transform.position : Vector2.zero;
         if (dt > 0f)
         {
-            float sp = (pos - lastPos).magnitude / dt;
+            float sp = ((pos - lastPos) - (camPos - lastCam)).magnitude / dt;
             if (sp > 50f) sp = 0f;   // teleport / respawn
             smoothSpeed = Mathf.Lerp(smoothSpeed, sp, 1f - Mathf.Exp(-6f * dt));
         }
-        lastPos = pos;
+        lastPos = pos; lastCam = camPos;
 
         if (!HasControl()) return;   // the hunger clock waits while the player cannot act
         decayTimer -= dt * (IsSwimming ? movingHungerRate : restingHungerRate);

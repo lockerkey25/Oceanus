@@ -23,6 +23,10 @@ public class VisualSettings : ScriptableObject
 
     // Missing asset = the safe defaults (effects on, original menu).
     public static bool DepthFXOn => Get() == null || Get().depthFX;
-    public static bool CanisterMenuOn => Get() != null && Get().canisterMenu;
+    // The player's own choice (the small "beta" toggle on the main menu) wins over the project setting.
+    public const string MenuChoiceKey = "Oceanus.MenuStyle";   // 1 = new canister menu, 0 = classic menu
+    public static bool CanisterMenuOn => PlayerPrefs.HasKey(MenuChoiceKey) ? PlayerPrefs.GetInt(MenuChoiceKey) == 1
+                                                                            : Get() != null && Get().canisterMenu;
+    public static void SetMenuChoice(bool canister) { PlayerPrefs.SetInt(MenuChoiceKey, canister ? 1 : 0); PlayerPrefs.Save(); }
     public static bool WaterFXOn => Get() == null || Get().waterFX;
 }

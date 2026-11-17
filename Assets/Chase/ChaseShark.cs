@@ -21,6 +21,8 @@ public class ChaseShark : MonoBehaviour
         public bool ignoreMaxReach;   // reach the fish wherever it is
         public bool trackDuringSurge; // keep following the fish's height while surging
         public float surgeTime;       // 0 = the default Surge Time
+        public float extraTelegraph;  // extra warning time for this lunge (tutorial warm-up)
+        public float aimLag;          // 0 = normal; higher = slower to line up with the fish (tutorial warm-up)
 
         public static LungeOptions Default => new LungeOptions { overshoot = float.NaN };
     }
@@ -55,7 +57,7 @@ public class ChaseShark : MonoBehaviour
     [Tooltip("Warning time before the surge. This is the player's reaction window.")]
     public float telegraphTime = 0.7f;
     [System.NonSerialized] public float telegraphBonus;   // extra warning time early on (set by the ChaseDirector)
-    float Telegraph => telegraphTime + telegraphBonus;
+    float Telegraph => telegraphTime + telegraphBonus + (mode == Mode.Lunge ? lunge.extraTelegraph : 0f);
     [Tooltip("How far it pulls back while winding up.")]
     public float pullBack = 0.6f;
     [Tooltip("Seconds the bite dash takes. Longer = slower dash (0.375 = 80% of the old 0.3 speed).")]
@@ -408,7 +410,7 @@ public class ChaseShark : MonoBehaviour
                 // Wind up: pull back with the mouth open, aiming quickly at the fish.
                 float k = Mathf.SmoothStep(0f, 1f, phaseTime / Telegraph);
                 reach = Mathf.Lerp(lungeFrom, cruiseReach - pullBack, k);
-                FollowHeight(dt, followTime * 0.35f, TargetY());
+                FollowHeight(dt, followTime * 0.35f * (1f + lunge.aimLag), TargetY());   // warm-up lunges lag behind the fish
                 if (phaseTime >= Telegraph)
                 {
                     // Commit: from here the height is locked (unless tracking), so the

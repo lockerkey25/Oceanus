@@ -17930,7 +17930,8 @@ MonoBehaviour:
   tintShader: {fileID: 4800000, guid: c9bc83d85a3374921b72f74aaff27b5a, type: 3}
   particleShader: {fileID: 4800000, guid: b9795871dc2e240db84277ae3a882b39, type: 3}
   planeShader: {fileID: 4800000, guid: 6c821c73f45044d41af41ea22830b91b, type: 3}
-  occluderShader: {fileID: 0}
+  occluderShader: {fileID: 4800000, guid: c482ad3d5fd384253bee10fe769d94f7, type: 3}
+  layersShader: {fileID: 4800000, guid: e1be6880692af417990fe83e5239ed31, type: 3}
   surfaceY: 3.15
   floorY: -23
   waterColor: {r: 0.08, g: 0.42, b: 0.62, a: 1}
@@ -17988,9 +17989,27 @@ MonoBehaviour:
   occluderColliders:
   - Rock Collider
   planeWaterFog: 0
+  surfaceLayers: 1
+  surfaceSlices: 8
+  surfaceLayerFog: 0.55
+  layeredTerrain: 1
+  terrainBaseline: -23
+  terrainDepths:
+  - 0.3
+  - 0.48
+  - 0.66
+  terrainFog:
+  - 0.62
+  - 0.42
+  - 0.24
+  terrainHeights:
+  - 7
+  - 5.5
+  - 4
+  terrainOrder: -30
   planeWarp: 0.06
   planeSmooth: 1
-  globalLightScale: 1
+  globalLightScale: 0.85
   spotLight: 0
   spotIntensity: 1.4
   spotColor: {r: 0.8, g: 0.95, b: 1, a: 1}

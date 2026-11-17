@@ -147,13 +147,14 @@ public static class PrototypeSetup
             case "SharkChase":   // keep the chase readable: no foreground kelp
                 fx.ridgesFollowView = true; fx.ridgeViewTops = new[] { 0.35f, 0.24f, 0.12f };
                 fx.mouseParallax = 0f; fx.floorY = -10f; fx.maxTint = 0.3f;
-                fx.diverLight = false; fx.foregroundKelp = false; fx.globalLightScale = 1f;   // first stage: bright blue water
-                fx.layeredTerrain = true; fx.terrainBaseline = -1.0f;                          // rock layers behind the seabed
+                fx.diverLight = false; fx.foregroundKelp = false; fx.globalLightScale = 0.85f;   // first stage: bright blue water
+                fx.spotLight = true; fx.spotIntensity = 0.9f; fx.spotAngle = 75f;           // soft light from above: shows the shark's normal maps
+                fx.layeredTerrain = false; fx.terrainBaseline = -1.0f;                         // generated rocks: off (user prefers the original ground)
                 break;
             default:   // Reef: world depths, everything on
                 fx.ridgesFollowView = false; fx.mouseParallax = 0f; fx.floorY = -23f; fx.maxTint = 0.75f;
                 fx.diverLight = true; fx.foregroundKelp = false; fx.globalLightScale = 0.85f;   // deeper: a bit darker
-                fx.layeredTerrain = true; fx.terrainBaseline = -23f;                           // far rock layers behind the reef
+                fx.layeredTerrain = true; fx.terrainBaseline = -23f;                           // far rock layers behind the reef (the coral stage keeps them)
                 fx.terrainHeights = new[] { 7f, 5.5f, 4f };
                 break;
         }
@@ -337,7 +338,7 @@ public static class PrototypeSetup
             can.outlineColor = new Color(32f / 255f, 34f / 255f, 189f / 255f);
             can.paintColor = new Color(0.62f, 0.90f, 0.90f); can.paintSelectedColor = Color.white;
             can.dividerLines = true; can.dividerColor = new Color(0.62f, 0.90f, 0.90f, 0.75f);
-            can.logoOnCan = false; can.titlePosition = new Vector2(0.69f, 0.50f); can.backgroundLighten = 0.4f; can.bigTitleSize = 220;   // upper-right third
+            can.logoOnCan = false; can.titlePosition = new Vector2(0.69f, 0.50f); can.backgroundLighten = 0.4f; can.bigTitleSize = 200;   // upper-right third
             can.hoverBox = true;
             can.aquarium = true; can.aquariumFish = fishSprites; can.aquariumTrash = trashSprites;
             can.dramaticLight = true;

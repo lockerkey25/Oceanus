@@ -75,6 +75,7 @@ public class ChaseLevel : MonoBehaviour
     public bool nets = true;
     [Tooltip("Set by the director once nets are introduced (Net Start Seconds on the ChaseDirector).")]
     [System.NonSerialized] public bool netsAllowed;
+    [System.NonSerialized] public bool forceNetNext;   // the next chunk is a net (so the first net, and its card, come right away)
     [Tooltip("Chance a stretch of road is a net, at difficulty 0 and at difficulty 1 (once nets are allowed).")]
     public Vector2 netChance = new Vector2(0.3f, 0.45f);
     [Tooltip("Height of the open water always left between a net and the seabed hazards (or the surface).")]
@@ -236,8 +237,11 @@ public class ChaseLevel : MonoBehaviour
         }
 
         Pattern pattern = PickPattern(d);
-        if (nets && netsAllowed && lastPattern != Pattern.Net && Random.value < Mathf.Lerp(netChance.x, netChance.y, d))
+        if (nets && netsAllowed && (forceNetNext || (lastPattern != Pattern.Net && Random.value < Mathf.Lerp(netChance.x, netChance.y, d))))
+        {
             pattern = Pattern.Net;
+            forceNetNext = false;
+        }
         lastPattern = pattern;
 
         switch (pattern)
