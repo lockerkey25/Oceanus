@@ -1,0 +1,121 @@
+// The ocean surface in perspective, built from LAYERS like a classic pixel-art ocean level, instead of
+// stretching one image: the wave band of the ocean art is cut into horizontal slices, and each slice is
+// a flat layer at its own distance:
+//   - drawn at the art's own pixel size (never stretched),
+//   - placed where perspective puts that distance (y = camY + (surface - camY) / z), so the slices crowd
+//     together and get cropped as they approach the horizon,
+//   - scrolling slower the farther away it is (parallax),
+//   - fading toward the water colour with distance.
+// The nearest slice's top edge is the LIVE wave line (the mask), so it moves with the water.
+// Camera under water: the underside of the surface, from the waterline down to the horizon, then plain
+// water. Camera above water: the top of the sea, from the waterline up to a hazy horizon, then the sky.
+// Drawn on a screen quad; DepthFX sets the _ (set by script) values every frame.
+Shader "Oceanus/DepthFX/SurfaceLayers"
+{
+    Properties
+    {
+        _MainTex ("Water Art (set by script)", 2D) = "white" {}
+        _UVRect ("Art UV Rect (set by script)", Vector) = (0,0,1,1)
+        _ArtSize ("Art size in pixels (set by script)", Vector) = (576,324,0,0)
+        _TileW ("Art Tile Width, world (set by script)", Float) = 8.85
+        _BandFrac ("Wave Band (top fraction of the art)", Range(0.1,1)) = 0.42
+        _Slices ("Slices", Range(2,16)) = 8
+        _Far ("Horizon (0-1, smaller = farther)", Range(0.03,0.6)) = 0.12
+        _LayerFog ("Fog With Distance", Range(0,1)) = 0.55
+        _FogColor ("Fog / Plain Water", Color) = (0.05,0.47,0.66,1)
+        _TopTint ("Sea Top Tint (seen from above)", Color) = (0.75,0.88,0.95,1)
+        _HorizonColor ("Horizon Haze", Color) = (0.70,0.86,0.95,1)
+        _BelowFade ("Fade Below Horizon (0 = opaque)", Range(0,1)) = 0
+        _Drift ("Drift (world/sec)", Float) = 0
+        _CamPos ("Camera XY (set by script)", Vector) = (0,0,0,0)
+        _SurfaceY ("Surface Y (set by script)", Float) = 3
+        _WaveTex ("Wave Heights (set by script)", 2D) = "black" {}
+        _WaveRange ("Wave X Range (set by script)", Vector) = (0,1,0,0)
+    }
+    SubShader
+    {
+        Tags { "Queue"="Transparent" "RenderType"="Transparent" "RenderPipeline"="UniversalPipeline" }
+        Blend SrcAlpha OneMinusSrcAlpha
+        ZWrite Off Cull Off
+        Pass
+        {
+            HLSLPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            TEXTURE2D(_MainTex); SamplerState sampler_point_clamp;
+            TEXTURE2D(_WaveTex); SamplerState sampler_linear_clamp;
+            CBUFFER_START(UnityPerMaterial)
+                float4 _UVRect; float4 _ArtSize; float _TileW; float _BandFrac; float _Slices; float _Far; float _LayerFog;
+                half4 _FogColor; half4 _TopTint; half4 _HorizonColor; float _BelowFade; float _Drift;
+                float4 _CamPos; float _SurfaceY; float4 _WaveRange;
+            CBUFFER_END
+            struct A { float4 pos : POSITION; };
+            struct V { float4 pos : SV_POSITION; float2 wp : TEXCOORD0; };
+            V vert (A i) { V o; float3 w = TransformObjectToWorld(i.pos.xyz); o.pos = TransformWorldToHClip(w); o.wp = w.xy; return o; }
+
+            // One art pixel, exactly: column from world x (wraps every tile), row counted DOWN from the top of the art.
+            half4 artPixel(float X, float rowFromTop)
+            {
+                float col = floor(frac(X / _TileW) * _ArtSize.x);
+                float row = clamp(floor(rowFromTop), 0, _ArtSize.y - 1);
+                float2 uv = float2(_UVRect.x + (col + 0.5) / _ArtSize.x * _UVRect.z,
+                                   _UVRect.y + _UVRect.w - (row + 0.5) / _ArtSize.y * _UVRect.w);
+                return SAMPLE_TEXTURE2D_LOD(_MainTex, sampler_point_clamp, uv, 0);
+            }
+
+            float waveAt(float x)
+            {
+                if (_WaveRange.z < 0.5) return _SurfaceY;
+                return SAMPLE_TEXTURE2D_LOD(_WaveTex, sampler_linear_clamp, float2((x - _WaveRange.x) / _WaveRange.y, 0.5), 0).r;
+            }
+
+            half4 frag (V i) : SV_Target
+            {
+                float2 wp = i.wp;
+                float S = _SurfaceY, camY = _CamPos.y, sd = S - camY;   // sd > 0: camera under water
+                float wave = waveAt(wp.x);
+                bool under = sd > 0.02;
+                if (abs(sd) <= 0.02) return 0;
+                if (under ? wp.y > wave : wp.y < wave) return 0;         // the live wave line is the mask
+
+                float px = _TileW / _ArtSize.x;                           // world size of one art pixel
+                int K = (int)clamp(_Slices, 2, 16);
+                float bandRows = _ArtSize.y * _BandFrac;
+                float sliceRows = max(1, floor(bandRows / K));
+                float zFar = 1 / _Far;
+
+                // Find this pixel's slice: slice k spans from its own line y_k to the next slice's line.
+                [loop] for (int k = 0; k < K; k++)
+                {
+                    float z0 = pow(zFar, k / (float)K), z1 = pow(zFar, (k + 1) / (float)K);
+                    float y0 = camY + sd / z0, y1 = camY + sd / z1;      // y0 is nearer the surface line
+                    bool inSlice = under ? (wp.y <= (k == 0 ? wave : y0) && wp.y > y1)
+                                         : (wp.y >= (k == 0 ? wave : y0) && wp.y < y1);
+                    if (!inSlice) continue;
+
+                    // Native pixel size: rows counted from the slice's own line, repeating if the slice is
+                    // taller than its art (near), cropped if shorter (far). Never stretched.
+                    float r = abs(wp.y - y0) / px;
+                    r = (r % sliceRows) + k * sliceRows;
+                    float par = 1 - 1 / z0;                               // farther = slower
+                    float X = wp.x - _CamPos.x * par + _Time.y * _Drift / z0;
+                    half4 c = artPixel(X, r);
+                    float fogT = (k / (float)(K - 1)) * _LayerFog;
+                    if (under)
+                        return half4(lerp(c.rgb, _FogColor.rgb, fogT), 1);
+                    half3 top = lerp(c.rgb * _TopTint.rgb, _HorizonColor.rgb, saturate(fogT * 1.2));
+                    return half4(top, 1);
+                }
+
+                // Past the farthest slice.
+                if (!under) return 0;                                     // above water: the sky beyond the horizon
+                half3 plain = artPixel(0.5 * _TileW, _ArtSize.y - 2).rgb; // the plain water under the waves
+                float yH = camY + sd / zFar;
+                half a = _BelowFade > 0 ? saturate(1 - (yH - wp.y) / max(0.01, _BelowFade * 6)) : 1;
+                return half4(lerp(plain, _FogColor.rgb, _LayerFog * 0.6), a);
+            }
+            ENDHLSL
+        }
+    }
+}

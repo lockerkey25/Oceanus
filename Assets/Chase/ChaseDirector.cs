@@ -25,12 +25,13 @@ public class ChaseDirector : MonoBehaviour
     // True after the tutorial has played, so "try again" skips it. Cleared every time the
     // game is started fresh (START GAME / the intro), so the tutorial follows the cutscene.
     static bool tutorialDone;
-    public static void ResetTutorial() => tutorialDone = false;
+    public static void ResetTutorial() { tutorialDone = false; netCardShown = false; }
+    static bool netCardShown;   // the NETS! card shows once per play session (and again after START GAME)
 
     // The project has domain reload off (faster Play), so statics survive between Play
     // sessions. Clear this one each time Play is pressed.
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetOnPlay() { tutorialDone = false; pauseAllowed = false; }
+    static void ResetOnPlay() { tutorialDone = false; pauseAllowed = false; netCardShown = false; }
 
     // Esc pauses only once the dash has been taught (and not during the ending or after a death).
     static bool pauseAllowed;
@@ -109,6 +110,14 @@ public class ChaseDirector : MonoBehaviour
     [Tooltip("Seconds between lunges at full difficulty (min, max).")]
     public Vector2 lungeIntervalLate = new Vector2(3.5f, 6f);
 
+    [Header("Fishing Nets")]
+    [Tooltip("Seconds of chase (after the tutorial) before fishing nets start to appear. 0 = no nets. " +
+             "Nets and seabed hazards themselves are set on the ChaseLevel.")]
+    public float netStartSeconds = 6f;
+    [Tooltip("Pause and show the NETS! card the first time a net comes on screen.")]
+    public bool netTutorial = true;
+    public Color netFlashColor = new Color(1f, 0.6f, 0.15f, 1f);
+
     [Header("Ending: Shelter")]
     [Tooltip("Seconds of chase (after the tutorial) before the shelter coral appears.")]
     public float shelterTime = 20f;
@@ -153,6 +162,7 @@ public class ChaseDirector : MonoBehaviour
     private bool showDistance;
     private Transform coral;
     private bool endless;  // started from ENDLESS in the main menu: no tutorial, no shelter, counts distance
+    private bool netLessonRunning;
 
     void Awake()
     {
@@ -168,6 +178,8 @@ public class ChaseDirector : MonoBehaviour
             shark.Chomped += OnChomped;
             shark.Telegraphed += OnTelegraphed;
         }
+        NetTrap.AnyCaught -= OnNetCaught;
+        NetTrap.AnyCaught += OnNetCaught;
     }
 
     void OnDisable()
@@ -179,6 +191,7 @@ public class ChaseDirector : MonoBehaviour
             shark.Chomped -= OnChomped;
             shark.Telegraphed -= OnTelegraphed;
         }
+        NetTrap.AnyCaught -= OnNetCaught;
         Time.timeScale = 1f;  // never leave the game paused or in slow motion
     }
 
@@ -273,8 +286,18 @@ public class ChaseDirector : MonoBehaviour
                 }
             }
 
+            // Fishing nets start coming after a while; the first one gets a card.
+            if (!level.netsAllowed && netStartSeconds > 0f && endlessTime >= netStartSeconds)
+                level.netsAllowed = true;
+            if (netTutorial && !netCardShown && level.netsAllowed && !netLessonRunning &&
+                shark.CurrentMode == ChaseShark.Mode.Cruise && NetTrap.Holding == null)
+            {
+                NetTrap first = NetOnScreen();
+                if (first != null) StartCoroutine(NetLesson(first));
+            }
+
             // Time for the shelter
-            if (!endless && shelterTime > 0f && endlessTime >= shelterTime)
+            if (!endless && !netLessonRunning && shelterTime > 0f && endlessTime >= shelterTime)
             {
                 StartCoroutine(ShelterSequence());
             }
@@ -581,6 +604,53 @@ public class ChaseDirector : MonoBehaviour
         ui.ShowDistance(showDistance);
     }
 
+    // ------------------------------------------------------------------ nets
+
+    // The first net on screen: slow to a stop, dim, flash the net, NETS! card.
+    IEnumerator NetLesson(NetTrap net)
+    {
+        netLessonRunning = true;
+        netCardShown = true;
+        player.inputEnabled = false;
+        yield return SlowTo(0f, 0.3f);
+
+        SpriteRenderer dimmer = WorldDimmer();
+        FlashHighlight flash = net != null ? FlashHighlight.Flash(net.gameObject, 0f, trashFlashRate, true, netFlashColor) : null;
+        if (flash != null) flash.BringToFront(dimSortingLayer, dimSortingOrder + 1);
+        StartCoroutine(FadeDimmer(dimmer, trashDim, 0.3f));
+
+        bool high = net != null && net.transform.position.y > chaseCamera.Center.y;
+        ui.ShowPrompt(ChaseTutorialUI.Prompt.Net, high ? -280f : 280f);
+        while (!(ui.PromptAge > 0.8f && ContinueIndicator.Pressed()))
+            yield return null;
+
+        ui.HidePrompt();
+        yield return FadeDimmer(dimmer, 0f, 0.25f);
+        if (flash != null) Destroy(flash);
+
+        yield return null;  // let this key press go by, so Space doesn't also start a dash
+        player.inputEnabled = true;
+        lungeTimer = Mathf.Max(lungeTimer, 2.5f);   // a moment to deal with the net before the next lunge
+        yield return SlowTo(1f, 0.25f);
+        netLessonRunning = false;
+    }
+
+    NetTrap NetOnScreen()
+    {
+        foreach (NetTrap n in NetTrap.All)
+        {
+            if (n == null || n.IsTorn) continue;
+            float x = n.transform.position.x;
+            if (x > chaseCamera.Left + 1f && x < chaseCamera.Right - 1.5f) return n;
+        }
+        return null;
+    }
+
+    void OnNetCaught(NetTrap net)
+    {
+        if (chaseCamera != null) chaseCamera.Shake(0.12f, 0.25f);
+    }
+
     // ------------------------------------------------------------------ ending
 
     // The coral appears ahead, a slow-motion lesson points it out, then the camera
@@ -785,6 +855,7 @@ public class ChaseDirector : MonoBehaviour
         pauseAllowed = false;
         AudioManager.FadeOutMusic(1.6f, true);   // chase theme fades out, reef ambience returns
         StopAllCoroutines();
+        if (worldDimmer != null) worldDimmer.color = new Color(0f, 0f, 0f, 0f);  // a lesson may have been dimming
         Time.timeScale = 1f;  // the game over menu waits in game time, so time has to run
         ui.HidePrompt();
         ui.SetLetterbox(0.6f);

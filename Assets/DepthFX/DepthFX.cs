@@ -30,6 +30,7 @@ public class DepthFX : MonoBehaviour
     public Shader particleShader;
     public Shader planeShader;
     public Shader occluderShader;
+    public Shader layersShader;
 
     [Header("World")]
     [Tooltip("Water surface height. Read from WaterSurface if there is one.")]
@@ -114,6 +115,24 @@ public class DepthFX : MonoBehaviour
     public string[] occluderColliders = { "Rock Collider" };
     [Tooltip("Underwater fog on the surface plane: the further away (and the deeper you are), the more it fades. 0 = none.")]
     [Range(0f, 1f)] public float planeWaterFog = 0f;
+    [Tooltip("Build the surface from LAYERS (slices of the ocean art at their own pixel size, like a classic pixel-art\n" +
+             "ocean level) instead of one stretched image. Off = the older stretched plane.")]
+    public bool surfaceLayers = true;
+    [Range(2, 16)] public int surfaceSlices = 8;
+    [Tooltip("How much the far slices fade into the water colour.")]
+    [Range(0f, 1f)] public float surfaceLayerFog = 0.55f;
+
+    [Header("Layered terrain (generated pixel-art rock layers behind the play area)")]
+    public bool layeredTerrain = false;
+    [Tooltip("World height the rock layers stand on (the chase ground is about -1).")]
+    public float terrainBaseline = -1f;
+    [Tooltip("Depth of each layer, far to near (0 = stuck to the camera, 1 = moves with the world).")]
+    public float[] terrainDepths = { 0.3f, 0.48f, 0.66f };
+    [Tooltip("How much each layer fades into the water, far to near.")]
+    public float[] terrainFog = { 0.62f, 0.42f, 0.24f };
+    [Tooltip("Tallest rock in each layer, world units, far to near.")]
+    public float[] terrainHeights = { 3.2f, 2.6f, 2.0f };
+    public int terrainOrder = -30;
     [Tooltip("Makes the surface art undulate (playtest: waves should look wavy, not boxy). 0 = still.")]
     [Range(0f, 0.2f)] public float planeWarp = 0.06f;
     [Tooltip("Smooth (filtered) surface art instead of hard pixel blocks.")]
@@ -165,6 +184,7 @@ public class DepthFX : MonoBehaviour
     class Layer
     {
         public Transform t; public Material m; public float depth; public float topY; public float tileWorld; public bool foreground;
+        public bool terrain; public float heightWorld;
     }
 
     Vector2 mouseOffset;
@@ -217,9 +237,27 @@ public class DepthFX : MonoBehaviour
             AddLayer("Foreground Kelp", m, kelpDepth, floorY + 7f, 22f, frontSortingLayer, 1, true);
         }
 
-        if (surfacePlane && planeShader != null)
+        if (layeredTerrain && layerShader != null)
+            for (int i = 0; i < terrainDepths.Length; i++)
+            {
+                float hW = i < terrainHeights.Length ? terrainHeights[i] : 2.5f;
+                const float px = 1f / 30f;                                   // art pixel, world units
+                int texH = Mathf.Max(16, Mathf.RoundToInt(hW / px)), texW = 1024;
+                Texture2D tex = MakeTerrainTexture(texW, texH, 300 + i * 53, i, terrainDepths.Length);
+                Material m = new Material(layerShader) { mainTexture = tex };
+                m.SetColor("_Color", Color.white);
+                m.SetColor("_FogColor", waterColor);
+                m.SetFloat("_Fog", i < terrainFog.Length ? terrainFog[i] : 0.4f);
+                m.SetFloat("_Sway", 0f);
+                Transform t = MakeQuad("Rock Layer " + i, m, backSortingLayer, terrainOrder + i);
+                layers.Add(new Layer { t = t, m = m, depth = terrainDepths[i], tileWorld = texW * px, terrain = true, heightWorld = texH * px });
+            }
+
+        if (surfaceLayers && layersShader == null) layersShader = Shader.Find("Oceanus/DepthFX/SurfaceLayers");
+        Shader surfShader = surfaceLayers && layersShader != null ? layersShader : planeShader;
+        if (surfacePlane && surfShader != null)
         {
-            planeMat = new Material(planeShader);
+            planeMat = new Material(surfShader);
             // Behind the fish and terrain, in front of the sky (bg -50) and the water art (bg -40).
             planeQuad = MakeQuad("Surface Plane", planeMat, string.IsNullOrEmpty(planeSortingLayer) ? backSortingLayer : planeSortingLayer, planeOrder);
         }
@@ -417,6 +455,19 @@ public class DepthFX : MonoBehaviour
         for (int li = 0; li < layers.Count; li++)
         {
             Layer l = layers[li];
+            if (l.terrain)
+            {
+                // Native pixel size (quad = texture size), standing on the baseline; far layers move less.
+                float lh = l.heightWorld;
+                float yC = Mathf.LerpUnclamped(cp.y, terrainBaseline + lh * 0.5f, l.depth);
+                yC = Mathf.Min(yC, surfaceY - 0.4f - lh * 0.5f);
+                float mpT = mouseParallax * Mathf.Lerp(0.15f, 1f, Mathf.Clamp01(l.depth));
+                l.t.position = new Vector3(cp.x, yC - mouseOffset.y * mpT * 0.5f, 0f);
+                l.t.localScale = new Vector3(w * 1.1f, lh, 1f);
+                l.m.mainTextureScale = new Vector2(w * 1.1f / l.tileWorld, 1f);
+                l.m.SetFloat("_ScrollX", (cp.x * l.depth + mouseOffset.x * mpT) / l.tileWorld);
+                continue;
+            }
             // Quad rides on the camera horizontally; the texture scrolls to fake depth.
             float layerH = l.foreground ? h * 1.2f : h * 1.6f;
             float baseY = l.topY - layerH * 0.5f;
@@ -494,7 +545,15 @@ public class DepthFX : MonoBehaviour
             planeMat.SetFloat("_Drift", planeDrift);
             // Use the ocean pixel art (WaterSurface's sprite) as the plane's texture when there is one.
             WaterSurface ws = WaterSurface.Active;
-            if (planeUsesWaterArt && ws != null && ws.waterSprite != null)
+            planeMat.SetFloat("_Slices", surfaceSlices);
+            planeMat.SetFloat("_LayerFog", surfaceLayerFog);
+            planeMat.SetColor("_FogColor", waterColor);
+            if (ws != null && ws.waterSprite != null)
+                planeMat.SetVector("_ArtSize", new Vector4(ws.waterSprite.textureRect.width, ws.waterSprite.textureRect.height, 0f, 0f));
+            // The layered surface needs the ocean art; without it, hide it rather than draw white slices.
+            bool layered = planeMat.shader == layersShader;
+            planeQuad.gameObject.SetActive(!layered || (ws != null && ws.waterSprite != null));
+            if ((planeUsesWaterArt || layered) && ws != null && ws.waterSprite != null)
             {
                 Sprite sp = ws.waterSprite; Texture2D tex = sp.texture; Rect r = sp.textureRect;
                 planeMat.SetTexture("_MainTex", tex);
@@ -603,6 +662,53 @@ public class DepthFX : MonoBehaviour
 
     // ------------------------------------------------------------------ procedural art
     // A horizontally seamless rocky ridge: solid below, soft edge, a few spires.
+    // Pixel-art rock for one terrain layer, seamless left to right, in the Reef's palette: navy outline,
+    // a bright top edge where the light from the surface catches it, teal body with darker vertical
+    // fissures and lit left faces, plus pillars and the odd arch. Far layers are simpler and lower.
+    static Texture2D MakeTerrainTexture(int w, int h, int seed, int layer, int layers)
+    {
+        System.Random rng = new System.Random(seed);
+        Color outline = new Color(0.055f, 0.133f, 0.212f), body = new Color(0.137f, 0.365f, 0.447f);
+        Color dark = new Color(0.110f, 0.263f, 0.325f), lit = new Color(0.196f, 0.424f, 0.506f), rim = new Color(0.62f, 0.89f, 0.99f);
+        float near = layers > 1 ? layer / (float)(layers - 1) : 1f;                 // 0 far .. 1 near
+        // height profile: rolling base + pillars (all periodic, so it tiles)
+        float[] hgt = new float[w];
+        float[] ph = new float[6]; for (int k = 0; k < 6; k++) ph[k] = (float)rng.NextDouble() * 6.283f;
+        int pillars = 3 + rng.Next(3);
+        float[] pc = new float[pillars], pw = new float[pillars], phh = new float[pillars];
+        for (int p = 0; p < pillars; p++) { pc[p] = (float)rng.NextDouble(); pw[p] = Mathf.Lerp(0.015f, 0.045f, (float)rng.NextDouble()); phh[p] = Mathf.Lerp(0.55f, 1f, (float)rng.NextDouble()); }
+        for (int x = 0; x < w; x++)
+        {
+            float u = x / (float)w, b = 0.22f;
+            for (int k = 0; k < 6; k++) b += Mathf.Sin(6.283f * (k + 1) * u + ph[k]) * 0.06f / (k + 1);
+            for (int p = 0; p < pillars; p++)
+            {
+                float d = Mathf.Abs(Mathf.Repeat(u - pc[p] + 0.5f, 1f) - 0.5f) / pw[p];
+                if (d < 1.6f) b = Mathf.Max(b, phh[p] * (1f - Mathf.Pow(Mathf.Clamp01(d - 0.6f), 2f)) + 0.04f * (Mathf.PerlinNoise(u * 90f, seed * 0.13f) - 0.5f));   // rough, broken tops
+            }
+            hgt[x] = Mathf.Clamp01(b) * (h - 2);
+        }
+        Texture2D t = new Texture2D(w, h, TextureFormat.RGBA32, false) { wrapModeU = TextureWrapMode.Repeat, wrapModeV = TextureWrapMode.Clamp, filterMode = FilterMode.Point };
+        Color32[] px = new Color32[w * h];
+        bool Solid(int x, int y) { x = (x % w + w) % w; return y >= 0 && y < h && y < hgt[x]; }
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                if (!Solid(x, y)) { px[y * w + x] = new Color32(0, 0, 0, 0); continue; }
+                Color c = body;
+                float fis = Mathf.PerlinNoise(x * 0.09f + seed, y * 0.015f);
+                if (fis > 0.62f) c = dark;                                          // vertical fissures
+                float slope = hgt[((x + 1) % w)] - hgt[((x - 1 + w) % w)];
+                if (slope > 0.6f && near > 0.3f) c = lit;                            // faces turned toward the light
+                if (Mathf.PerlinNoise(x * 0.05f, y * 0.05f + seed) > 0.7f) c = Color.Lerp(c, lit, 0.5f);
+                if (!Solid(x, y + 2) || !Solid(x, y + 1)) c = rim;                  // bright top edge (light from above)
+                if (!Solid(x + 1, y) || !Solid(x - 1, y) || !Solid(x, y + 1) || (y > 0 && !Solid(x, y - 1))) c = outline;
+                px[y * w + x] = c;
+            }
+        t.SetPixels32(px); t.Apply(false, true);
+        return t;
+    }
+
     static Texture2D MakeRidgeTexture(int w, int h, int seed, float topFrac)
     {
         System.Random rng = new System.Random(seed);

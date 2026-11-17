@@ -14,11 +14,15 @@ using UnityEngine;
 //   Trash Rain trash dropping in from above as you arrive
 //   Food Trail a row of seaweed along the floor
 //   Breather   nothing, a moment to recover
+//   Net        a fishing net (NetTrap): hanging from the surface or drifting low, with
+//              a gap to swim through. Only once the director allows nets (Nets Allowed).
+// Seabed hazards (trash resting on the floor, later ghost nets snagged on it) are added on
+// top of the pattern, so hugging the floor is never safe.
 // Add new patterns in GenerateSegment.
 public class ChaseLevel : MonoBehaviour
 {
     public enum Content { None, Easy, Full }
-    enum Pattern { Scatter, TrashWall, TrashRain, FoodTrail, Breather }
+    enum Pattern { Scatter, TrashWall, TrashRain, FoodTrail, Breather, Net }
 
     [Header("Links (filled in by Oceanus > Setup (already done) > Create Shark Chase Level)")]
     public ChaseCamera chaseCamera;
@@ -66,6 +70,30 @@ public class ChaseLevel : MonoBehaviour
     public Vector2 obstacleHeight = new Vector2(1.3f, 1.9f);
     [Tooltip("Chance a piece of food grows right next to an obstacle (a risk to take).")]
     [Range(0f, 1f)] public float foodByObstacleChance = 0.6f;
+    [Header("Fishing Nets")]
+    [Tooltip("Off: no fishing nets in the chase at all.")]
+    public bool nets = true;
+    [Tooltip("Set by the director once nets are introduced (Net Start Seconds on the ChaseDirector).")]
+    [System.NonSerialized] public bool netsAllowed;
+    [Tooltip("Chance a stretch of road is a net, at difficulty 0 and at difficulty 1 (once nets are allowed).")]
+    public Vector2 netChance = new Vector2(0.3f, 0.45f);
+    [Tooltip("Height of the open water always left between a net and the seabed hazards (or the surface).")]
+    public float netGap = 1.5f;
+    [Tooltip("SPACE presses to break free of a net in the chase.")]
+    public int netPressesToEscape = 6;
+    public string netSortingLayer = "shelter";
+    public int netSortingOrder = 2;
+
+    [Header("Seabed Hazards (so hugging the floor isn't safe)")]
+    [Tooltip("Off: nothing extra on the floor.")]
+    public bool seabedHazards = true;
+    [Tooltip("Chance a stretch of road has a seabed hazard, at difficulty 0 and at difficulty 1.")]
+    public Vector2 seabedChance = new Vector2(0.55f, 0.85f);
+    [Tooltip("How high above the floor the seabed hazards reach (world units).")]
+    public float seabedHeight = 0.55f;
+    [Tooltip("Once nets are allowed: chance a seabed hazard is a snagged ghost net instead of a pile of trash.")]
+    [Range(0f, 1f)] public float seabedNetChance = 0.45f;
+
     [Header("Decor (coral on the floor, no collisions)")]
     [Tooltip("Off: only the spiky obstacle corals are placed. The harmless coral that can't be hidden in looked like a hiding spot, so it is gone.")]
     public bool harmlessDecor = false;
@@ -208,6 +236,8 @@ public class ChaseLevel : MonoBehaviour
         }
 
         Pattern pattern = PickPattern(d);
+        if (nets && netsAllowed && lastPattern != Pattern.Net && Random.value < Mathf.Lerp(netChance.x, netChance.y, d))
+            pattern = Pattern.Net;
         lastPattern = pattern;
 
         switch (pattern)
@@ -217,7 +247,11 @@ public class ChaseLevel : MonoBehaviour
             case Pattern.TrashRain: TrashRain(x0, x1, 3 + Mathf.RoundToInt(d * 3f)); break;
             case Pattern.FoodTrail: FoodTrail(x0 + Random.Range(0.5f, 2f)); break;
             case Pattern.Breather: break;
+            case Pattern.Net: Net((x0 + x1) * 0.5f + Random.Range(-0.8f, 0.8f)); break;
         }
+
+        if (seabedHazards && Random.value < Mathf.Lerp(seabedChance.x, seabedChance.y, d))
+            Seabed(Random.Range(x0 + 1f, x1 - 1f), pattern == Pattern.Net);
 
         // Always some food around, so a careful player never starves.
         if (pattern != Pattern.FoodTrail && Random.value < Mathf.Lerp(0.45f, 0.3f, d))
@@ -292,6 +326,83 @@ public class ChaseLevel : MonoBehaviour
     void FoodTrail(float x)
     {
         for (int i = 0; i < 3; i++) Food(x + i * 1.1f);
+    }
+
+    // ------------------------------------------------------------------ nets
+
+    // A net with one gap: hanging from the surface (gap below) or drifting low (gap above).
+    void Net(float x)
+    {
+        float floor = FloorY(x) + (seabedHazards ? seabedHeight : 0.2f);
+        float water = surfaceY - floor;
+        bool hanging = Random.value < 0.55f;
+        if (hanging)
+        {
+            Sprite sprite = NetTrap.LoadSprite("net_panel");
+            float maxH = water - netGap;
+            if (maxH < 0.8f) return;
+            float h = Mathf.Min(maxH, Random.Range(1.5f, 2.3f));
+            float scale = h / Mathf.Max(0.01f, sprite.bounds.size.y);
+            float top = surfaceY + 0.12f;
+            NetTrap net = NewNet(sprite, new Vector3(x, top - h * 0.5f, 0f), scale, NetTrap.Shape.Box);
+            net.sway = 2f;
+            net.AddFloats(3, sprite.bounds.extents.y * 0.97f);
+        }
+        else
+        {
+            Sprite sprite = NetTrap.LoadSprite("net");
+            float maxH = water - netGap;
+            if (maxH < 0.8f) return;
+            float h = Mathf.Min(maxH, Random.Range(1.3f, 1.9f));
+            float scale = h / Mathf.Max(0.01f, sprite.bounds.size.y);
+            NetTrap net = NewNet(sprite, new Vector3(x, floor + h * 0.5f - 0.1f, 0f), scale, NetTrap.Shape.Diamond);
+            net.sway = 5f;
+        }
+    }
+
+    NetTrap NewNet(Sprite sprite, Vector3 at, float scale, NetTrap.Shape shape)
+    {
+        NetTrap net = NetTrap.Create(sprite, at, scale, shape, netSortingLayer, netSortingOrder, spriteMaterial, itemRoot);
+        net.pressesToEscape = netPressesToEscape;
+        net.holdPull = 8f;   // strong enough to hold the fish against the scroll
+        net.tearOnDash = false;
+        spawned.Add(net.transform);
+        return net;
+    }
+
+    // Something on the floor that hurts or snags: a pile of trash (taught earlier) or,
+    // once nets are introduced, a ghost net caught on the seabed.
+    void Seabed(float x, bool netAbove)
+    {
+        if (nets && netsAllowed && !netAbove && Random.value < seabedNetChance)
+        {
+            Sprite sprite = NetTrap.LoadSprite("net_seabed");
+            float w = Random.Range(1.4f, 2.0f);
+            float scale = w / Mathf.Max(0.01f, sprite.bounds.size.x);
+            float h = sprite.bounds.size.y * scale;
+            // Half sunk into the sand, drawn behind the ground so it looks buried.
+            NetTrap net = NetTrap.Create(sprite, new Vector3(x, FloorY(x) + seabedHeight - h * 0.5f, 0f), scale,
+                                         NetTrap.Shape.Box, groundSortingLayer, groundSortingOrder - 1, spriteMaterial, itemRoot);
+            net.pressesToEscape = netPressesToEscape;
+            net.holdPull = 8f;
+            net.sway = 1f;
+            net.bob = 0.01f;
+            net.halfSize = new Vector2(sprite.bounds.extents.x * 0.85f, sprite.bounds.extents.y * 0.8f);
+            spawned.Add(net.transform);
+            return;
+        }
+
+        // A little pile of trash resting on the floor.
+        int count = Random.Range(2, 4);
+        for (int i = 0; i < count; i++)
+        {
+            float px = x + (i - (count - 1) * 0.5f) * 0.45f + Random.Range(-0.08f, 0.08f);
+            GameObject t = Trash(new Vector2(px, FloorY(px) + Random.Range(0.12f, seabedHeight - 0.1f)));
+            if (t == null) continue;
+            Trashdrift drift = t.GetComponent<Trashdrift>();
+            if (drift != null) drift.enabled = false;   // it rests on the floor
+            t.transform.rotation = Quaternion.Euler(0f, 0f, Random.Range(-35f, 35f));
+        }
     }
 
     float LowestTrash(float x) => FloorY(x) + trashClearance + 0.1f;

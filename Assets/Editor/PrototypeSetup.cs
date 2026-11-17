@@ -99,6 +99,8 @@ public static class PrototypeSetup
         fx.particleShader = Shader.Find("Oceanus/DepthFX/SoftParticle");
         fx.planeShader = Shader.Find("Oceanus/DepthFX/SurfacePlane");
         fx.occluderShader = Shader.Find("Oceanus/DepthFX/Occluder");
+        fx.layersShader = Shader.Find("Oceanus/DepthFX/SurfaceLayers");
+        fx.surfaceLayers = true; fx.layeredTerrain = false;
         // Shared look (re-running this menu resets these): perspective surface on, blurry ridges and
         // white specks off (they read like microplastics), softer light.
         fx.surfacePlane = true; fx.planeUsesWaterArt = true; fx.parallaxRidges = false; fx.marineSnow = false;
@@ -146,10 +148,13 @@ public static class PrototypeSetup
                 fx.ridgesFollowView = true; fx.ridgeViewTops = new[] { 0.35f, 0.24f, 0.12f };
                 fx.mouseParallax = 0f; fx.floorY = -10f; fx.maxTint = 0.3f;
                 fx.diverLight = false; fx.foregroundKelp = false; fx.globalLightScale = 1f;   // first stage: bright blue water
+                fx.layeredTerrain = true; fx.terrainBaseline = -1.0f;                          // rock layers behind the seabed
                 break;
             default:   // Reef: world depths, everything on
                 fx.ridgesFollowView = false; fx.mouseParallax = 0f; fx.floorY = -23f; fx.maxTint = 0.75f;
                 fx.diverLight = true; fx.foregroundKelp = false; fx.globalLightScale = 0.85f;   // deeper: a bit darker
+                fx.layeredTerrain = true; fx.terrainBaseline = -23f;                           // far rock layers behind the reef
+                fx.terrainHeights = new[] { 7f, 5.5f, 4f };
                 break;
         }
         // Player fish shading: make its normal maps if they don't exist yet.
@@ -339,7 +344,7 @@ public static class PrototypeSetup
             EditorUtility.SetDirty(can);
         }
         foreach (DepthFX d in Object.FindObjectsByType<DepthFX>(FindObjectsInactive.Include, FindObjectsSortMode.None))
-        { d.occluderShader = Shader.Find("Oceanus/DepthFX/Occluder"); EditorUtility.SetDirty(d); }
+        { d.occluderShader = Shader.Find("Oceanus/DepthFX/Occluder"); d.layersShader = Shader.Find("Oceanus/DepthFX/SurfaceLayers"); EditorUtility.SetDirty(d); }
         // Depth FX / Water Surface / Water FX were saved switched off here: switch them on.
         foreach (DepthFX d in Object.FindObjectsByType<DepthFX>(FindObjectsInactive.Include, FindObjectsSortMode.None)) d.gameObject.SetActive(true);
         foreach (WaterSurface w in Object.FindObjectsByType<WaterSurface>(FindObjectsInactive.Include, FindObjectsSortMode.None)) w.gameObject.SetActive(true);

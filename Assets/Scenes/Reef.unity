@@ -9671,6 +9671,7 @@ MonoBehaviour:
   scatter: 0.22
   foamWidth: 0.06
   foamPixel: 0.033333335
+  smoothWaves: 1
   refraction: 0.004
   refractionAvailable: 1
   sortingLayer: overlay
@@ -17929,6 +17930,7 @@ MonoBehaviour:
   tintShader: {fileID: 4800000, guid: c9bc83d85a3374921b72f74aaff27b5a, type: 3}
   particleShader: {fileID: 4800000, guid: b9795871dc2e240db84277ae3a882b39, type: 3}
   planeShader: {fileID: 4800000, guid: 6c821c73f45044d41af41ea22830b91b, type: 3}
+  occluderShader: {fileID: 0}
   surfaceY: 3.15
   floorY: -23
   waterColor: {r: 0.08, g: 0.42, b: 0.62, a: 1}
@@ -17973,6 +17975,26 @@ MonoBehaviour:
   planeBelowFade: 0
   planeDrift: 0
   raysIntensity: 0.25
+  raysDepthFade: 0.85
+  raysFan: 0
+  raysSource: {x: 0.62, y: 1.25}
+  raysFanWidth: 0.9
+  raysSourceGlow: 0
+  raysWaveFocus: 12
+  raysPixel: 0.033333335
+  rayShadows: 1
+  rayShadowDensity: 7
+  shadowMaskHeight: 180
+  occluderColliders:
+  - Rock Collider
+  planeWaterFog: 0
+  planeWarp: 0.06
+  planeSmooth: 1
+  globalLightScale: 1
+  spotLight: 0
+  spotIntensity: 1.4
+  spotColor: {r: 0.8, g: 0.95, b: 1, a: 1}
+  spotAngle: 42
   causticsIntensity: 0.1
   maxTint: 0.75
   globalLightAtFloor: 0.55
@@ -18781,6 +18803,75 @@ Rigidbody2D:
   m_SleepingMode: 1
   m_CollisionDetection: 0
   m_Constraints: 0
+--- !u!1 &1778309537
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1778309539}
+  - component: {fileID: 1778309538}
+  m_Layer: 0
+  m_Name: Reef Nets
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1778309538
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1778309537}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 27e96dfd361b24ce8b44ed7779f43ec3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ReefNets
+  autoPlace: 1
+  count: 7
+  spots: []
+  minSpacing: 6
+  keepClearRadius: 8
+  keepClear:
+  - {x: -14.5, y: 1}
+  belowSurface: 1.5
+  waterSurfaceY: 3.095
+  clearRadius: 1.2
+  scaleRange: {x: 0.9, y: 1.25}
+  panelChance: 0.3
+  pressesToEscape: 8
+  tearEmptyNetsOnDash: 0
+  sortingLayer: shelter
+  sortingOrder: 2
+  trappedChance: 0.5
+  fishPerNet: {x: 1, y: 3}
+  fishSprites:
+  - Bird/npcfish1
+  - Bird/npcfish2
+  - Bird/npcfish3
+  fishHeight: 0.3
+  fishFaceRight: 1
+  inEndless: 1
+--- !u!4 &1778309539
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1778309537}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1778371962
 GameObject:
   m_ObjectHideFlags: 0
@@ -21347,6 +21438,9 @@ MonoBehaviour:
   firstBiteGrace: 10
   decayAmount: 5
   decayInterval: 5
+  movingHungerRate: 1.35
+  restingHungerRate: 0.55
+  movingSpeed: 0.6
   logOnDeath: 1
 --- !u!114 &2059976637
 MonoBehaviour:
@@ -21721,3 +21815,4 @@ SceneRoots:
   - {fileID: 156929728}
   - {fileID: 1812210804}
   - {fileID: 373435406}
+  - {fileID: 1778309539}

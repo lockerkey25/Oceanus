@@ -164,7 +164,7 @@ public class NetTrap : MonoBehaviour
             if (clear && LocalContains(spot)) break;
         }
         GameObject go = new GameObject("Trapped Fish");
-        go.transform.SetParent(transform, false);
+        go.transform.SetParent(art, false);   // moves with the swaying mesh
         go.transform.localPosition = spot;
         SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
         sr.sprite = sprite;

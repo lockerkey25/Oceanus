@@ -11,7 +11,7 @@ using UnityEngine.UI;
 // Built by "Oceanus > Setup (already done) > Create Shark Chase Level"; the ChaseDirector tells it what to show.
 public class ChaseTutorialUI : MonoBehaviour
 {
-    public enum Prompt { None, Swim, Dash, Trash, Shelter, Food }
+    public enum Prompt { None, Swim, Dash, Trash, Shelter, Food, Net }
 
     [Serializable]
     public class KeyIcon
@@ -66,6 +66,7 @@ public class ChaseTutorialUI : MonoBehaviour
     public Vector4 trashLayout = new Vector4(190f, 45f, 0f, -38f);
     public Vector4 shelterLayout = new Vector4(190f, 45f, 0f, -38f);
     public Vector4 foodLayout = new Vector4(190f, 45f, 0f, -38f);
+    public Vector4 netLayout = new Vector4(330f, 115f, 15f, -100f);
 
     [Header("Prompt Text (\\n = new line)")]
     public string swimTitle = "SWIM";
@@ -78,6 +79,8 @@ public class ChaseTutorialUI : MonoBehaviour
     [TextArea] public string trashBody = "Decreases HP.";
     public string shelterTitle = "SHELTER!";
     [TextArea] public string shelterBody = "Hide in the coral.";
+    public string netTitle = "NETS!";
+    [TextArea] public string netBody = "Dash through.\nCaught? Mash SPACE!";
 
     [Header("HP Bar Reveal")]
     public float hudRevealTime = 0.6f;
@@ -197,12 +200,14 @@ public class ChaseTutorialUI : MonoBehaviour
         if (prompt == null) return;
         AudioManager.Sfx("card_show", 0.7f, 0.02f);
         if (swimKeys != null) swimKeys.SetActive(kind == Prompt.Swim);
-        if (dashKeys != null) dashKeys.SetActive(kind == Prompt.Dash);
+        if (dashKeys != null) dashKeys.SetActive(kind == Prompt.Dash || kind == Prompt.Net);
 
         string title = kind == Prompt.Swim ? swimTitle : kind == Prompt.Dash ? dashTitle
-                     : kind == Prompt.Shelter ? shelterTitle : kind == Prompt.Food ? foodTitle : trashTitle;
+                     : kind == Prompt.Shelter ? shelterTitle : kind == Prompt.Food ? foodTitle
+                     : kind == Prompt.Net ? netTitle : trashTitle;
         string body = kind == Prompt.Swim ? swimBody : kind == Prompt.Dash ? dashBody
-                    : kind == Prompt.Shelter ? shelterBody : kind == Prompt.Food ? foodBody : trashBody;
+                    : kind == Prompt.Shelter ? shelterBody : kind == Prompt.Food ? foodBody
+                    : kind == Prompt.Net ? netBody : trashBody;
         // The lesson card shows the same name and picture as the Catalog page it adds.
         CatalogEntry entry = CatalogEntryOf(kind);
         if (useCatalogNames && entry != null && !string.IsNullOrEmpty(entry.title)) title = entry.title.ToUpperInvariant();
@@ -220,7 +225,8 @@ public class ChaseTutorialUI : MonoBehaviour
         // Size the card to what it holds, so there's no big empty space.
         // (height, title y, keys y, body y) in reference pixels.
         Vector4 layout = kind == Prompt.Swim ? swimLayout : kind == Prompt.Dash ? dashLayout
-                       : kind == Prompt.Shelter ? shelterLayout : kind == Prompt.Food ? foodLayout : trashLayout;
+                       : kind == Prompt.Shelter ? shelterLayout : kind == Prompt.Food ? foodLayout
+                       : kind == Prompt.Net ? netLayout : trashLayout;
         if (prompt.transform is RectTransform rt)
         {
             rt.sizeDelta = new Vector2(cardWidth + extra, layout.x);
@@ -236,7 +242,7 @@ public class ChaseTutorialUI : MonoBehaviour
 
         // The trash and shelter cards skip this dim: the director dims the world behind
         // the highlighted object instead.
-        promptDim = (kind == Prompt.Trash || kind == Prompt.Shelter || kind == Prompt.Food) ? 0f : dimOpacity;
+        promptDim = (kind == Prompt.Trash || kind == Prompt.Shelter || kind == Prompt.Food || kind == Prompt.Net) ? 0f : dimOpacity;
         promptTarget = 1f;
         promptShownAt = Time.unscaledTime;
         if (!cardCounted) { cardCounted = true; CatalogUI.CardOpened(); }  // the catalog toast waits for the card
