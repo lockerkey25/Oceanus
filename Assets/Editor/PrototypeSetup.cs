@@ -294,6 +294,80 @@ public static class PrototypeSetup
             || g.GetComponentInChildren<DepthFX>(true) != null || g.GetComponentInChildren<WaterFX>(true) != null;
     }
 
+    // ------------------------------------------------------------------ Canister menu look (one click)
+    // Grey can with some rust and the butterfly fish's blue outline, big OCEANUS title on the right
+    // (rule of thirds: can on the left third, title on the upper-right third), boxed highlight with the
+    // > pointer and fish, aquarium of the game's own fish and trash, normal maps for them, and the shark
+    // chase's dark silhouette scatter layers switched off (not deleted).
+    [MenuItem("Oceanus/Prototype/Apply Canister Menu Look", false, 81)]
+    static void ApplyCanisterLook()
+    {
+        if (EditorApplication.isCompiling || EditorApplication.isUpdating)
+        { Dialog("Unity is still compiling/importing. Wait for the spinner in the bottom-right to finish, then run this again."); return; }
+        if (AssetDatabase.LoadAssetAtPath<SceneAsset>(CanisterPath) == null) { Dialog("Build the canister menu scene first (Build Canister Menu Scene)."); return; }
+        if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+        string start = EditorSceneManager.GetActiveScene().path;
+
+        Sprite[] fishSprites = SpritesAt("Assets/npcfish1.png", "Assets/npcfish2.png", "Assets/npcfish3.png", "Assets/npcfish4.png");
+        Sprite[] trashSprites = SpritesAt("Assets/trash1.png", "Assets/trash2.png", "Assets/trash3.png", "Assets/trash4.png");
+
+        // 1. Normal maps for everything the aquarium shows (only the missing ones).
+        var need = new List<string>();
+        foreach (Sprite sp in fishSprites) AddIfMissing(need, sp);
+        foreach (Sprite sp in trashSprites) AddIfMissing(need, sp);
+        int made = need.Count > 0 ? GenerateFor(need, 3) : 0;
+
+        // 2. The canister scene.
+        var sc = EditorSceneManager.OpenScene(CanisterPath);
+        CanisterMenu can = Object.FindAnyObjectByType<CanisterMenu>(FindObjectsInactive.Include);
+        if (can != null)
+        {
+            Undo.RecordObject(can, "Canister Menu Look");
+            can.tilt = 15f;                                      // top leans left
+            can.screenPosition = new Vector2(0.33f, 0.46f);      // on the left third
+            can.metalColor = new Color(0.60f, 0.62f, 0.64f);
+            can.rustCoverage = 0.35f; can.barnacles = 30; can.waterBlend = 0.18f;
+            can.outlineColor = new Color(32f / 255f, 34f / 255f, 189f / 255f);
+            can.paintColor = new Color(0.62f, 0.90f, 0.90f); can.paintSelectedColor = Color.white;
+            can.dividerLines = true; can.dividerColor = new Color(0.62f, 0.90f, 0.90f, 0.75f);
+            can.logoOnCan = false; can.titlePosition = new Vector2(0.69f, 0.64f); can.bigTitleSize = 220;   // upper-right third
+            can.hoverBox = true;
+            can.aquarium = true; can.aquariumFish = fishSprites; can.aquariumTrash = trashSprites;
+            can.dramaticLight = true;
+            EditorUtility.SetDirty(can);
+        }
+        EditorSceneManager.MarkSceneDirty(sc);
+        EditorSceneManager.SaveScene(sc);
+
+        // 3. Shark chase: switch off the dark coral/seaweed silhouette layers (Depth FX gives the depth now).
+        int off = 0;
+        var chase = EditorSceneManager.OpenScene("Assets/Scenes/SharkChase.unity");
+        foreach (ParallaxScatter ps in Object.FindObjectsByType<ParallaxScatter>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            if (ps.gameObject.activeSelf) { ps.gameObject.SetActive(false); off++; }
+        EditorSceneManager.MarkSceneDirty(chase);
+        EditorSceneManager.SaveScene(chase);
+
+        if (!string.IsNullOrEmpty(start)) EditorSceneManager.OpenScene(start);
+        Dialog($"Canister menu look applied ({fishSprites.Length} fish, {trashSprites.Length} trash sprites, {made} new normal maps).\n" +
+               $"Shark chase: {off} silhouette layer(s) switched off (re-enable 'Far Reef Silhouettes' / 'Near Silhouettes' to bring them back).\n\n" +
+               "Open MainMenuCanister and press Play.");
+    }
+
+    static Sprite[] SpritesAt(params string[] paths)
+    {
+        var list = new List<Sprite>();
+        foreach (string p in paths)
+            foreach (Object o in AssetDatabase.LoadAllAssetsAtPath(p))
+                if (o is Sprite sp) { list.Add(sp); break; }
+        return list.ToArray();
+    }
+
+    static void AddIfMissing(List<string> list, Sprite sp)
+    {
+        string p = AssetDatabase.GetAssetPath(sp.texture);
+        if (!string.IsNullOrEmpty(p) && p.EndsWith(".png") && !File.Exists(Path.ChangeExtension(p, null) + "_n.png") && !list.Contains(p)) list.Add(p);
+    }
+
     // ------------------------------------------------------------------ scene loop
     static void ForEachScene(string[] paths, System.Action<string> act, string label)
     {

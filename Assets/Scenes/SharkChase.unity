@@ -669,7 +669,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &274537576
 Transform:
   m_ObjectHideFlags: 0
@@ -4879,6 +4879,16 @@ MonoBehaviour:
   planeBelowFade: 0
   planeDrift: 0
   raysIntensity: 0.25
+  raysDepthFade: 0.85
+  raysFan: 0
+  raysSource: {x: 0.62, y: 1.25}
+  raysFanWidth: 0.9
+  raysSourceGlow: 0
+  globalLightScale: 1
+  spotLight: 0
+  spotIntensity: 1.4
+  spotColor: {r: 0.8, g: 0.95, b: 1, a: 1}
+  spotAngle: 42
   causticsIntensity: 0.1
   maxTint: 0.3
   globalLightAtFloor: 0.55
@@ -5396,7 +5406,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &2083150144
 Transform:
   m_ObjectHideFlags: 0

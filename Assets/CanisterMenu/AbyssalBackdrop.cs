@@ -261,6 +261,7 @@ public class AbyssalBackdrop : MonoBehaviour
         if (cam == null) { enabled = false; return; }
         CanisterMenu can = GetComponent<CanisterMenu>();
         if (can != null) { sortingLayer = can.sortingLayer; baseOrder = can.sortingOrder - 30; }   // everything behind the can
+        if (can != null && can.aquarium) { debrisCount = 0; snowSpecks = 0; }   // the aquarium brings the game's own fish and trash
         // Not a child of this object: CanisterMenu clears its own children when it is switched off.
         root = new GameObject("Abyssal Backdrop").transform;
         dot = MakeSprite(new[] { new Color32(255, 255, 255, 255) }, 1, 1, new Vector2(0.5f, 0.5f));

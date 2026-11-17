@@ -3599,6 +3599,65 @@ EdgeCollider2D:
   m_AdjacentEndPoint: {x: 0, y: 0}
   m_UseAdjacentStartPoint: 0
   m_UseAdjacentEndPoint: 0
+--- !u!1 &251223647
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 251223649}
+  - component: {fileID: 251223648}
+  m_Layer: 0
+  m_Name: Water FX (prototype)
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 0
+--- !u!114 &251223648
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 251223647}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 03aabb844a78441039047666c555b41f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WaterFX
+  surfaceShader: {fileID: 4800000, guid: c8a02cb3caad2429c95b50316651ae91, type: 3}
+  particleShader: {fileID: 4800000, guid: 9d49af147e5024907b2a282d169e8dc2, type: 3}
+  stripHeight: 1.5
+  resolution: 0.05
+  scatter: 0.22
+  foamWidth: 0.06
+  foamPixel: 0.033333335
+  refraction: 0.004
+  refractionAvailable: 1
+  sortingLayer: overlay
+  sortingOrder: 2
+  splashScale: 1
+  sprayColor: {r: 0.9, g: 0.97, b: 1, a: 0.95}
+  bubbleColor: {r: 0.85, g: 0.96, b: 1, a: 0.85}
+  dropletRipples: 1
+--- !u!4 &251223649
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 251223647}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &278500334
 GameObject:
   m_ObjectHideFlags: 0
@@ -6050,6 +6109,114 @@ RectTransform:
   m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}
+--- !u!1 &687183202
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 687183204}
+  - component: {fileID: 687183203}
+  m_Layer: 0
+  m_Name: Canister Menu (prototype)
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &687183203
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 687183202}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a41f91f2df9714298b9d6e923179679b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CanisterMenu
+  mainMenu: {fileID: 724587631}
+  screenPosition: {x: 0.33, y: 0.46}
+  screenHeight: 0.62
+  aspect: 0.72
+  tilt: 15
+  bobAmount: 0.06
+  bobSpeed: 0.35
+  waterBlend: 0.18
+  waterTint: {r: 0.024, g: 0.494, b: 0.659, a: 1}
+  abyssalBackdrop: 1
+  tinColor: {r: 0.6, g: 0.68, b: 0.7, a: 1}
+  titleBand: {r: 0.1, g: 0.28, b: 0.42, a: 1}
+  optionBand: {r: 0.86, g: 0.8, b: 0.64, a: 1}
+  optionBandAlt: {r: 0.8, g: 0.74, b: 0.58, a: 1}
+  textColor: {r: 0.1, g: 0.16, b: 0.22, a: 1}
+  titleColor: {r: 0.95, g: 0.98, b: 1, a: 1}
+  selectedBand: {r: 0.22, g: 0.52, b: 0.85, a: 1}
+  selectedText: {r: 1, g: 1, b: 1, a: 1}
+  sortingLayer: Default
+  sortingOrder: 40
+  stairStep: 32
+  turnTime: 0.18
+  paintFont: 
+  paintColor: {r: 0.62, g: 0.9, b: 0.9, a: 1}
+  paintSelectedColor: {r: 1, g: 1, b: 1, a: 1}
+  dividerLines: 1
+  dividerColor: {r: 0.62, g: 0.9, b: 0.9, a: 0.75}
+  paintShadow: {r: 0.12, g: 0.05, b: 0.03, a: 0.85}
+  paintSize: 30
+  logoSize: 84
+  selectedScale: 1.18
+  handPainted: 0.6
+  rusty: 1
+  rustCoverage: 0.35
+  barnacles: 30
+  rustDark: {r: 0.478, g: 0.204, b: 0.094, a: 1}
+  rustMid: {r: 0.753, g: 0.314, b: 0.165, a: 1}
+  rustLight: {r: 0.878, g: 0.478, b: 0.235, a: 1}
+  algaeColor: {r: 0.353, g: 0.659, b: 0.227, a: 1}
+  optionFontSize: 30
+  titleFontSize: 110
+  metalColor: {r: 0.6, g: 0.62, b: 0.64, a: 1}
+  outlineColor: {r: 0.1254902, g: 0.13333334, b: 0.7411765, a: 1}
+  logoOnCan: 0
+  titlePosition: {x: 0.69, y: 0.64}
+  bigTitleSize: 220
+  hoverBox: 1
+  boxFill: {r: 0.2, g: 0.5, b: 0.82, a: 0.55}
+  aquarium: 1
+  aquariumFish:
+  - {fileID: -2231428735001147324, guid: b6070112b7cdb4a4699faa97dbf15196, type: 3}
+  - {fileID: 8074695818517103969, guid: 817509dd9eb2b497aaa85b7787be24bf, type: 3}
+  - {fileID: -6888898294195568640, guid: 29342fa1bbd72491cbbe789d108c7c26, type: 3}
+  - {fileID: 3825715628222144610, guid: f0ee0aaa323f94876a06a309fe429eed, type: 3}
+  aquariumTrash:
+  - {fileID: -8684405604579822245, guid: 53d04a5ad7f3d49b995a55256883f354, type: 3}
+  - {fileID: 2963073727632626775, guid: 5109de7721bed41129ef110fcbcf637b, type: 3}
+  - {fileID: 8107155664838830064, guid: e1ba484775bf5422da9e77368466881c, type: 3}
+  - {fileID: -560645910523198849, guid: bd8734f8d300042409ec6b1f162448f8, type: 3}
+  dramaticLight: 1
+  rayStrength: 0.95
+  sceneLight: 0.5
+  spotStrength: 1.6
+  lightSource: {x: 0.42, y: 1.25}
+--- !u!4 &687183204
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 687183202}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &695092679
 GameObject:
   m_ObjectHideFlags: 0
@@ -8719,65 +8886,6 @@ RectTransform:
   m_AnchoredPosition: {x: 28, y: 0}
   m_SizeDelta: {x: -56, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}
---- !u!1 &966945874
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 966945876}
-  - component: {fileID: 966945875}
-  m_Layer: 0
-  m_Name: Water FX (prototype)
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 0
---- !u!114 &966945875
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 966945874}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 03aabb844a78441039047666c555b41f, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::WaterFX
-  surfaceShader: {fileID: 4800000, guid: c8a02cb3caad2429c95b50316651ae91, type: 3}
-  particleShader: {fileID: 4800000, guid: 9d49af147e5024907b2a282d169e8dc2, type: 3}
-  stripHeight: 1.5
-  resolution: 0.05
-  scatter: 0.22
-  foamWidth: 0.06
-  foamPixel: 0.033333335
-  refraction: 0.004
-  refractionAvailable: 1
-  sortingLayer: overlay
-  sortingOrder: 2
-  splashScale: 1
-  sprayColor: {r: 0.9, g: 0.97, b: 1, a: 0.95}
-  bubbleColor: {r: 0.85, g: 0.96, b: 1, a: 0.85}
-  dropletRipples: 1
---- !u!4 &966945876
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 966945874}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &982773114
 GameObject:
   m_ObjectHideFlags: 0
@@ -15739,91 +15847,6 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &1649004071
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1649004073}
-  - component: {fileID: 1649004072}
-  m_Layer: 0
-  m_Name: Canister Menu (prototype)
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!114 &1649004072
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1649004071}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: a41f91f2df9714298b9d6e923179679b, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::CanisterMenu
-  mainMenu: {fileID: 724587631}
-  screenPosition: {x: 0.36, y: 0.5}
-  screenHeight: 0.62
-  aspect: 0.72
-  tilt: -15
-  bobAmount: 0.06
-  bobSpeed: 0.35
-  waterBlend: 0.3
-  waterTint: {r: 0.024, g: 0.494, b: 0.659, a: 1}
-  abyssalBackdrop: 1
-  tinColor: {r: 0.6, g: 0.68, b: 0.7, a: 1}
-  titleBand: {r: 0.1, g: 0.28, b: 0.42, a: 1}
-  optionBand: {r: 0.86, g: 0.8, b: 0.64, a: 1}
-  optionBandAlt: {r: 0.8, g: 0.74, b: 0.58, a: 1}
-  textColor: {r: 0.1, g: 0.16, b: 0.22, a: 1}
-  titleColor: {r: 0.95, g: 0.98, b: 1, a: 1}
-  selectedBand: {r: 0.22, g: 0.52, b: 0.85, a: 1}
-  selectedText: {r: 1, g: 1, b: 1, a: 1}
-  sortingLayer: Default
-  sortingOrder: 40
-  stairStep: 32
-  turnTime: 0.18
-  paintFont: 
-  paintColor: {r: 0.62, g: 0.9, b: 0.9, a: 1}
-  paintSelectedColor: {r: 1, g: 1, b: 1, a: 1}
-  dividerLines: 1
-  dividerColor: {r: 0.62, g: 0.9, b: 0.9, a: 0.75}
-  paintShadow: {r: 0.12, g: 0.05, b: 0.03, a: 0.85}
-  paintSize: 30
-  logoSize: 84
-  selectedScale: 1.18
-  handPainted: 0.6
-  rusty: 1
-  rustCoverage: 0.8
-  barnacles: 70
-  rustDark: {r: 0.478, g: 0.204, b: 0.094, a: 1}
-  rustMid: {r: 0.753, g: 0.314, b: 0.165, a: 1}
-  rustLight: {r: 0.878, g: 0.478, b: 0.235, a: 1}
-  algaeColor: {r: 0.353, g: 0.659, b: 0.227, a: 1}
-  optionFontSize: 30
-  titleFontSize: 110
---- !u!4 &1649004073
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1649004071}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1668831638
 GameObject:
   m_ObjectHideFlags: 0
@@ -18575,7 +18598,7 @@ MonoBehaviour:
   particleShader: {fileID: 4800000, guid: b9795871dc2e240db84277ae3a882b39, type: 3}
   planeShader: {fileID: 4800000, guid: 6c821c73f45044d41af41ea22830b91b, type: 3}
   surfaceY: 3.15
-  floorY: -5
+  floorY: -12
   waterColor: {r: 0.08, g: 0.42, b: 0.62, a: 1}
   deepColor: {r: 0.16, g: 0.3, b: 0.55, a: 1}
   surfacePlane: 1
@@ -18600,10 +18623,10 @@ MonoBehaviour:
   - 0.52
   ridgesFollowView: 1
   ridgeViewTops:
-  - 0.55
-  - 0.38
-  - 0.2
-  mouseParallax: 0.45
+  - 0.42
+  - 0.3
+  - 0.18
+  mouseParallax: 0.35
   backSortingLayer: bg
   backSortingOrder: -30
   kelpDepth: 1.35
@@ -18617,9 +18640,19 @@ MonoBehaviour:
   planeOrder: -35
   planeBelowFade: 0
   planeDrift: 0
-  raysIntensity: 0.3
+  raysIntensity: 0.25
+  raysDepthFade: 0.85
+  raysFan: 0
+  raysSource: {x: 0.62, y: 1.25}
+  raysFanWidth: 0.9
+  raysSourceGlow: 0
+  globalLightScale: 1
+  spotLight: 0
+  spotIntensity: 1.4
+  spotColor: {r: 0.8, g: 0.95, b: 1, a: 1}
+  spotAngle: 42
   causticsIntensity: 0.1
-  maxTint: 0.5
+  maxTint: 0.3
   globalLightAtFloor: 0.55
   diverLightRadius: 4.5
   diverLightIntensityAtFloor: 1.1
@@ -18961,5 +18994,5 @@ SceneRoots:
   - {fileID: 1778226180}
   - {fileID: 317558117}
   - {fileID: 2101821784}
-  - {fileID: 1649004073}
-  - {fileID: 966945876}
+  - {fileID: 251223649}
+  - {fileID: 687183204}

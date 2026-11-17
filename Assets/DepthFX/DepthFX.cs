@@ -91,6 +91,23 @@ public class DepthFX : MonoBehaviour
 
     [Header("Light")]
     [Range(0f, 2f)] public float raysIntensity = 0.25f;
+    [Tooltip("How much the god rays fade as the camera goes deeper (0 = never).")]
+    [Range(0f, 1f)] public float raysDepthFade = 0.85f;
+    [Tooltip("Rays spread out from one light above the screen (dramatic) instead of falling in parallel.")]
+    public bool raysFan = false;
+    [Tooltip("Where the light is, as a fraction of the screen (y above 1 = above the top edge).")]
+    public Vector2 raysSource = new Vector2(0.62f, 1.25f);
+    [Tooltip("Half the fan's spread, in radians.")]
+    public float raysFanWidth = 0.9f;
+    [Range(0f, 2f)] public float raysSourceGlow = 0f;
+    [Tooltip("Scales the scene's Global Light 2D (lower = darker, more dramatic light).")]
+    [Range(0f, 1.5f)] public float globalLightScale = 1f;
+    [Tooltip("A cone of real 2D light from the ray source, lighting every lit sprite under it.")]
+    public bool spotLight = false;
+    [Range(0f, 4f)] public float spotIntensity = 1.4f;
+    public Color spotColor = new Color(0.80f, 0.95f, 1f);
+    [Tooltip("Spot half-angle in degrees.")]
+    public float spotAngle = 42f;
     [Range(0f, 1f)] public float causticsIntensity = 0.12f;
     [Tooltip("Depth tint strength at the floor (0 at the surface).")]
     [Range(0f, 1f)] public float maxTint = 0.75f;
@@ -114,7 +131,7 @@ public class DepthFX : MonoBehaviour
     Transform raysQuad, causticsQuad, tintQuad, planeQuad;
     Material raysMat, causticsMat, tintMat, planeMat;
     ParticleSystem snowFar, snowNear;
-    Light2D globalLight, diver;
+    Light2D globalLight, diver, spot;
     float globalLightBase = 1f;
     Transform player;
 
@@ -200,6 +217,27 @@ public class DepthFX : MonoBehaviour
         {
             snowFar = MakeSnow("Marine Snow (far)", backSortingLayer, backSortingOrder + 10, 0.05f, 0.25f, 60);
             snowNear = MakeSnow("Marine Snow (near)", frontSortingLayer, 3, 0.09f, 0.45f, 25);
+        }
+
+        if (spotLight)
+        {
+            GameObject sg = new GameObject("Spot Light (rays)");
+            sg.transform.SetParent(transform, false);
+            spot = sg.AddComponent<Light2D>();
+            spot.lightType = Light2D.LightType.Point;
+            spot.pointLightInnerAngle = spotAngle * 0.8f;
+            spot.pointLightOuterAngle = spotAngle * 2f;
+            spot.pointLightInnerRadius = 0.5f;
+            spot.falloffIntensity = 0.6f;
+            spot.color = spotColor;
+            spot.intensity = spotIntensity;
+            int[] allLayers = new int[SortingLayer.layers.Length];
+            for (int i = 0; i < allLayers.Length; i++) allLayers[i] = SortingLayer.layers[i].id;
+            spot.targetSortingLayers = allLayers;
+            var nf = typeof(Light2D).GetField("m_NormalMapQuality", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            if (nf != null) nf.SetValue(spot, Light2D.NormalMapQuality.Accurate);
+            var nd = typeof(Light2D).GetField("m_NormalMapDistance", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            if (nd != null) nd.SetValue(spot, 1.5f);
         }
 
         foreach (Light2D l in FindObjectsByType<Light2D>())
@@ -359,7 +397,21 @@ public class DepthFX : MonoBehaviour
             raysQuad.position = new Vector3(cp.x, top - rh * 0.5f, 0f);
             raysQuad.localScale = new Vector3(w * 1.2f, rh, 1f);
             raysMat.SetFloat("_ScrollX", cp.x * 0.02f);
-            raysMat.SetFloat("_Intensity", raysIntensity * (1f - depth01 * 0.85f));
+            raysMat.SetFloat("_Intensity", raysIntensity * (1f - depth01 * raysDepthFade));
+            raysMat.SetFloat("_Fan", raysFan ? 1f : 0f);
+            raysMat.SetVector("_Source", new Vector4(raysSource.x, raysSource.y, 0f, 0f));
+            raysMat.SetFloat("_FanWidth", raysFanWidth);
+            raysMat.SetFloat("_Aspect", (w * 1.2f) / rh);
+            raysMat.SetFloat("_SourceGlow", raysSourceGlow);
+            if (spot != null)
+            {
+                // Sit at the ray source, pointing straight down (a point light shines along its up axis).
+                float sx = cp.x - w * 0.6f + w * 1.2f * raysSource.x, sy = (top - rh) + rh * raysSource.y;
+                spot.transform.position = new Vector3(sx, sy, 0f);
+                spot.transform.rotation = Quaternion.Euler(0f, 0f, 180f);
+                spot.pointLightOuterRadius = (sy - (cp.y - h * 0.5f)) * 1.15f;
+                spot.intensity = spotIntensity * (0.92f + 0.08f * Mathf.Sin(Time.time * 0.9f));   // breathes with the rays
+            }
         }
         if (planeQuad != null)
         {
@@ -396,7 +448,7 @@ public class DepthFX : MonoBehaviour
         if (snowFar != null) snowFar.transform.position = new Vector3(cp.x, cp.y, 0f);
         if (snowNear != null) snowNear.transform.position = new Vector3(cp.x, cp.y, 0f);
 
-        if (globalLight != null) globalLight.intensity = globalLightBase * Mathf.Lerp(1f, globalLightAtFloor, depth01);
+        if (globalLight != null) globalLight.intensity = globalLightBase * globalLightScale * Mathf.Lerp(1f, globalLightAtFloor, depth01);
         if (diver != null && player != null)
         {
             float deep = diverLight ? Mathf.Lerp(0.15f, diverLightIntensityAtFloor, depth01) : 0f;

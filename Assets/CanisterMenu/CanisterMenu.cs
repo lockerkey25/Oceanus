@@ -21,6 +21,7 @@ using UnityEngine.UI;
 // Lives in its own scene (MainMenuCanister, built by Oceanus > Prototype > Build Canister Menu Scene).
 // It hides that scene's copy of the old title + buttons and drives the existing MenuSelector, so the
 // START / ENDLESS / CATALOG / OPTIONS logic in MainMenu is reused unchanged.
+[DefaultExecutionOrder(-100)]   // Awake sets up Depth FX's menu lighting before Depth FX builds itself
 public class CanisterMenu : MonoBehaviour
 {
     public MainMenu mainMenu;
@@ -93,6 +94,33 @@ public class CanisterMenu : MonoBehaviour
     public int optionFontSize = 30;
     public int titleFontSize = 110;
 
+    [Header("Look (Oceanus > Prototype > Apply Canister Menu Look sets these)")]
+    [Tooltip("Grey metal, before rust.")]
+    public Color metalColor = new Color(0.60f, 0.62f, 0.64f);
+    [Tooltip("Saturated outline round the can, the title and the highlight box (the butterfly fish's outline, 2022BD).")]
+    public Color outlineColor = new Color(32f / 255f, 34f / 255f, 189f / 255f);
+    [Tooltip("Off: OCEANUS is a big title beside the can instead of painted on it.")]
+    public bool logoOnCan = false;
+    [Tooltip("Big title centre, as a fraction of the screen.")]
+    public Vector2 titlePosition = new Vector2(0.69f, 0.64f);
+    public int bigTitleSize = 220;
+    [Tooltip("Box, > pointer and swimming fish on the selected option, like the original menu.")]
+    public bool hoverBox = true;
+    public Color boxFill = new Color(0.20f, 0.50f, 0.82f, 0.55f);
+
+    [Header("Aquarium")]
+    [Tooltip("The game's NPC fish and trash in the water around the can (replaces the backdrop's made-up junk).")]
+    public bool aquarium = true;
+    public Sprite[] aquariumFish;
+    public Sprite[] aquariumTrash;
+
+    [Header("Dramatic light (applied to Depth FX when the menu starts)")]
+    public bool dramaticLight = true;
+    [Range(0f, 2f)] public float rayStrength = 0.95f;
+    [Range(0f, 1.5f)] public float sceneLight = 0.5f;
+    [Range(0f, 4f)] public float spotStrength = 1.6f;
+    public Vector2 lightSource = new Vector2(0.42f, 1.25f);
+
     // ------------------------------------------------------------------ runtime
     MenuSelector selector;
     Camera cam;
@@ -132,6 +160,24 @@ public class CanisterMenu : MonoBehaviour
     // Band layout in "can space": y from -0.5 (bottom) to 0.5 (top).
     const float TitleTop = 0.40f, TitleBottom = 0.22f, OptionsTop = 0.19f, OptionsBottom = -0.40f;
 
+    void Awake()
+    {
+        if (!dramaticLight) return;
+        Camera mc = Camera.main;
+        DepthFX fx = FindAnyObjectByType<DepthFX>(FindObjectsInactive.Include);
+        if (fx != null)
+        {
+            fx.godRays = true; fx.raysFan = true; fx.raysIntensity = rayStrength; fx.raysDepthFade = 0f;
+            fx.raysSource = lightSource; fx.raysFanWidth = 0.95f; fx.raysSourceGlow = 0.35f;
+            fx.globalLightScale = sceneLight; fx.spotLight = true; fx.spotIntensity = spotStrength;
+            fx.caustics = true; fx.causticsIntensity = 0.12f; fx.marineSnow = false; fx.parallaxRidges = false; fx.foregroundKelp = false;
+            fx.surfacePlane = true; fx.planeSortingLayer = sortingLayer; fx.planeOrder = sortingOrder - 29;   // just over the backdrop's water
+            fx.planeBelowFade = 0.25f; fx.planeDrift = 0.15f; fx.maxTint = 0.3f; fx.diverLight = false; fx.raysLightFish = false;
+        }
+        WaterSurface ws = FindAnyObjectByType<WaterSurface>(FindObjectsInactive.Include);
+        if (ws != null && mc != null) { ws.restY = mc.transform.position.y + mc.orthographicSize + 0.3f; ws.showTint = false; }
+    }
+
     void OnEnable()
     {
         if (mainMenu == null) mainMenu = FindAnyObjectByType<MainMenu>();
@@ -142,6 +188,7 @@ public class CanisterMenu : MonoBehaviour
         selected = Mathf.Clamp(selector.Selected, 0, Mathf.Max(0, n - 1));
         HideOldMenu();
         if (abyssalBackdrop && GetComponent<AbyssalBackdrop>() == null) gameObject.AddComponent<AbyssalBackdrop>();
+        if (aquarium && GetComponent<MenuAquarium>() == null) gameObject.AddComponent<MenuAquarium>();   // reads its sprites from here
         Build();
         spin = -selected * stairStep; spinVel = 0f;   // start with the selected label in the middle
         shownAt = Time.unscaledTime;
@@ -155,6 +202,9 @@ public class CanisterMenu : MonoBehaviour
         if (selector != null) selector.enabled = true;
         for (int i = transform.childCount - 1; i >= 0; i--) Destroy(transform.GetChild(i).gameObject);
         bands.Clear(); bubbles.Clear(); bandHighlights.Clear();
+        MenuAquarium aq = GetComponent<MenuAquarium>();
+        if (aq != null) Destroy(aq);
+        bigTitle = null; box = null; fish = null; fishImage = null;
     }
 
     void HideOldMenu()
@@ -183,10 +233,13 @@ public class CanisterMenu : MonoBehaviour
         root.SetParent(transform, false);
 
         // Bands: title, then one per option.
-        bands.Add(new Band { y0 = TitleBottom, y1 = TitleTop, title = true, option = -1 });
-        float step = n > 0 ? (OptionsTop - OptionsBottom) / n : 0f;
+        // Title band (empty when the logo is a big title beside the can), then one band per option.
+        float optTop = logoOnCan ? OptionsTop : TitleTop - 0.02f;
+        bands.Add(logoOnCan ? new Band { y0 = TitleBottom, y1 = TitleTop, title = true, option = -1 }
+                            : new Band { y0 = TitleTop, y1 = TitleTop, title = true, option = -1 });
+        float step = n > 0 ? (optTop - OptionsBottom) / n : 0f;
         for (int i = 0; i < n; i++)
-            bands.Add(new Band { y1 = OptionsTop - i * step, y0 = OptionsTop - (i + 1) * step + 0.012f, option = i });
+            bands.Add(new Band { y1 = optTop - i * step, y0 = optTop - (i + 1) * step + 0.012f, option = i });
 
         glow = NewSprite("Glow", MakeGlowSprite(), sortingOrder - 1);
         glow.transform.localScale = new Vector3(radius * 3.6f, height * 1.35f, 1f);
@@ -204,8 +257,11 @@ public class CanisterMenu : MonoBehaviour
         canvasRect = (RectTransform)canvas.transform;
         Canvas.ForceUpdateCanvases();
 
+        if (hoverBox) BuildBox();   // under the letters
+        if (!logoOnCan) BuildBigTitle();
         foreach (Band b in bands)
         {
+            if (b.title && !logoOnCan) continue;
             string s = b.title ? "OCEANUS" : (selector.labels[b.option] != null ? selector.labels[b.option].text.Trim().ToUpperInvariant() : "?");
             Font brush = string.IsNullOrEmpty(paintFont) ? null : Resources.Load<Font>(paintFont);
             Font font = b.title ? UIKit.TitleFont() : (brush != null ? brush : UIKit.PixelFont());
@@ -332,6 +388,7 @@ public class CanisterMenu : MonoBehaviour
 
         // Letters round the can --------------------------------------
         float cpu = CanvasUnitsPerWorld();
+        boxMin = float.MaxValue; boxMax = float.MinValue; boxCenterPerp = 0f; boxCount = 0;
         foreach (Band b in bands)
         {
             bool sel = b.option == selected;
@@ -349,6 +406,13 @@ public class CanisterMenu : MonoBehaviour
                 RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, sp, null, out Vector2 lp);
                 RectTransform rt = g.t.rectTransform;
                 rt.anchoredPosition = lp;
+                if (sel && cos > 0.3f)
+                {   // track the selected label's extent along the can's tilted axis, for the box
+                    Vector2 ax = (Vector2)(root.rotation * Vector3.right);
+                    float along = Vector2.Dot(lp, ax);
+                    boxMin = Mathf.Min(boxMin, along); boxMax = Mathf.Max(boxMax, along);
+                    boxCenterPerp += Vector2.Dot(lp, new Vector2(-ax.y, ax.x)); boxCount++;
+                }
                 rt.localRotation = root.rotation * Quaternion.Euler(0f, 0f, g.rot);
                 float big = sel ? selectedScale * (1f + 0.025f * Mathf.Sin(now * 4f)) : 1f;   // the selected option is painted bigger and breathes a little
                 rt.localScale = new Vector3(cos * big, big, 1f);
@@ -360,7 +424,92 @@ public class CanisterMenu : MonoBehaviour
             }
         }
 
+        UpdateBox(dt, now, active);
+        UpdateBigTitle(now);
         UpdateBubbles(dt, now);
+    }
+
+    // ------------------------------------------------------------------ big title + hover box
+    Text bigTitle;
+    RectTransform box, boxInner, pointer, fish;
+    Image fishImage;
+    float boxMin, boxMax, boxCenterPerp; int boxCount;
+    Vector2 boxPos, boxSize; float boxAlpha;
+
+    void BuildBigTitle()
+    {
+        bigTitle = UIKit.Text("OCEANUS", canvasRect, "OCEANUS", bigTitleSize, Color.white);
+        bigTitle.font = UIKit.TitleFont();
+        RectTransform rt = bigTitle.rectTransform;
+        rt.anchorMin = rt.anchorMax = titlePosition;
+        rt.sizeDelta = new Vector2(bigTitleSize * 5f, bigTitleSize * 1.4f);
+        Outline o = bigTitle.gameObject.AddComponent<Outline>();          // saturated blue edge, like the fish
+        o.effectColor = outlineColor; o.effectDistance = new Vector2(6f, -6f);
+        Outline o2 = bigTitle.gameObject.AddComponent<Outline>();
+        o2.effectColor = outlineColor; o2.effectDistance = new Vector2(-6f, 6f);
+        Shadow sh = bigTitle.gameObject.AddComponent<Shadow>();           // and a deep drop shadow
+        sh.effectColor = new Color(0.02f, 0.05f, 0.14f, 0.9f); sh.effectDistance = new Vector2(12f, -14f);
+    }
+
+    void UpdateBigTitle(float now)
+    {
+        if (bigTitle == null) return;
+        bigTitle.rectTransform.anchoredPosition = new Vector2(0f, Mathf.Sin(now * 0.6f) * 8f);   // floats gently
+        bigTitle.rectTransform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(now * 0.45f) * 1.2f);
+    }
+
+    void BuildBox()
+    {
+        Image border = UIKit.Image("Highlight Box", canvasRect, outlineColor);
+        box = border.rectTransform;
+        Image inner = UIKit.Image("Fill", box, boxFill);
+        boxInner = inner.rectTransform;
+        boxInner.anchorMin = Vector2.zero; boxInner.anchorMax = Vector2.one;
+        boxInner.offsetMin = new Vector2(4f, 4f); boxInner.offsetMax = new Vector2(-4f, -4f);
+        Text arrow = UIKit.Text(">", box, ">", paintSize, Color.white);
+        pointer = arrow.rectTransform;
+        pointer.anchorMin = pointer.anchorMax = new Vector2(0f, 0.5f);
+        pointer.sizeDelta = new Vector2(paintSize * 1.2f, paintSize * 1.4f);
+        if (selector.cursorFrames != null && selector.cursorFrames.Length > 0)
+        {
+            fishImage = UIKit.Image("Fish Cursor", canvasRect, Color.white);
+            fishImage.sprite = selector.cursorFrames[0];
+            fishImage.preserveAspect = true;
+            fish = fishImage.rectTransform;
+            fish.sizeDelta = selector.cursor != null ? selector.cursor.rect.size : new Vector2(64f, 52f);
+        }
+    }
+
+    void UpdateBox(float dt, float now, bool active)
+    {
+        if (box == null) return;
+        bool show = boxCount > 0 && active;
+        boxAlpha = Mathf.MoveTowards(boxAlpha, show ? 1f : 0f, dt * 6f);
+        if (boxCount > 0)
+        {
+            Quaternion rot = root.rotation;
+            Vector2 ax = rot * Vector3.right, perp = new Vector2(-ax.y, ax.x);
+            float big = selectedScale;
+            float lead = paintSize * 1.3f;                                            // room for the > pointer
+            float a0 = boxMin - paintSize * 0.9f * big - lead, a1 = boxMax + paintSize * 0.9f * big;
+            Vector2 centre = ax * ((a0 + a1) * 0.5f) + perp * (boxCenterPerp / boxCount);
+            Vector2 size = new Vector2(a1 - a0, paintSize * 1.9f * big);
+            float t = boxAlpha < 0.05f ? 1f : 1f - Mathf.Exp(-16f * dt);             // jump while hidden, glide when shown
+            boxPos = Vector2.Lerp(boxPos, centre, t); boxSize = Vector2.Lerp(boxSize, size, t);
+            box.anchoredPosition = boxPos; box.sizeDelta = boxSize; box.localRotation = rot;
+            pointer.anchoredPosition = new Vector2(lead * 0.55f, 0f);
+            if (fish != null)
+            {   // the little fish swims beside the box, like the original menu
+                Vector2 left = boxPos - ax * (boxSize.x * 0.5f + fish.sizeDelta.x * 0.6f + 6f + Mathf.Sin(now * 6f) * 6f);
+                fish.anchoredPosition = left; fish.localRotation = rot;
+                if (selector.cursorFrameTime > 0f)
+                    fishImage.sprite = selector.cursorFrames[(int)(now / selector.cursorFrameTime) % selector.cursorFrames.Length];
+            }
+        }
+        Color b = outlineColor; b.a = boxAlpha; box.GetComponent<Image>().color = b;
+        Color f = boxFill; f.a = boxFill.a * boxAlpha; boxInner.GetComponent<Image>().color = f;
+        pointer.GetComponent<Text>().color = new Color(1f, 1f, 1f, boxAlpha);
+        if (fishImage != null) fishImage.color = new Color(1f, 1f, 1f, boxAlpha);
     }
 
     void SetSelected(int i)
@@ -419,9 +568,9 @@ public class CanisterMenu : MonoBehaviour
         pxTheta = new float[W * H]; pxV = new float[W * H]; pxLine = new bool[W * H];
         // Divider rings: half way between each row of text and the next.
         var lines = new List<float>();
-        if (dividerLines) for (int k = 0; k + 1 < bands.Count; k++) lines.Add((bands[k].y0 + bands[k + 1].y1) * 0.5f);
+        if (dividerLines) for (int k = logoOnCan ? 0 : 1; k + 1 < bands.Count; k++) lines.Add((bands[k].y0 + bands[k + 1].y1) * 0.5f);
         // Under water for a while: the bare tin has gone dull and the printed label has faded.
-        Color tin = rusty ? Color.Lerp(tinColor, new Color(0.318f, 0.533f, 0.624f), 0.7f) : tinColor;   // towards 51889f, the Reef's rock highlight
+        Color tin = metalColor;   // grey metal; the rust is painted over it
         for (int y = 0; y < H; y++)
             for (int x = 0; x < W; x++)
             {
@@ -513,7 +662,7 @@ public class CanisterMenu : MonoBehaviour
     {
         if (bodyTex == null) return;
         paintedSpin = spin;
-        Color edge = new Color(0.055f, 0.133f, 0.212f), shell = new Color(0.953f, 0.835f, 0.733f), mouth = new Color(0.69f, 0.56f, 0.42f), pit = new Color(0.29f, 0.10f, 0.05f);   // navy outline 0e2236, sand-coloured shells f3d5bb
+        Color edge = outlineColor, shell = new Color(0.953f, 0.835f, 0.733f), mouth = new Color(0.69f, 0.56f, 0.42f), pit = new Color(0.29f, 0.10f, 0.05f);   // navy outline 0e2236, sand-coloured shells f3d5bb
         for (int i = 0; i < bodyPx.Length; i++)
         {
             int kind = pxKind[i] & 3;
