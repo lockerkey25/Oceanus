@@ -58,6 +58,8 @@ public class CanisterMenu : MonoBehaviour
     public Color selectedText = Color.white;
     public string sortingLayer = "Default";
     public int sortingOrder = 40;
+    [Tooltip("Where the painted text sits among the sprites, counted from Sorting Order (the can's body). 4 = over the can and its bubbles, under the fish swimming in front of it (MenuAquarium draws those from Sorting Order + 6).")]
+    public int labelOrder = 4;
 
     [Header("Turning (stairs)")]
     [Tooltip("How far round the can each option's label sits from the one above it, in degrees. The can turns by this much per move up or down.")]
@@ -148,6 +150,8 @@ public class CanisterMenu : MonoBehaviour
     float[] baseShade;
     byte[] pxKind;          // 0 outside, 1 side wall, 2 lid, +4 = dark edge
     float[] pxTheta, pxV;
+    float[] lidU, lidDy;    // lid pixels: where on the lid (unit disc; dy = -1 is the front rim, nearest us)
+    Color lidTin;
     bool[] pxLine;          // painted divider ring between rows   // where on the cylinder each side pixel is (degrees from the front, can-space y)
     float[,] rustMap, rustTone;
     byte[,] rustExtra;      // 1 barnacle shell, 2 barnacle mouth, 3 algae, 4 pit
@@ -268,9 +272,15 @@ public class CanisterMenu : MonoBehaviour
 
         bubbleSprite = MakeBubbleSprite();
 
-        // Letters live on a screen overlay just under the main menu canvas (so its fade still covers them).
-        Canvas mainCanvas = selector.GetComponentInParent<Canvas>();
-        Canvas canvas = UIKit.NewCanvas("Canister Label", mainCanvas != null ? mainCanvas.sortingOrder - 1 : 0, transform);
+        // Letters live on a camera-space canvas sorted among the sprites: just above the can (and the
+        // bubbles from its lid), but under the fish that swim in front of it, so those fish pass over
+        // the text too. The main menu canvas is a screen overlay, so its fade still covers them.
+        Canvas canvas = UIKit.NewCanvas("Canister Label", 0, transform);
+        canvas.renderMode = RenderMode.ScreenSpaceCamera;
+        canvas.worldCamera = cam;
+        canvas.planeDistance = Mathf.Clamp(-cam.transform.position.z - 0.5f, cam.nearClipPlane + 0.01f, cam.farClipPlane - 0.01f);
+        canvas.sortingLayerName = sortingLayer;
+        canvas.sortingOrder = sortingOrder + labelOrder;
         canvasRect = (RectTransform)canvas.transform;
         Canvas.ForceUpdateCanvases();
 
@@ -422,7 +432,7 @@ public class CanisterMenu : MonoBehaviour
                 float bow = cos * Ell / TexH * height;
                 Vector3 world = root.TransformPoint(new Vector3(Mathf.Sin(a) * radius, yMid - bow + g.dy / cpu, 0f));
                 Vector2 sp = cam.WorldToScreenPoint(world);
-                RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, sp, null, out Vector2 lp);
+                RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, sp, cam, out Vector2 lp);   // camera-space canvas: needs the camera
                 RectTransform rt = g.t.rectTransform;
                 rt.anchoredPosition = lp;
                 if (sel && cos > 0.3f)
@@ -502,7 +512,7 @@ public class CanisterMenu : MonoBehaviour
         float a = aDeg * Mathf.Deg2Rad, cos = Mathf.Cos(a);
         float yMid = (b.y0 + b.y1) * 0.5f * height, bow = cos * Ell / TexH * height;
         Vector3 world = root.TransformPoint(new Vector3(Mathf.Sin(a) * radius, yMid - bow, 0f));
-        RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, cam.WorldToScreenPoint(world), null, out Vector2 lp);
+        RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, cam.WorldToScreenPoint(world), cam, out Vector2 lp);
         pointer.anchoredPosition = lp;
         pointer.localRotation = root.rotation;
         pointer.localScale = new Vector3(Mathf.Max(0.05f, cos), 1f, 1f);
@@ -571,7 +581,8 @@ public class CanisterMenu : MonoBehaviour
         bodyTex = NewTex(W, H);
         bodyPx = new Color32[W * H];
         baseCol = new Color[W * H]; baseShade = new float[W * H]; pxKind = new byte[W * H];
-        pxTheta = new float[W * H]; pxV = new float[W * H]; pxLine = new bool[W * H];
+        pxTheta = new float[W * H]; pxV = new float[W * H];
+        lidU = new float[W * H]; lidDy = new float[W * H]; pxLine = new bool[W * H];
         // Divider rings: half way between each row of text and the next.
         var lines = new List<float>();
         if (dividerLines) for (int k = logoOnCan ? 0 : 1; k + 1 < bands.Count; k++) lines.Add((bands[k].y0 + bands[k + 1].y1) * 0.5f);
@@ -620,19 +631,13 @@ public class CanisterMenu : MonoBehaviour
                 {
                     kind = 2;
                     col = Color.Lerp(tin, Color.white, 0.2f);
+                    lidTin = tin;
                     float r2 = uL * uL + dy * dy;
                     shade = r2 > 0.82f ? 0.65f : (r2 > 0.7f ? 1.05f : 0.85f + 0.12f * dy);
                     n = r2 > 0.82f ? new Vector3(uL, dy, 0.6f) : new Vector3(0f, 0.55f, 0.85f);
-                    // pull-tab: a little ring and its rivet, off centre
-                    float tu = (uL - 0.18f) / 0.22f, tv = (dy + 0.05f) / 0.42f, tr = Mathf.Sqrt(tu * tu + tv * tv);
-                    if (tr < 1f && tr > 0.55f) { col = Color.Lerp(tin, Color.white, 0.35f); shade = 0.95f + 0.1f * tv; n = new Vector3(tu * 0.5f, tv * 0.5f + 0.3f, 0.8f); }
-                    if (Mathf.Abs(uL + 0.02f) < 0.06f && Mathf.Abs(dy + 0.05f) < 0.16f) { col = Color.Lerp(tin, Color.black, 0.25f); shade = 0.8f; }
-                    if (rusty)
-                    {   // rust on the lid: a ring in the rolled edge and a few blotches (it doesn't turn)
-                        float ln = VNoise(uL * 4f + 9f, dy * 3f + 2f, 64, 31) + (r2 > 0.6f ? 0.28f : 0f);
-                        float lr = Mathf.Round(Smooth(0.62f - 0.25f * rustCoverage, 0.82f - 0.25f * rustCoverage, ln) * 3f) / 3f;
-                        col = Color.Lerp(col, VNoise(uL * 9f, dy * 9f, 64, 7) > 0.5f ? rustMid : rustDark, lr * 0.9f);
-                    }
+                    // The pull-tab, the rivet and the lid's rust turn with the can, so they are drawn in
+                    // PaintBody for the current turn; here only the plain lid and where each pixel sits on it.
+                    lidU[i] = uL; lidDy[i] = dy;
                 }
                 if (Mathf.Abs(uL) > 0.965f || y - bot < 2.5f || top - y < 2.5f) kind |= 4;
                 baseCol[i] = col; baseShade[i] = shade; pxKind[i] = kind;
@@ -725,7 +730,9 @@ public class CanisterMenu : MonoBehaviour
             int kind = pxKind[i] & 3;
             if (kind == 0) { bodyPx[i] = new Color32(0, 0, 0, 0); continue; }
             Color col = baseCol[i];
+            float shadeHere = baseShade[i];
             bool hi = false;
+            if (kind == 2 && lidU != null) LidDetail(lidU[i], lidDy[i], ref col, ref shadeHere);
             if (kind == 1 && rusty && rustMap != null)
             {
                 float th = Mathf.Repeat((pxTheta[i] - spin) / 360f, 1f);
@@ -760,7 +767,7 @@ public class CanisterMenu : MonoBehaviour
                 float th = Mathf.Repeat((pxTheta[i] - spin) / 360f, 1f);
                 if (Hash((int)(th * 400f), 0, 13) > 0.18f) col = Color.Lerp(col, dividerColor, dividerColor.a);
             }
-            Color c = col * baseShade[i];
+            Color c = col * shadeHere;
             if (waterBlend > 0f && !hi)
             {   // under water: cooler, dimmer and hazier, a little more so towards the bottom of the can
                 float low = 1f - Mathf.Clamp01(pxV[i] + 0.5f);
@@ -773,6 +780,28 @@ public class CanisterMenu : MonoBehaviour
         }
         bodyTex.SetPixels32(bodyPx);
         bodyTex.Apply();
+    }
+
+    // The lid's details for the current turn. A point on the lid at angle phi from the front turns with
+    // the can just like the side does (a mark at angle a on the side shows at a + spin), so each lid
+    // pixel looks up what sits at phi - spin. The ring shading of the rolled rim is round, so it stays.
+    void LidDetail(float u, float dy, ref Color col, ref float shade)
+    {
+        float r = Mathf.Sqrt(u * u + dy * dy);
+        float phi = Mathf.Atan2(u, -dy) - spin * Mathf.Deg2Rad;
+        float ru = r * Mathf.Sin(phi), rdy = -r * Mathf.Cos(phi);          // the same spot before the can turned
+        float r2 = r * r;
+        Color tin = lidTin;
+        // pull-tab: a little ring and its rivet, off centre
+        float tu = (ru - 0.18f) / 0.22f, tv = (rdy + 0.05f) / 0.42f, tr = Mathf.Sqrt(tu * tu + tv * tv);
+        if (tr < 1f && tr > 0.55f) { col = Color.Lerp(tin, Color.white, 0.35f); shade = 0.95f + 0.1f * tv; }
+        if (Mathf.Abs(ru + 0.02f) < 0.06f && Mathf.Abs(rdy + 0.05f) < 0.16f) { col = Color.Lerp(tin, Color.black, 0.25f); shade = 0.8f; }
+        if (rusty)
+        {   // rust: a ring in the rolled edge (round, so it looks the same at any turn) and blotches that turn
+            float ln = VNoise(ru * 4f + 9f, rdy * 3f + 2f, 64, 31) + (r2 > 0.6f ? 0.28f : 0f);
+            float lr = Mathf.Round(Smooth(0.62f - 0.25f * rustCoverage, 0.82f - 0.25f * rustCoverage, ln) * 3f) / 3f;
+            col = Color.Lerp(col, VNoise(ru * 9f, rdy * 9f, 64, 7) > 0.5f ? rustMid : rustDark, lr * 0.9f);
+        }
     }
 
     // 0 below a, 1 above b, a smooth ramp between (Mathf.SmoothStep takes its arguments the other way round).

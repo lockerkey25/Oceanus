@@ -41,6 +41,11 @@ public class BirdController : MonoBehaviour, IDashCooldown
     public float washPerCleanDive = 25f;
     public float oilFadePerSecond = 2f;
     public Color oiledColor = new Color(0.16f, 0.14f, 0.18f, 1f);
+    [Header("Death")]
+    [Tooltip("When it dies the bird drops onto the water and floats there. Height of the floating bird above the surface line.")]
+    public float deadFloatOffset = 0.12f;
+    [Tooltip("Angle the dead bird settles at while floating (degrees, negative = nose down).")]
+    public float deadFloatAngle = -18f;
     [Header("Animation")]
     public float frameTime = 0.1f;
     [Tooltip("Which frame is shown while swooping (0-based; the 4th frame is 3).")]
@@ -74,6 +79,8 @@ public class BirdController : MonoBehaviour, IDashCooldown
     private float diveT, animTime, bufferTimer, flash, deadVy, deadAngle;
     private int dives;
     private float lastY;
+    private bool deadFloating;
+    private float deadFloatT, deadBob;
     private OilSurface oil;
 
     public void Init(Sprite[] birdFrames, OilSurface oilSurface, FishHealth h)
@@ -130,11 +137,38 @@ public class BirdController : MonoBehaviour, IDashCooldown
         float y, dx = 0f, tilt = 0f;
         if (IsDead)
         {
-            deadVy -= 9f * dt;
-            y = Mathf.Max(diveBottomY - 0.6f, lastY + deadVy * dt);
-            if (y <= surfaceY && lastY > surfaceY) WaterCrossed?.Invoke(new Vector2(transform.position.x, surfaceY), true, oil != null && oil.IsOilAt(transform.position.x));
-            deadAngle = Mathf.MoveTowards(deadAngle, -80f, 220f * dt);
-            tilt = deadAngle;
+            // Drops onto the water (or bobs up to it if it died underwater) and floats there.
+            float floatY = surfaceY + deadFloatOffset;
+            if (!deadFloating)
+            {
+                if (lastY < floatY)
+                {
+                    y = Mathf.MoveTowards(lastY, floatY, 2.5f * dt);                       // died mid-swoop: rises
+                    if (y >= floatY) { deadFloating = true; deadBob = 0.04f; }
+                }
+                else
+                {
+                    deadVy -= 9f * dt;
+                    y = lastY + deadVy * dt;
+                    if (y <= floatY)
+                    {
+                        deadBob = Mathf.Clamp(-deadVy * 0.04f, 0.05f, 0.18f);              // plops in, bounces a little
+                        y = floatY - deadBob;
+                        deadFloating = true;
+                        WaterCrossed?.Invoke(new Vector2(transform.position.x, surfaceY), true, oil != null && oil.IsOilAt(transform.position.x));
+                    }
+                }
+                deadAngle = Mathf.MoveTowards(deadAngle, -80f, 220f * dt);
+                tilt = deadAngle;
+            }
+            else
+            {
+                deadFloatT += dt;
+                deadBob = Mathf.MoveTowards(deadBob, 0.03f, 0.25f * dt);                 // the plop settles into a gentle bob
+                y = floatY - Mathf.Cos(deadFloatT * 4f) * deadBob;
+                deadAngle = Mathf.MoveTowards(deadAngle, deadFloatAngle, 140f * dt);
+                tilt = deadAngle + Mathf.Sin(deadFloatT * 1.7f) * 4f;                    // rocks on the waves
+            }
             dx = 0f;
         }
         else if (diving)
@@ -179,7 +213,7 @@ public class BirdController : MonoBehaviour, IDashCooldown
         transform.rotation = Quaternion.Euler(0f, 0f, tilt);
 
         // ---- look ----
-        animTime += dt / (1f + Oiled01 * 0.9f);                                          // oiled wings flap slower
+        if (!IsDead) animTime += dt / (1f + Oiled01 * 0.9f);                                          // oiled wings flap slower
         if (frames != null && frames.Length > 0)
         {
             int index = diving ? Mathf.Min(diveFrame, frames.Length - 1) : Mathf.FloorToInt(animTime / frameTime) % frames.Length;

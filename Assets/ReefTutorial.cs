@@ -103,7 +103,8 @@ public class ReefTutorial : MonoBehaviour
             List<GameObject> all = Microplastics();
             if (AnyOnScreen(all)) { StartCoroutine(Lesson("microplastic", all, microplasticTitle, microplasticBody)); return; }
         }
-        if (showNetCard && !shown.Contains("net") && NetTrap.All.Count > 0)
+        // Nets were already introduced in the shark chase this playthrough: no second card.
+        if (showNetCard && !ChaseDirector.NetCardShown && !shown.Contains("net") && NetTrap.All.Count > 0)
         {
             var nets = new List<GameObject>();
             foreach (NetTrap n in NetTrap.All) if (n != null && !n.IsTorn) nets.Add(n.gameObject);

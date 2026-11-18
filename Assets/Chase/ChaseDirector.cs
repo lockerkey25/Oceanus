@@ -27,6 +27,7 @@ public class ChaseDirector : MonoBehaviour
     static bool tutorialDone;
     public static void ResetTutorial() { tutorialDone = false; netCardShown = false; }
     static bool netCardShown;   // the NETS! card shows once per play session (and again after START GAME)
+    public static bool NetCardShown => netCardShown;   // the Reef skips its own net card if this one was seen
 
     // The project has domain reload off (faster Play), so statics survive between Play
     // sessions. Clear this one each time Play is pressed.
@@ -147,6 +148,8 @@ public class ChaseDirector : MonoBehaviour
     [Header("Shark Bite")]
     [Tooltip("HP a shark bite takes away.")]
     public float biteDamage = 50f;
+    [Tooltip("Swimming into the shark when its jaws aren't biting (its body, or the shut mouth): share of the fish's max HP lost. 1 = all of it.")]
+    [Range(0f, 1f)] public float touchDamageFraction = 1f;
     [Header("Ending")]
     public string safeText = "ESCAPED!";
     [Tooltip("After the chase: the fish swims out to the right, a bubble wipe covers the screen, and the Reef opens with the OCEANUS title card. Off = plain fade to black.")]
@@ -183,6 +186,7 @@ public class ChaseDirector : MonoBehaviour
         if (shark != null)
         {
             shark.Bit += OnBitten;
+            shark.Touched += OnTouchedShark;
             shark.Chomped += OnChomped;
             shark.Telegraphed += OnTelegraphed;
         }
@@ -196,6 +200,7 @@ public class ChaseDirector : MonoBehaviour
         if (shark != null)
         {
             shark.Bit -= OnBitten;
+            shark.Touched -= OnTouchedShark;
             shark.Chomped -= OnChomped;
             shark.Telegraphed -= OnTelegraphed;
         }
@@ -887,6 +892,15 @@ public class ChaseDirector : MonoBehaviour
         ui.FlashHurt();
         // A bite hurts a lot but is not instant death (unless the fish was already low).
         if (health != null) health.Damage(biteDamage, "Shark bite");
+    }
+
+    // Swimming into the shark (not its open jaws) costs all the fish's HP.
+    void OnTouchedShark()
+    {
+        chaseCamera.Shake(0.45f, 0.7f);
+        ui.FlashWarning();
+        ui.FlashHurt();
+        if (health != null) health.Damage(health.Max * touchDamageFraction, "Shark");
     }
 
     void OnFishDied()

@@ -64,7 +64,7 @@ public class CatalogMenu : MonoBehaviour
         UIKit.Center(category.rectTransform, new Vector2(640f, 26f), new Vector2(345f, 185f));
         body = UIKit.Text("Body", face.rectTransform, "", 17, UIKit.LightBlue, TextAnchor.UpperLeft, wrap: true);
         body.lineSpacing = 1.6f;
-        UIKit.Center(body.rectTransform, new Vector2(900f, 400f), new Vector2(225f, -60f));
+        UIKit.Center(body.rectTransform, new Vector2(900f, 440f), new Vector2(225f, -160f));   // top at y 60, under the picture (picture bottom is y 90)
 
         root.SetActive(false);
     }

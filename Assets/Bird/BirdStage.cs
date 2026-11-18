@@ -44,7 +44,11 @@ public class BirdStage : MonoBehaviour
     public float maxSpeed = 9f;
     [Header("Weight (oil on the feathers makes the bird heavier, so it flies lower)")]
     [Tooltip("How much lower the bird flies when fully oiled. It rises again as the oil washes off.")]
-    public float maxHeightLoss = 1.5f;
+    public float maxHeightLoss = 2.6f;   // was 1.5: the drop was hard to see
+    [Tooltip("Shape of the drop: below 1 makes even a little oil pull the bird down clearly.")]
+    [Range(0.3f, 1f)] public float heightLossCurve = 0.6f;
+    [Tooltip("However oiled, the bird never flies lower than this far above the water line.")]
+    public float minAboveWater = 0.8f;
     public float horizonY = -1f;
     [Header("Fish")]
     public float spawnInterval = 0.8f;
@@ -67,6 +71,14 @@ public class BirdStage : MonoBehaviour
     public string endTitle = "[cutscene placeholder]";
     [TextArea] public string endText = "The sea is buried under oil. With no clean water to dive into and no fish left to catch,\nthe bird's oil-soaked wings give out, and it falls into the dark water.";
     public string tbcText = "TO BE CONTINUED";
+    [Header("Stage progress (story)")]
+    [Tooltip("Thin bar at the top right with a little bird on it showing how close the stage is to done.")]
+    public bool showStageProgress = true;
+    public Color progressColor = new Color(1f, 0.84f, 0.18f, 1f);
+    [Tooltip("Bar length and thickness, in reference pixels (1920x1080).")]
+    public Vector2 progressSize = new Vector2(340f, 6f);
+    [Tooltip("Size of the bird on the bar, in reference pixels.")]
+    public float progressBirdSize = 80f;
     // ---- run state ----
     private Camera cam;
     private float camX, camY, startX, speed, runTime, shake, punch;
@@ -86,6 +98,10 @@ public class BirdStage : MonoBehaviour
     private WaterSurface water;
     private Image[] divePips; private Image breathFill, breathBack;
     private Sprite pixel, ring;
+    private Sprite[] birdFrames;
+    private RectTransform progressFill, progressBird;
+    private Image progressBirdImg;
+    private float progressShown, progressAnim;
     private readonly List<Fish> fish = new List<Fish>();
     private readonly List<Particle> particles = new List<Particle>();
     private readonly List<Ripple> ripples = new List<Ripple>();
@@ -279,6 +295,7 @@ public class BirdStage : MonoBehaviour
     {
         Sprite[] frames = new Sprite[7];
         for (int i = 0; i < frames.Length; i++) frames[i] = FirstSprite("Bird/bird_" + i);
+        birdFrames = frames;
         GameObject go = new GameObject("Bird");
         SpriteRenderer sr = LitSprites.Apply(go.AddComponent<SpriteRenderer>());   // lit: reacts to the light
         sr.sprite = frames[0];
@@ -350,11 +367,63 @@ public class BirdStage : MonoBehaviour
             divePips[i].rectTransform.offsetMin = new Vector2(3f, 3f); divePips[i].rectTransform.offsetMax = new Vector2(-3f, -3f);
         }
         oilFill = MeterBar(panel, "SEA OIL", 1, new Color(0.06f, 0.04f, 0.1f, 1f), out _);
+        if (story && showStageProgress) BuildStageProgress(ui.transform);
         BuildBreathBar();
         BuildOilBlind(ui.transform.parent != null ? ui.transform.parent : transform);
 
     }
     private Text hint;
+
+    // Thin yellow bar fixed at the top right: fills from left to right as the stage nears its end
+    // (the sea reaching successCoverage), with a small flapping bird riding the front of the fill.
+    void BuildStageProgress(Transform parent)
+    {
+        RectTransform root = UIKit.Rect("Stage Progress", parent);
+        root.anchorMin = root.anchorMax = root.pivot = new Vector2(1f, 1f);
+        root.anchoredPosition = new Vector2(-56f, -56f);
+        root.sizeDelta = progressSize;
+        Image back = UIKit.Image("Track", root, new Color(0.03f, 0.08f, 0.17f, 0.7f));
+        back.raycastTarget = false;
+        UIKit.Stretch(back.rectTransform, -2f);   // a hair of dark edge round the line
+        Image fill = UIKit.Image("Fill", root, progressColor);
+        fill.raycastTarget = false;
+        progressFill = fill.rectTransform;
+        progressFill.anchorMin = Vector2.zero; progressFill.anchorMax = new Vector2(0f, 1f);
+        progressFill.offsetMin = progressFill.offsetMax = Vector2.zero;
+        // End mark, so it reads as "how far to go".
+        Image end = UIKit.Image("End", root, progressColor);
+        end.raycastTarget = false;
+        end.rectTransform.anchorMin = end.rectTransform.anchorMax = new Vector2(1f, 0.5f);
+        end.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+        end.rectTransform.sizeDelta = new Vector2(3f, progressSize.y + 12f);
+        end.rectTransform.anchoredPosition = Vector2.zero;
+        // The bird.
+        progressBirdImg = UIKit.Image("Bird", root, Color.white);
+        progressBirdImg.raycastTarget = false;
+        progressBirdImg.preserveAspect = true;
+        progressBirdImg.sprite = birdFrames != null && birdFrames.Length > 0 ? birdFrames[0] : null;
+        progressBirdImg.enabled = progressBirdImg.sprite != null;
+        progressBird = progressBirdImg.rectTransform;
+        progressBird.anchorMin = progressBird.anchorMax = new Vector2(0f, 0.5f);
+        progressBird.pivot = new Vector2(0.5f, 0.35f);   // sits on the line
+        progressBird.sizeDelta = new Vector2(progressBirdSize, progressBirdSize);
+        Shadow sh = progressBirdImg.gameObject.AddComponent<Shadow>();
+        sh.effectColor = new Color(0.02f, 0.07f, 0.16f, 0.8f); sh.effectDistance = new Vector2(2f, -2f);
+    }
+
+    void UpdateStageProgress(float dt)
+    {
+        if (progressFill == null) return;
+        float target = Mathf.Clamp01(coverageNow / Mathf.Max(0.01f, successCoverage));
+        progressShown = Mathf.Lerp(progressShown, target, 1f - Mathf.Exp(-6f * dt));
+        progressFill.anchorMax = new Vector2(progressShown, 1f);
+        progressBird.anchoredPosition = new Vector2(progressShown * progressSize.x, 0f);
+        if (birdFrames != null && birdFrames.Length > 0 && bird != null && !bird.IsDead)
+        {
+            progressAnim += dt;
+            progressBirdImg.sprite = birdFrames[Mathf.FloorToInt(progressAnim / 0.09f) % birdFrames.Length];
+        }
+    }
 
     void MeterLabel(RectTransform panel, string text, int row)
     {
@@ -626,7 +695,12 @@ public class BirdStage : MonoBehaviour
         RectTransform f = oilFill.rectTransform;
         f.anchorMax = new Vector2(Mathf.Lerp(f.anchorMax.x, coverageNow, 1f - Mathf.Exp(-6f * dt)), 1f);
         // Oil weighs the bird down: the more it's coated, the closer it flies to the water.
-        if (bird != null && !bird.IsDead) bird.flyHeight = Mathf.Lerp(bird.flyHeight, baseFlyHeight - maxHeightLoss * bird.Oiled01, 1f - Mathf.Exp(-3f * dt));
+        if (bird != null && !bird.IsDead)
+        {
+            float wantFly = baseFlyHeight - maxHeightLoss * Mathf.Pow(bird.Oiled01, heightLossCurve);
+            wantFly = Mathf.Max(wantFly, bird.surfaceY + minAboveWater);
+            bird.flyHeight = Mathf.Lerp(bird.flyHeight, wantFly, 1f - Mathf.Exp(-3f * dt));
+        }
         // Meters.
         if (divePips != null)
         {
@@ -640,6 +714,7 @@ public class BirdStage : MonoBehaviour
             }
         }
         UpdateBreathBar(dt);
+        UpdateStageProgress(dt);
         UpdateStageAudio(dt);
         UpdateOilBlind(dt);
         if (farBand != null)

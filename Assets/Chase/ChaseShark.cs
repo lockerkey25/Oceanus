@@ -7,7 +7,10 @@ using UnityEngine;
 //   Lunge  : warning first (mouth opens, it pulls back, the edge of the screen flashes),
 //            then it commits to a height and surges forward, snaps, and drifts back.
 //   Exit   : after a catch it swims on and leaves the screen.
-// Only the mouth kills, and only while it is open. Touching the body or a closed mouth is safe.
+// The open mouth bites (Bit: the ChaseDirector takes Bite Damage). Touching the rest of the shark,
+// or the mouth while it is shut, is a collision (Touched: the ChaseDirector takes all the fish's HP).
+// A lunge's reach is fixed the moment it starts winding up, so dashing during the warning can't
+// make it reach further (except the guided lunges that track the fish: the dash lesson, the ending).
 // Select the shark in the Scene view to see the bite area (red) and body height (orange).
 [DefaultExecutionOrder(10)]  // after the camera and the fish have moved this frame
 public class ChaseShark : MonoBehaviour
@@ -94,7 +97,8 @@ public class ChaseShark : MonoBehaviour
 
     public event Action Telegraphed;      // a lunge is winding up
     public event Action<float> Chomped;   // jaws snapped shut, with a strength 0..1
-    public event Action Bit;              // caught the fish
+    public event Action Bit;              // caught the fish in its open mouth
+    public event Action Touched;          // the fish ran into the shark (body, or the mouth while shut)
     public event Action LungeFinished;
 
     public Mode CurrentMode => mode;
@@ -114,6 +118,7 @@ public class ChaseShark : MonoBehaviour
     private float phaseTime;
     private float y, yVelocity, smoothedVy, tilt;
     private float lungeFrom, lungeTo, lungeY;
+    private float lockedReach = float.NaN;   // the lunge's reach, fixed when it starts winding up
     private LungeOptions lunge;
     private float chompTimer, mouthOpenTimer;
     private bool mouthOpen;
@@ -155,6 +160,11 @@ public class ChaseShark : MonoBehaviour
         phase = Phase.Telegraph;
         phaseTime = 0f;
         lungeFrom = reach;
+        // Every lunge locks its reach now, from where the fish is at the start of the warning, so
+        // swimming or dashing during the warning can't stretch it. That includes the tutorial's
+        // warm-up lunges. Only the guided ones that track the fish all the way in (the dash lesson and
+        // the snap at the coral at the end, Track During Surge) keep following it.
+        lockedReach = options.trackDuringSurge ? float.NaN : LungeReachNow();
         SetMouth(true);
         Telegraphed?.Invoke();
     }
@@ -225,8 +235,11 @@ public class ChaseShark : MonoBehaviour
         return Mathf.Clamp(to, minReach, Mathf.Max(maxReach, minReach));
     }
 
-    // Where (in from the left edge) the lunge would reach if it fired now.
-    float PredictReach()
+    // Where (in from the left edge) the lunge will reach: the locked value for a normal lunge.
+    float PredictReach() => float.IsNaN(lockedReach) ? LungeReachNow() : lockedReach;
+
+    // Where the lunge would reach if it were aimed at the fish right now.
+    float LungeReachNow()
     {
         float fishReach = player.transform.position.x - chaseCamera.Left;
         if (aimAtFish && float.IsNaN(lunge.overshoot)) return fishReach;
@@ -415,15 +428,7 @@ public class ChaseShark : MonoBehaviour
                 {
                     // Commit: from here the height is locked (unless tracking), so the
                     // player can dodge up or down, or dash past the aim point.
-                    float fishReach = player.transform.position.x - chaseCamera.Left;
-                    if (aimAtFish && float.IsNaN(lunge.overshoot)) lungeTo = fishReach;   // exactly where the fish was: dodgeable
-                    else
-                    {
-                        float over = float.IsNaN(lunge.overshoot) ? overshoot : lunge.overshoot;
-                        lungeTo = fishReach + over;
-                        if (!lunge.ignoreMaxReach) lungeTo = ClampToReach(lungeTo);
-                        lungeTo = Mathf.Max(lungeTo, cruiseReach + 0.8f);
-                    }
+                    lungeTo = PredictReach();   // the reach locked at the start of the warning
                     lungeFrom = reach;
                     lungeY = y;
                     NextPhase(Phase.Surge);
@@ -534,12 +539,22 @@ public class ChaseShark : MonoBehaviour
         Vector2 fish = player.transform.position;
         float r = player.Radius;
 
-        if (!mouthOpen) return;   // a closed mouth (and the body) can't hurt
         bool inMouth = Vector2.Distance(mouth, fish) < biteRadius + r * 0.6f;
-        if (!inMouth) return;
-
-        Chomp(1f);
-        Bit?.Invoke();
+        if (mouthOpen && inMouth)
+        {
+            Chomp(1f);
+            Bit?.Invoke();
+        }
+        else
+        {
+            // Ran into the shark: the shut mouth, or anywhere along the head and body behind it
+            // (the shark fills the screen from its left edge up to the mouth).
+            bool onBody = fish.x - r * 0.3f < mouth.x && fish.x > chaseCamera.Left - 1f &&
+                          Mathf.Abs(fish.y - mouth.y) < bodyHalfHeight + r * 0.5f;
+            if (!inMouth && !onBody) return;
+            Chomp(1f);
+            Touched?.Invoke();
+        }
         if (player.IsDead) Exit();   // it swims off with its meal
         else Recoil();               // a surviving fish keeps the shark in the chase
     }
