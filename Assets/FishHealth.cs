@@ -75,7 +75,11 @@ public class FishHealth : MonoBehaviour
     public float Current => currentHealth;
     public float Max => maxHealth;
     // 1 right after a hunger tick, falling to 0 when the next one hits. 1 if hunger is switched off.
-    public float TimeToNextDecayFraction => decayOverTime && decayInterval > 0f ? Mathf.Clamp01(decayTimer / decayInterval) : 1f;
+    // The very first bite comes First Bite Grace later; the bar drains across that whole wait (it used to sit
+    // full during the grace, which playtesters read as "hunger doesn't go down when you spawn").
+    public float TimeToNextDecayFraction => decayOverTime && decayInterval > 0f
+        ? Mathf.Clamp01(decayTimer / (firstBitePending ? decayInterval + firstBiteGrace : decayInterval)) : 1f;
+    private bool firstBitePending = true;
     public bool IsDead => dead;
     public float Fraction => maxHealth > 0f ? currentHealth / maxHealth : 0f;
 
@@ -120,6 +124,7 @@ public class FishHealth : MonoBehaviour
         if (decayTimer <= 0f)
         {
             decayTimer += decayInterval;   // += (not =) keeps timing steady across frames
+            firstBitePending = false;
             ApplyDamage(decayAmount, true, "Hunger");
         }
     }
@@ -130,7 +135,7 @@ public class FishHealth : MonoBehaviour
     public void Heal(float amount, string cause)
     {
         if (dead || amount <= 0f) return;
-        if (foodRefillsHunger && cause == "Food") decayTimer = decayInterval;   // fed: the hunger clock starts over
+        if (foodRefillsHunger && cause == "Food") { decayTimer = decayInterval; firstBitePending = false; }   // fed: the hunger clock starts over
 
         float before = currentHealth;
         SetHealth(currentHealth + amount);

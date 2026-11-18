@@ -405,10 +405,11 @@ public class PlayerMovement : MonoBehaviour, IDashCooldown, INetCatchable  // NE
             foodEaten++;
             Ate?.Invoke(other.transform.position, true);
             AudioManager.SfxRandom(0.9f, "eat_food_1", "eat_food_2");
+            float foodValue = FoodValue.Of(other.gameObject);   // floating clumps: 2 strands heal less than 3
             Destroy(other.gameObject);
             size = Mathf.Min(size + growthPerFood, maxFoodScale);
             ApplyScale();
-            if (health != null) health.Heal(healPerFood, "Food");   // food restores HP
+            if (health != null) health.Heal(healPerFood * foodValue, "Food");   // food restores HP
         }
         else if (other.CompareTag(trashTag))
         {

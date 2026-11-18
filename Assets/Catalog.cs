@@ -50,6 +50,10 @@ public static class Catalog
         return seenIcons.TryGetValue(entry.id, out Sprite s) ? s : null;
     }
 
+    // Tint for an entry's picture. Microplastics are see-through white dots that vanished on the light
+    // catalog rows (playtest: "the text blurs in"), so they're shown in a solid plastic pink.
+    public static Color IconTint(CatalogEntry e) => e != null && e.id == "microplastics" ? new Color(0.86f, 0.36f, 0.66f, 1f) : Color.white;
+
     public static CatalogEntry Get(string id)
     {
         foreach (CatalogEntry e in Entries)

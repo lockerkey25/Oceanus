@@ -13,7 +13,7 @@ using UnityEngine.UI;
 //  2. Creates an AudioMixer (Assets/Audio/OceanusMixer.mixer) with Music and SFX
 //     groups and exposed 'MusicVolume' / 'SfxVolume' parameters, when the editor
 //     can. If it can't, the AudioManager falls back to plain source volumes.
-//  3. Builds the AudioManager prefab (Assets/Audio/AudioManager.prefab) with every
+//  3. Builds the AudioManager prefab (Assets/Resources/AudioManager.prefab) with every
 //     clip and the mixer groups assigned.
 //  4. Drops the AudioManager and a MusicStarter into the MainMenu and game scenes,
 //     and builds the Options panel into the MainMenu, wired to the main menu.
@@ -23,7 +23,7 @@ public static class AudioSetup
 {
     const string AudioFolder = "Assets/Audio";
     const string MixerPath = AudioFolder + "/OceanusMixer.mixer";
-    const string PrefabPath = AudioFolder + "/AudioManager.prefab";
+    const string PrefabPath = "Assets/Resources/AudioManager.prefab";   // in Resources so any scene started on its own still gets it
 
     const string ScenesFolder = "Assets/Scenes";
     static string MenuPath => $"{ScenesFolder}/{SceneFlow.MainMenu}.unity";

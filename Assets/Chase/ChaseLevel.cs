@@ -93,7 +93,9 @@ public class ChaseLevel : MonoBehaviour
     [Tooltip("How high above the floor the seabed hazards reach (world units).")]
     public float seabedHeight = 0.55f;
     [Tooltip("Once nets are allowed: chance a seabed hazard is a snagged ghost net instead of a pile of trash.")]
-    [Range(0f, 1f)] public float seabedNetChance = 0.45f;
+    [Range(0f, 1f)] public float seabedNetChance = 0.7f;   // was 0.45: more ground nets, so camping the floor for seaweed is risky
+    [Tooltip("Share of seaweed that floats in open water instead of growing on the floor (playtest: players stuck to the bottom).")]
+    [Range(0f, 1f)] public float floatingFoodChance = 0.55f;
 
     [Header("Decor (coral on the floor, no collisions)")]
     [Tooltip("Off: only the spiky obstacle corals are placed. The harmless coral that can't be hidden in looked like a hiding spot, so it is gone.")]
@@ -364,6 +366,22 @@ public class ChaseLevel : MonoBehaviour
         }
     }
 
+    // Removes nets already built near x (the shelter coral spawns where a net may already be waiting).
+    // Leaves a net that is holding the fish.
+    public void ClearNetsNear(float x, float radius)
+    {
+        for (int i = spawned.Count - 1; i >= 0; i--)
+        {
+            Transform t = spawned[i];
+            if (t == null) continue;
+            NetTrap net = t.GetComponent<NetTrap>();
+            if (net == null || net.IsHolding) continue;
+            if (Mathf.Abs(t.position.x - x) > radius) continue;
+            spawned.RemoveAt(i);
+            Destroy(t.gameObject);
+        }
+    }
+
     NetTrap NewNet(Sprite sprite, Vector3 at, float scale, NetTrap.Shape shape)
     {
         NetTrap net = NetTrap.Create(sprite, at, scale, shape, netSortingLayer, netSortingOrder, spriteMaterial, itemRoot);
@@ -416,6 +434,10 @@ public class ChaseLevel : MonoBehaviour
     {
         GameObject prefab = Pick(trashPrefabs);
         if (prefab == null) return null;
+        // Never right in front of a seaweed (playtest: in Endless the trash covered the food).
+        foreach (Transform t in spawned)
+            if (t != null && t.CompareTag("Food") && Mathf.Abs(t.position.x - position.x) < 1.0f && Mathf.Abs(t.position.y - position.y) < 0.9f)
+                return null;
         GameObject go = Instantiate(prefab, position, prefab.transform.rotation, itemRoot);
         spawned.Add(go.transform);
         return go;
@@ -426,7 +448,11 @@ public class ChaseLevel : MonoBehaviour
         GameObject prefab = Pick(foodPrefabs);
         if (prefab == null) return;
         float y = FloorY(x) + PivotToBottom(prefab) - 0.06f;  // stands on the floor, roots slightly sunk in
+        float low = FloorY(x) + 1.1f, high = surfaceY - 0.9f;
+        bool floating = Random.value < floatingFoodChance && high > low && FloatingFood.Available;
+        if (floating) y = Random.Range(low, high);                // drifting in open water
         GameObject go = Instantiate(prefab, new Vector3(x, y, 0f), prefab.transform.rotation, itemRoot);
+        if (floating) FloatingFood.Make(go);
         spawned.Add(go.transform);
     }
 

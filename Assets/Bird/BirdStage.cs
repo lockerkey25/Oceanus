@@ -59,8 +59,8 @@ public class BirdStage : MonoBehaviour
     [Header("Hunger")]
     public float baseHunger = 5f;
     [Tooltip("Seconds between hunger bites on a clean sea, and on a fully oiled one.")]
-    public float hungerIntervalClean = 3.5f;
-    public float hungerIntervalOiled = 1.2f;
+    public float hungerIntervalClean = 4.5f;   // gentler (playtest: "hunger is a bit too fast")
+    public float hungerIntervalOiled = 2f;
     [Tooltip("Story: HP lost per second once the whole sea is oil (100 HP gone in about 3 s).")]
     public float fullOilDrain = 35f;
     private float fullOilDebt;
@@ -72,13 +72,19 @@ public class BirdStage : MonoBehaviour
     [TextArea] public string endText = "The sea is buried under oil. With no clean water to dive into and no fish left to catch,\nthe bird's oil-soaked wings give out, and it falls into the dark water.";
     public string tbcText = "TO BE CONTINUED";
     [Header("Stage progress (story)")]
-    [Tooltip("Thin bar at the top right with a little bird on it showing how close the stage is to done.")]
+    [Tooltip("Oil track centred along the top: the bird rides the spreading oil toward the right end (the full-oil point), where the track fades out.")]
     public bool showStageProgress = true;
     public Color progressColor = new Color(1f, 0.84f, 0.18f, 1f);
     [Tooltip("Bar length and thickness, in reference pixels (1920x1080).")]
-    public Vector2 progressSize = new Vector2(340f, 6f);
+    public Vector2 progressSize = new Vector2(900f, 18f);   // was 1180x24: smaller, so it doesn't crowd the HP bar and cards
+    [Tooltip("The right end of the track fades out over this many reference pixels (instead of a SEA LOST flag).")]
+    public float progressFadeWidth = 240f;
+    [Tooltip("Old SEA LOST flag at the right end. Off: the track fades out instead.")]
+    public bool showSeaLostFlag = false;
+    [Tooltip("Fish icons under the track that fade as the oil passes them.")]
+    public int progressFishCount = 7;
     [Tooltip("Size of the bird on the bar, in reference pixels.")]
-    public float progressBirdSize = 80f;
+    public float progressBirdSize = 60f;   // was 80
     // ---- run state ----
     private Camera cam;
     private float camX, camY, startX, speed, runTime, shake, punch;
@@ -366,7 +372,7 @@ public class BirdStage : MonoBehaviour
             divePips[i].rectTransform.anchorMin = Vector2.zero; divePips[i].rectTransform.anchorMax = Vector2.one;
             divePips[i].rectTransform.offsetMin = new Vector2(3f, 3f); divePips[i].rectTransform.offsetMax = new Vector2(-3f, -3f);
         }
-        oilFill = MeterBar(panel, "SEA OIL", 1, new Color(0.06f, 0.04f, 0.1f, 1f), out _);
+        // (The sea's oil is shown by the stage progress track along the top now.)
         if (story && showStageProgress) BuildStageProgress(ui.transform);
         BuildBreathBar();
         BuildOilBlind(ui.transform.parent != null ? ui.transform.parent : transform);
@@ -374,41 +380,111 @@ public class BirdStage : MonoBehaviour
     }
     private Text hint;
 
-    // Thin yellow bar fixed at the top right: fills from left to right as the stage nears its end
-    // (the sea reaching successCoverage), with a small flapping bird riding the front of the fill.
+    // The stage progress track, centred along the top: the sea as a long pixel track with a moving wave
+    // line; oil spreads in from the left as the stage goes on, and the bird rides the edge of the oil
+    // (flapping, darker the more oiled it is). The right end (faded out) is the full-oil point:
+    // reach it and the stage is done; starve before it and it's game over. Fish icons under the track
+    // fade as the oil passes them: the sea running out of fish.
+    RawImage progressWave;
+    readonly System.Collections.Generic.List<Image> progressFish = new System.Collections.Generic.List<Image>();
+
     void BuildStageProgress(Transform parent)
     {
+        Color navy = new Color(0.055f, 0.133f, 0.212f, 1f);
         RectTransform root = UIKit.Rect("Stage Progress", parent);
-        root.anchorMin = root.anchorMax = root.pivot = new Vector2(1f, 1f);
-        root.anchoredPosition = new Vector2(-56f, -56f);
+        root.anchorMin = root.anchorMax = root.pivot = new Vector2(0.5f, 1f);
+        root.anchoredPosition = new Vector2(0f, -60f);
         root.sizeDelta = progressSize;
-        Image back = UIKit.Image("Track", root, new Color(0.03f, 0.08f, 0.17f, 0.7f));
-        back.raycastTarget = false;
-        UIKit.Stretch(back.rectTransform, -2f);   // a hair of dark edge round the line
-        Image fill = UIKit.Image("Fill", root, progressColor);
-        fill.raycastTarget = false;
+
+        // Everything but the bird sits in a soft-edged clip that fades the right end out. The clip reaches
+        // past the left end by the fade width, so only the right end fades.
+        float fade = showSeaLostFlag ? 0f : Mathf.Max(0f, progressFadeWidth);
+        RectTransform clip = UIKit.Rect("Fade", root);
+        clip.anchorMin = Vector2.zero; clip.anchorMax = Vector2.one;
+        clip.offsetMin = new Vector2(-(fade + 6f), -40f);
+        clip.offsetMax = new Vector2(4f, 8f);
+        RectMask2D clipMask = clip.gameObject.AddComponent<RectMask2D>();
+        clipMask.softness = new Vector2Int(Mathf.RoundToInt(fade), 0);
+        RectTransform track = UIKit.Rect("Track", clip);
+        track.anchorMin = Vector2.zero; track.anchorMax = Vector2.one;
+        track.offsetMin = new Vector2(fade + 6f, 40f);
+        track.offsetMax = new Vector2(-4f, -8f);
+
+        Image frame = UIKit.Image("Frame", track, navy);                       // pixel outline
+        UIKit.Stretch(frame.rectTransform, -4f);
+        Image sea = UIKit.Image("Sea", track, new Color(0.16f, 0.60f, 0.82f, 1f));
+        UIKit.Stretch(sea.rectTransform);
+        progressWave = new GameObject("Wave", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
+        progressWave.transform.SetParent(track, false);
+        UIKit.Stretch(progressWave.rectTransform);
+        progressWave.texture = MakeWaveLine(64, 12, new Color(0.75f, 0.92f, 1f, 1f));
+        progressWave.raycastTarget = false;
+
+        Image fill = UIKit.Image("Oil", track, new Color(0.07f, 0.05f, 0.11f, 1f));
         progressFill = fill.rectTransform;
         progressFill.anchorMin = Vector2.zero; progressFill.anchorMax = new Vector2(0f, 1f);
         progressFill.offsetMin = progressFill.offsetMax = Vector2.zero;
-        // End mark, so it reads as "how far to go".
-        Image end = UIKit.Image("End", root, progressColor);
-        end.raycastTarget = false;
-        end.rectTransform.anchorMin = end.rectTransform.anchorMax = new Vector2(1f, 0.5f);
-        end.rectTransform.pivot = new Vector2(0.5f, 0.5f);
-        end.rectTransform.sizeDelta = new Vector2(3f, progressSize.y + 12f);
-        end.rectTransform.anchoredPosition = Vector2.zero;
+        Image sheen = UIKit.Image("Sheen", progressFill, new Color(0.55f, 0.45f, 0.8f, 0.45f));   // oily gloss along the top
+        sheen.rectTransform.anchorMin = new Vector2(0f, 1f); sheen.rectTransform.anchorMax = new Vector2(1f, 1f);
+        sheen.rectTransform.pivot = new Vector2(0.5f, 1f);
+        sheen.rectTransform.sizeDelta = new Vector2(0f, 4f); sheen.rectTransform.anchoredPosition = new Vector2(0f, -2f);
+
+        // SEA LOST flag at the end (the full-oil point). Off by default: the track fades out instead.
+        if (showSeaLostFlag)
+        {
+        Image pole = UIKit.Image("Pole", root, navy);
+        pole.rectTransform.anchorMin = pole.rectTransform.anchorMax = new Vector2(1f, 0.5f);
+        pole.rectTransform.pivot = new Vector2(0.5f, 0f);
+        pole.rectTransform.sizeDelta = new Vector2(4f, progressSize.y + 34f);
+        pole.rectTransform.anchoredPosition = new Vector2(0f, -progressSize.y * 0.5f - 6f);
+        Image tag = UIKit.Image("Flag", root, new Color(1f, 0.886f, 0.65f, 1f));
+        tag.rectTransform.anchorMin = tag.rectTransform.anchorMax = new Vector2(1f, 0.5f);
+        tag.rectTransform.pivot = new Vector2(1f, 0f);
+        tag.rectTransform.sizeDelta = new Vector2(124f, 28f);
+        tag.rectTransform.anchoredPosition = new Vector2(-2f, progressSize.y * 0.5f + 8f);
+        Outline to = tag.gameObject.AddComponent<Outline>(); to.effectColor = navy; to.effectDistance = new Vector2(3f, -3f);
+        Text tagText = UIKit.Text("Label", tag.rectTransform, "SEA LOST", 14, navy);
+        UIKit.Stretch(tagText.rectTransform);
+        }
+
+        // Fish under the track.
+        Sprite fishSprite = fishSprites != null && fishSprites.Length > 0 ? fishSprites[0][0] : null;
+        for (int i = 0; i < progressFishCount && fishSprite != null; i++)
+        {
+            Image f = UIKit.Image("Fish", track, Color.white);
+            f.sprite = fishSprite; f.preserveAspect = true;
+            f.rectTransform.anchorMin = f.rectTransform.anchorMax = new Vector2((i + 0.6f) / progressFishCount, 0f);
+            f.rectTransform.pivot = new Vector2(0.5f, 1f);
+            f.rectTransform.sizeDelta = new Vector2(26f, 16f);
+            f.rectTransform.anchoredPosition = new Vector2(0f, -8f);
+            progressFish.Add(f);
+        }
+
         // The bird.
         progressBirdImg = UIKit.Image("Bird", root, Color.white);
-        progressBirdImg.raycastTarget = false;
         progressBirdImg.preserveAspect = true;
         progressBirdImg.sprite = birdFrames != null && birdFrames.Length > 0 ? birdFrames[0] : null;
         progressBirdImg.enabled = progressBirdImg.sprite != null;
         progressBird = progressBirdImg.rectTransform;
         progressBird.anchorMin = progressBird.anchorMax = new Vector2(0f, 0.5f);
-        progressBird.pivot = new Vector2(0.5f, 0.35f);   // sits on the line
+        progressBird.pivot = new Vector2(0.5f, 0.2f);   // perched on the track
         progressBird.sizeDelta = new Vector2(progressBirdSize, progressBirdSize);
         Shadow sh = progressBirdImg.gameObject.AddComponent<Shadow>();
         sh.effectColor = new Color(0.02f, 0.07f, 0.16f, 0.8f); sh.effectDistance = new Vector2(2f, -2f);
+    }
+
+    // A tileable wave line for the track.
+    static Texture2D MakeWaveLine(int w, int h, Color c)
+    {
+        Texture2D t = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Repeat };
+        Color32[] px = new Color32[w * h];
+        for (int x = 0; x < w; x++)
+        {
+            int y = Mathf.RoundToInt(h * 0.5f + Mathf.Sin(x / (float)w * Mathf.PI * 2f) * h * 0.22f);
+            for (int dy = 0; dy < 2; dy++) { int yy = Mathf.Clamp(y + dy, 0, h - 1); px[yy * w + x] = c; }
+        }
+        t.SetPixels32(px); t.Apply();
+        return t;
     }
 
     void UpdateStageProgress(float dt)
@@ -418,11 +494,24 @@ public class BirdStage : MonoBehaviour
         progressShown = Mathf.Lerp(progressShown, target, 1f - Mathf.Exp(-6f * dt));
         progressFill.anchorMax = new Vector2(progressShown, 1f);
         progressBird.anchoredPosition = new Vector2(progressShown * progressSize.x, 0f);
+        if (progressWave != null)
+        {
+            float tiles = progressSize.x / 64f;
+            progressWave.uvRect = new Rect(-Time.time * 0.25f, 0f, tiles, 1f);   // the water on the track moves
+        }
+        for (int i = 0; i < progressFish.Count; i++)
+        {
+            float at = (i + 0.6f) / progressFish.Count;
+            Color fc = progressFish[i].color;
+            fc.a = Mathf.MoveTowards(fc.a, progressShown >= at ? 0.18f : 1f, dt * 2f);   // oiled-over fish fade out
+            progressFish[i].color = fc;
+        }
         if (birdFrames != null && birdFrames.Length > 0 && bird != null && !bird.IsDead)
         {
             progressAnim += dt;
             progressBirdImg.sprite = birdFrames[Mathf.FloorToInt(progressAnim / 0.09f) % birdFrames.Length];
         }
+        if (bird != null) progressBirdImg.color = Color.Lerp(Color.white, new Color(0.42f, 0.39f, 0.46f, 1f), bird.Oiled01);
     }
 
     void MeterLabel(RectTransform panel, string text, int row)
@@ -518,6 +607,30 @@ public class BirdStage : MonoBehaviour
         if (bird.IsHolding) c = Color.Lerp(c, Color.white, 0.4f + 0.4f * Mathf.Sin(Time.time * 18f));
         c.a = breathAlpha;
         breathFg.color = c;
+    }
+
+    // A small "hold SPACE" under the bird while it's underwater, until the player has held once
+    // (playtest: nobody held Space to stay under longer).
+    Text holdHint; bool everHeld; float holdHintAlpha;
+    void UpdateHoldHint(float dt)
+    {
+        if (bird == null) return;
+        if (bird.IsHolding) everHeld = true;
+        bool show = !everHeld && bird.IsUnderwater && !bird.IsDead;
+        if (holdHint == null)
+        {
+            if (!show) return;
+            Canvas c = UIKit.NewCanvas("Hold Hint", 95, transform);
+            holdHint = UIKit.Text("Hint", c.transform, "hold SPACE", 18, Color.white);
+            holdHint.rectTransform.sizeDelta = new Vector2(300f, 30f);
+            Outline o = holdHint.gameObject.AddComponent<Outline>(); o.effectColor = new Color(0.02f, 0.07f, 0.16f, 1f); o.effectDistance = new Vector2(2f, -2f);
+        }
+        holdHintAlpha = Mathf.MoveTowards(holdHintAlpha, show ? 1f : 0f, dt * 5f);
+        holdHint.color = new Color(1f, 1f, 1f, holdHintAlpha * (0.75f + 0.25f * Mathf.Sin(Time.time * 8f)));
+        Vector2 sp = cam.WorldToScreenPoint(bird.transform.position + new Vector3(0f, -0.95f, 0f));
+        RectTransform cr = (RectTransform)holdHint.canvas.transform;
+        if (RectTransformUtility.ScreenPointToLocalPointInRectangle(cr, sp, null, out Vector2 lp)) holdHint.rectTransform.anchoredPosition = lp;
+        if (everHeld && holdHintAlpha <= 0f) { Destroy(holdHint.canvas.gameObject); holdHint = null; }
     }
 
     // ------------------------------------------------------------------ oil blindness
@@ -683,7 +796,7 @@ public class BirdStage : MonoBehaviour
         // Hunger bites harder and more often as the sea fills with oil (and when the bird is oiled), so HP
         // runs out around the time the sea is gone instead of staying full.
         health.decayInterval = Mathf.Lerp(hungerIntervalClean, hungerIntervalOiled, coverageNow);
-        health.decayAmount = baseHunger * (1f + 0.5f * bird.Oiled01) * (1f + 1.5f * coverageNow);
+        health.decayAmount = baseHunger * (1f + 0.5f * bird.Oiled01) * (1f + 0.8f * coverageNow);
         // A fully oiled sea: nothing left to eat, the bird dies within a few seconds.
         // (in 5 HP bites, so the hurt flash and the -HP numbers don't fire every frame)
         if (story && !bird.IsDead && coverageNow >= successCoverage)
@@ -692,8 +805,11 @@ public class BirdStage : MonoBehaviour
             if (fullOilDebt >= 5f) { health.Damage(5f, "Hunger"); fullOilDebt -= 5f; }
         }
         darken.color = new Color(0f, 0f, 0.02f, 0.4f * coverageNow * coverageNow);
-        RectTransform f = oilFill.rectTransform;
-        f.anchorMax = new Vector2(Mathf.Lerp(f.anchorMax.x, coverageNow, 1f - Mathf.Exp(-6f * dt)), 1f);
+        if (oilFill != null)
+        {
+            RectTransform f = oilFill.rectTransform;
+            f.anchorMax = new Vector2(Mathf.Lerp(f.anchorMax.x, coverageNow, 1f - Mathf.Exp(-6f * dt)), 1f);
+        }
         // Oil weighs the bird down: the more it's coated, the closer it flies to the water.
         if (bird != null && !bird.IsDead)
         {
@@ -714,6 +830,7 @@ public class BirdStage : MonoBehaviour
             }
         }
         UpdateBreathBar(dt);
+        UpdateHoldHint(dt);
         UpdateStageProgress(dt);
         UpdateStageAudio(dt);
         UpdateOilBlind(dt);

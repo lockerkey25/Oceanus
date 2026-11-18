@@ -38,6 +38,10 @@ public class ItemSpawner : MonoBehaviour
 
     [Header("Where")]
     public Placement placement = Placement.InWater;
+    [Tooltip("Food only: share of seaweed that spawns FLOATING in open water instead of on the floor (playtest: players hugged the seabed, and starved swimming down to it).")]
+    [Range(0f, 1f)] public float floatingShare = 0.5f;
+    [Tooltip("Food only: floating seaweed placed just ahead of the fish when the level starts, so there's food in sight right away.")]
+    public int startFoodNearPlayer = 2;
 
     [Tooltip("Spawn area in world space. Shown as a box in the Scene view when selected.")]
     public Vector2 areaCenter = Vector2.zero;
@@ -108,6 +112,22 @@ public class ItemSpawner : MonoBehaviour
                 int current = CountExisting();
                 for (int i = current; i < initialCap; i++)
                     TrySpawn(allowOnscreen: true);
+            }
+
+            // Food in sight right away: a couple of floating seaweeds just ahead of the fish.
+            if (countTag == "Food" && startFoodNearPlayer > 0 && player != null && FloatingFood.Available)
+            {
+                GameObject prefab = prefabs[0];
+                GetSpriteSize(prefab, out float radius, out _);
+                int placed = 0;
+                for (int attempt = 0; attempt < 60 && placed < startFoodNearPlayer; attempt++)
+                {
+                    Vector2 spot = (Vector2)player.position + new Vector2(Random.Range(1.6f, 4.5f), Random.Range(-1.2f, 1.2f));
+                    if (InsideTerrain(spot) || TouchesTerrain(spot, radius + 0.2f) || IsBlocked(spot, radius)) continue;
+                    if (WaterSurface.Active != null && spot.y > WaterSurface.Active.restY - 0.6f) continue;
+                    FloatingFood.Make(Instantiate(prefab, spot, prefab.transform.rotation, transform));
+                    placed++;
+                }
             }
         }
     }
@@ -311,6 +331,16 @@ public class ItemSpawner : MonoBehaviour
     {
         GameObject prefab = prefabs[Random.Range(0, prefabs.Length)];
         if (prefab == null) return false;
+        // Some seaweed floats: pick an open-water spot for it this time.
+        bool floating = countTag == "Food" && floatingShare > 0f && Random.value < floatingShare && FloatingFood.Available;
+        Placement saved = placement;
+        if (floating) placement = Placement.InWater;
+        try { return TrySpawnAt(prefab, allowOnscreen, floating); }
+        finally { placement = saved; }
+    }
+
+    bool TrySpawnAt(GameObject prefab, bool allowOnscreen, bool floating)
+    {
 
         GetSpriteSize(prefab, out float radius, out float pivotToBottom);
 
@@ -326,7 +356,8 @@ public class ItemSpawner : MonoBehaviour
             if (player != null && Vector2.Distance(point, player.position) < minDistanceFromPlayer) continue;
             if (IsBlocked(point, radius)) continue;
 
-            Instantiate(prefab, point, prefab.transform.rotation, transform);
+            GameObject spawned = Instantiate(prefab, point, prefab.transform.rotation, transform);
+            if (floating) FloatingFood.Make(spawned);
             return true;
         }
 

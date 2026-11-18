@@ -28,7 +28,56 @@ public class TrappedFish : MonoBehaviour
         bubbleTimer = Random.Range(0.5f, 2.5f);
         sr = GetComponent<SpriteRenderer>();
         baseScale = Mathf.Abs(transform.localScale.y);
+        // Playtest: nobody noticed the fish in the nets. A pulsing "!" bubble above it says "help me".
+        GameObject m = new GameObject("Help Marker");
+        marker = m.AddComponent<SpriteRenderer>();
+        marker.sprite = HelpSprite();
+        if (sr != null) { marker.sortingLayerID = sr.sortingLayerID; marker.sortingOrder = sr.sortingOrder + 5; }
     }
+
+    private SpriteRenderer marker;
+    static Sprite helpSprite;
+    static Sprite HelpSprite()
+    {
+        if (helpSprite != null) return helpSprite;
+        string[] rows = {             // pixel art: a round white bubble, navy outline, red "!", little tail
+            "..#######..",
+            ".#WWWWWWW#.",
+            "#WWWWRWWWW#",
+            "#WWWWRWWWW#",
+            "#WWWWRWWWW#",
+            "#WWWWRWWWW#",
+            "#WWWWWWWWW#",
+            "#WWWWRWWWW#",
+            ".#WWWWWWW#.",
+            "..###W###..",
+            ".....#.....",
+        };
+        int h = rows.Length, w = rows[0].Length;
+        Texture2D t = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                char c = rows[h - 1 - y][x];
+                t.SetPixel(x, y, c == '#' ? new Color(0.055f, 0.133f, 0.212f) : c == 'W' ? Color.white : c == 'R' ? new Color(0.9f, 0.2f, 0.2f) : new Color(0, 0, 0, 0));
+            }
+        t.Apply();
+        helpSprite = Sprite.Create(t, new Rect(0, 0, w, h), new Vector2(0.5f, 0f), 32f);
+        return helpSprite;
+    }
+
+    void LateUpdate()
+    {
+        if (marker == null) return;
+        if (free) { Destroy(marker.gameObject); return; }
+        float t = Time.time * 3f + phase;
+        marker.transform.position = transform.position + new Vector3(0f, 0.32f + Mathf.Sin(t) * 0.05f, 0f);
+        float s = 1f + 0.12f * Mathf.Max(0f, Mathf.Sin(t * 2f));
+        marker.transform.localScale = new Vector3(s, s, 1f);
+        if (sr != null) sr.color = Color.Lerp(Color.white, new Color(1f, 1f, 0.75f), 0.35f + 0.35f * Mathf.Sin(t * 1.5f));   // a soft glow pulse
+    }
+
+    void OnDestroy() { if (marker != null) Destroy(marker.gameObject); }
 
     public void Free(Vector2 direction)
     {

@@ -30,6 +30,10 @@ Shader "Oceanus/DepthFX/Caustics"
             V vert (A i) { V o; float3 w = TransformObjectToWorld(i.pos.xyz); o.pos = TransformWorldToHClip(w); o.wp = w.xy; return o; }
             half4 frag (V i) : SV_Target
             {
+                // Below the fade depth there are no caustics: skip the work (deep in the Reef this covers the screen).
+                float depth = _SurfaceY - i.wp.y;                           // metres below the surface
+                float mask = step(0.0, depth) * saturate(1.0 - depth / _FadeDepth);
+                if (mask <= 0.0) return half4(_Color.rgb, 0);
                 float2 p = i.wp * _Scale * 6.2831 - 250.0;
                 float2 q = p; float c = 1.0; const float inten = 0.005;
                 float time = _Time.y * _Speed + 23.0;
@@ -42,8 +46,6 @@ Shader "Oceanus/DepthFX/Caustics"
                 c /= 4.0;
                 c = 1.17 - pow(abs(c), 1.4);
                 float v = pow(abs(c), 8.0);
-                float depth = _SurfaceY - i.wp.y;                           // metres below the surface
-                float mask = step(0.0, depth) * saturate(1.0 - depth / _FadeDepth);
                 return half4(_Color.rgb, saturate(v * mask * _Intensity));
             }
             ENDHLSL

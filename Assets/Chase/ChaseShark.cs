@@ -76,6 +76,9 @@ public class ChaseShark : MonoBehaviour
     [Tooltip("Playtest fix: the bite lands exactly where the fish is (the X is always on the fish), with no minimum\n" +
              "reach or overshoot, so swimming or dashing forward always dodges it, even close to the shark.")]
     public bool aimAtFish = true;
+    [Tooltip("Playtest fix: during the warning the X keeps following the fish, a little behind it (the same lag as the\n" +
+             "shark's height), then locks when the strike starts. Off = the X stays where the fish was when the warning began.")]
+    public bool aimTracksFish = true;
 
     [Header("Exit")]
     public float exitAcceleration = 9f;
@@ -119,6 +122,7 @@ public class ChaseShark : MonoBehaviour
     private float y, yVelocity, smoothedVy, tilt;
     private float lungeFrom, lungeTo, lungeY;
     private float lockedReach = float.NaN;   // the lunge's reach, fixed when it starts winding up
+    private float reachVelocity;             // for the X trailing the fish during the warning (Aim Tracks Fish)
     private LungeOptions lunge;
     private float chompTimer, mouthOpenTimer;
     private bool mouthOpen;
@@ -165,6 +169,7 @@ public class ChaseShark : MonoBehaviour
         // warm-up lunges. Only the guided ones that track the fish all the way in (the dash lesson and
         // the snap at the coral at the end, Track During Surge) keep following it.
         lockedReach = options.trackDuringSurge ? float.NaN : LungeReachNow();
+        reachVelocity = 0f;
         SetMouth(true);
         Telegraphed?.Invoke();
     }
@@ -249,6 +254,14 @@ public class ChaseShark : MonoBehaviour
         return Mathf.Max(to, cruiseReach + 0.8f);
     }
 
+    // The X marks the fish, not where the jaws stop: a lunge told to stop short (the warm-up fakes,
+    // overshoot below 0) still shows its X on the fish. Only with Aim At Fish on.
+    float MarkerShift()
+    {
+        if (!aimAtFish || float.IsNaN(lunge.overshoot)) return 0f;
+        return lunge.overshoot;
+    }
+
     // Where the bite will land, drawn as pixel art: a row of chunky square dashes from the mouth and a
     // pixel X at the end, both with a dark outline, snapped to one art-pixel grid. It blinks in steps
     // while the shark winds up (faster as the strike nears) and is gone as the strike hits.
@@ -273,13 +286,13 @@ public class ChaseShark : MonoBehaviour
                 float k = Mathf.Clamp01(phaseTime / Mathf.Max(0.01f, Telegraph));
                 float rate = Mathf.Lerp(5f, 11f, k);  // blinks faster as the strike nears
                 on = Mathf.Sin(Time.unscaledTime * rate * Mathf.PI * 2f) > -0.2f;
-                endReach = PredictReach();
+                endReach = PredictReach() - MarkerShift();
             }
             else if (phase == Phase.Surge)
             {
                 float surge = lunge.surgeTime > 0f ? lunge.surgeTime : surgeTime;
                 on = phaseTime / Mathf.Max(0.01f, surge) < 0.55f;   // stays solid, then cuts off (no fading)
-                endReach = lungeTo;
+                endReach = lungeTo - MarkerShift();
             }
         }
         if (!on) { HideLine(); return; }
@@ -423,12 +436,18 @@ public class ChaseShark : MonoBehaviour
                 // Wind up: pull back with the mouth open, aiming quickly at the fish.
                 float k = Mathf.SmoothStep(0f, 1f, phaseTime / Telegraph);
                 reach = Mathf.Lerp(lungeFrom, cruiseReach - pullBack, k);
-                FollowHeight(dt, followTime * 0.35f * (1f + lunge.aimLag), TargetY());   // warm-up lunges lag behind the fish
+                float aimTime = followTime * 0.35f;
+                FollowHeight(dt, aimTime * (1f + lunge.aimLag), TargetY());   // warm-up lunges are slow to line up in height
+                // The X trails the fish sideways with the normal lag (not the warm-up's slower one), so it
+                // ends up on the fish unless the fish keeps moving (it locks when the strike starts).
+                if (aimTracksFish && !float.IsNaN(lockedReach))
+                    lockedReach = Mathf.SmoothDamp(lockedReach, LungeReachNow(), ref reachVelocity,
+                                                   Mathf.Max(0.02f, aimTime), Mathf.Infinity, dt);
                 if (phaseTime >= Telegraph)
                 {
                     // Commit: from here the height is locked (unless tracking), so the
                     // player can dodge up or down, or dash past the aim point.
-                    lungeTo = PredictReach();   // the reach locked at the start of the warning
+                    lungeTo = PredictReach();   // where the X is now
                     lungeFrom = reach;
                     lungeY = y;
                     NextPhase(Phase.Surge);

@@ -64,6 +64,19 @@ public class AudioManager : MonoBehaviour
     private bool musicEnabled;
     private bool sfxEnabled;
 
+    // Any scene can be started on its own in the editor (e.g. Oceanus > Dev > Start Bird Stage, or the Intro);
+    // scenes without the AudioManager prefab used to have no sound at all. Make sure one exists before
+    // the first scene loads; a copy inside the scene then removes itself (see Awake).
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    static void Bootstrap()
+    {
+        if (Instance != null) return;
+        GameObject prefab = Resources.Load<GameObject>("AudioManager");
+        if (prefab == null) { Debug.LogWarning("AudioManager: Resources/AudioManager.prefab is missing, so there is no sound."); return; }
+        GameObject go = Instantiate(prefab);
+        go.name = "AudioManager";
+    }
+
     void Awake()
     {
         // Classic persistent singleton: the first one lives forever, later copies

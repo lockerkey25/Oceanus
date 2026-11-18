@@ -103,6 +103,12 @@ public class ReefTutorial : MonoBehaviour
             List<GameObject> all = Microplastics();
             if (AnyOnScreen(all)) { StartCoroutine(Lesson("microplastic", all, microplasticTitle, microplasticBody)); return; }
         }
+        // Nets were already introduced in the shark chase: just a small floating reminder above the first net.
+        if (ChaseDirector.NetCardShown && !netHintShown && NetTrap.All.Count > 0)
+        {
+            foreach (NetTrap n in NetTrap.All)
+                if (n != null && !n.IsTorn && OnScreen(n.transform.position)) { netHintShown = true; StartCoroutine(NetHint(n.transform)); break; }
+        }
         // Nets were already introduced in the shark chase this playthrough: no second card.
         if (showNetCard && !ChaseDirector.NetCardShown && !shown.Contains("net") && NetTrap.All.Count > 0)
         {
@@ -110,6 +116,31 @@ public class ReefTutorial : MonoBehaviour
             foreach (NetTrap n in NetTrap.All) if (n != null && !n.IsTorn) nets.Add(n.gameObject);
             if (AnyOnScreen(nets)) StartCoroutine(Lesson("net", nets, netTitle, netBody));
         }
+    }
+
+    bool netHintShown;
+
+    // A small label that floats above a net for a few seconds and fades (no pause, no card).
+    IEnumerator NetHint(Transform net)
+    {
+        Canvas c = UIKit.NewCanvas("Net Hint", 90, transform);
+        RectTransform cr = (RectTransform)c.transform;
+        Text t = UIKit.Text("Hint", c.transform, "NET  -  dash through, or spam SPACE if caught", 16, new Color(1f, 0.92f, 0.7f, 1f));
+        t.rectTransform.sizeDelta = new Vector2(900f, 30f);
+        Outline o = t.gameObject.AddComponent<Outline>(); o.effectColor = new Color(0.02f, 0.07f, 0.16f, 1f); o.effectDistance = new Vector2(2f, -2f);
+        for (float time = 0f; time < 5f && net != null; time += Time.deltaTime)
+        {
+            if (cam == null) cam = Camera.main;
+            if (cam != null)
+            {
+                Vector2 sp = cam.WorldToScreenPoint(net.position + Vector3.up * 1.1f);
+                if (RectTransformUtility.ScreenPointToLocalPointInRectangle(cr, sp, null, out Vector2 lp)) t.rectTransform.anchoredPosition = lp;
+            }
+            float a = Mathf.Clamp01(time / 0.3f) * Mathf.Clamp01((5f - time) / 0.8f);
+            t.color = new Color(1f, 0.92f, 0.7f, a);
+            yield return null;
+        }
+        Destroy(c.gameObject);
     }
 
     // ------------------------------------------------------------------ lesson

@@ -34,7 +34,30 @@ public static class TerrainBlocker
             delta = remaining - Vector2.Dot(remaining, hitNormal) * hitNormal;
         }
 
+        // Backstop against clipping through walls (playtest: "fish can no clip through the wall"): if this
+        // move would put the fish's centre inside rock when it started outside, stop at the last point
+        // that is still outside.
+        if (total.sqrMagnitude > 1e-8f && !InsideTerrain(position, terrainTag) && InsideTerrain(position + total, terrainTag))
+        {
+            float lo = 0f, hi = 1f;
+            for (int k = 0; k < 8; k++)
+            {
+                float mid = (lo + hi) * 0.5f;
+                if (InsideTerrain(position + total * mid, terrainTag)) hi = mid; else lo = mid;
+            }
+            total *= lo;
+        }
+
         return total;
+    }
+
+    static readonly Collider2D[] pointHits = new Collider2D[8];
+    static bool InsideTerrain(Vector2 p, string terrainTag)
+    {
+        int n = Physics2D.OverlapPoint(p, new ContactFilter2D { useTriggers = false }, pointHits);
+        for (int i = 0; i < n; i++)
+            if (pointHits[i] != null && pointHits[i].CompareTag(terrainTag)) return true;
+        return false;
     }
 
     // Rough size of an object, taken from its Collider2D
@@ -60,12 +83,17 @@ public static class TerrainBlocker
         return 0.01f * pixels;
     }
 
+    static readonly RaycastHit2D[] castHits = new RaycastHit2D[32];
+    static ContactFilter2D castFilter = new ContactFilter2D { useTriggers = false };
+
     static RaycastHit2D FindHit(Vector2 origin, Vector2 direction, float distance, float radius, string terrainTag, out Vector2 hitNormal)
     {
-        RaycastHit2D[] hits = Physics2D.CircleCastAll(origin, radius, direction, distance);
+        // Non-allocating cast (CircleCastAll made a new array for every creature, every frame: garbage-collector hitches).
+        int count = Physics2D.CircleCast(origin, radius, direction, castFilter, castHits, distance);
 
-        foreach (RaycastHit2D h in hits)
+        for (int i = 0; i < count; i++)
         {
+            RaycastHit2D h = castHits[i];
             if (h.collider == null || h.collider.isTrigger) continue;
             if (!h.collider.CompareTag(terrainTag)) continue;       // only terrain blocks movement
 

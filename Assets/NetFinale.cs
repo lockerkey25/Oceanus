@@ -92,6 +92,12 @@ public class NetFinale : MonoBehaviour
         triggered = true;
         Time.timeScale = 1f;                       // never run the ending paused
         PauseMenu.Block(true);                    // no pausing during the ending
+        // The shelters stop decaying: their crack/break sounds kept playing over the ending and the black cutscene.
+        foreach (ShelterDecay decay in FindObjectsByType<ShelterDecay>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+        {
+            decay.StopAllCoroutines();
+            decay.enabled = false;
+        }
         BuildUi();
         FishHealth health = player.GetComponent<FishHealth>();
         AudioManager.Sfx("chase_start", 0.9f, 0f);
@@ -121,13 +127,10 @@ public class NetFinale : MonoBehaviour
         AudioManager.Sfx("predator_bite", 0.9f, 0f);
         HurtFlash.Play();
 
-        // Struggle: a PRESS SPACE prompt makes the net look breakable (no bar: it can't actually be broken).
-        // Small, right by the fish (not across the screen).
-        Text qte = UIKit.Text("QTE", canvas.transform, "SPACE!", 18, Color.white);
-        qte.rectTransform.sizeDelta = new Vector2(200f, 30f);
-        Outline qo = qte.gameObject.AddComponent<Outline>(); qo.effectColor = new Color(0.02f, 0.07f, 0.16f, 1f); qo.effectDistance = new Vector2(2f, -2f);
-        RectTransform canvasRect = (RectTransform)canvas.transform;
+        // Struggle: the same SPACE keycap and break-free bar as the small nets make it look breakable, but
+        // the bar never quite fills (it can't actually be broken).
         float punch = 0f; int presses = 0;
+        NetStruggleUI.ShowCustom(player.transform, () => 0.9f * presses / Mathf.Max(1f, struggleMaxPresses), 410);
         for (float t = 0f; t < struggleSeconds && presses < struggleMaxPresses; t += Time.deltaTime)
         {
             var kb = UnityEngine.InputSystem.Keyboard.current;
@@ -135,24 +138,16 @@ public class NetFinale : MonoBehaviour
             {
                 presses++;
                 punch = 1f;
+                NetStruggleUI.Pulse();
+                AudioManager.Sfx("ui_hover", 0.55f, 0.15f);   // the small nets' press sound
                 AudioManager.Sfx(presses % 2 == 0 ? "splash_in" : "splash_out", 0.6f, 0.12f, 0.05f);
                 if (WaterSurface.Active != null) WaterSurface.Active.Splash(player.transform.position.x, -1.2f, 0.6f);
             }
             punch = Mathf.MoveTowards(punch, 0f, Time.deltaTime * 5f);
-            float pulse = 1f + 0.06f * Mathf.Sin(t * 10f) + 0.25f * punch;
-            qte.rectTransform.localScale = new Vector3(pulse, pulse, 1f);
-            Camera qc = Camera.main;
-            if (qc != null)
-            {
-                Vector2 sp = qc.WorldToScreenPoint(player.transform.position + new Vector3(0f, 0.55f, 0f));
-                if (RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, sp, null, out Vector2 lp))
-                    qte.rectTransform.anchoredPosition = lp;
-            }
-            qte.color = Color.Lerp(Color.white, new Color(1f, 0.85f, 0.4f), punch);
             netRect.anchoredPosition = new Vector2(Mathf.Sin(t * 45f) * 18f * punch, Mathf.Sin(t * 37f) * 10f * punch);
             yield return null;
         }
-        Destroy(qte.gameObject);
+        NetStruggleUI.HideCustom();
         AudioManager.FadeOutMusic(3f, false);
         // ...but the net holds, and hauls the fish away.
         Vector2 heldAt = player.transform.position;
@@ -289,6 +284,22 @@ public class NetFinale : MonoBehaviour
                         int y = ((Mathf.RoundToInt(node[i, j].y) + dy) % n + n) % n;
                         px[y * n + x] = knot;
                     }
+        // Outline in the small nets' style: a 1-pixel saturated blue (2022BD) edge round every cord and knot.
+        Color32 outline = new Color32(32, 34, 189, 255);
+        Color32[] withEdge = (Color32[])px.Clone();
+        for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                if (px[y * n + x].a != 0) continue;
+                bool touches = false;
+                for (int k = 0; k < 4 && !touches; k++)
+                {
+                    int xx = (x + (k == 0 ? 1 : k == 1 ? -1 : 0) + n) % n, yy = (y + (k == 2 ? 1 : k == 3 ? -1 : 0) + n) % n;
+                    touches = px[yy * n + xx].a != 0;
+                }
+                if (touches) withEdge[y * n + x] = outline;
+            }
+        px = withEdge;
         tex.SetPixels32(px);
         tex.Apply();
         return tex;

@@ -136,6 +136,8 @@ public class ChaseDirector : MonoBehaviour
     public float coralHeight = 2f;
     [Tooltip("How far past the right edge of the screen the coral appears.")]
     public float coralAhead = 4f;
+    [Tooltip("Nets already built within this distance of the shelter coral are removed when it appears.")]
+    public float shelterNetClearance = 5f;
     [Tooltip("The camera starts braking once the coral passes this point of the screen (0 = left, 1 = right).")]
     [Range(0f, 1f)] public float coralStopAt = 0.75f;
     [Tooltip("How close the fish must get to the coral's centre to hide in it.")]
@@ -708,6 +710,7 @@ public class ChaseDirector : MonoBehaviour
         stage = Stage.Shelter;                 // stops lunges and the speed ramp
         level.content = ChaseLevel.Content.None;  // clear water ahead
         coral = SpawnCoral(chaseCamera.Right + coralAhead);
+        if (coral != null) level.ClearNetsNear(coral.position.x, shelterNetClearance);
         if (coral == null)
         {
             Debug.LogWarning("ChaseDirector: no coral sprite for the shelter. Assign Coral Sprite.");

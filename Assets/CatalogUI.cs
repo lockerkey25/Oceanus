@@ -148,6 +148,7 @@ public class CatalogUI : MonoBehaviour
         toastTitle.text = entry.title.ToUpperInvariant();
         Sprite pic = Catalog.IconFor(entry);
         toastIcon.sprite = pic;
+        toastIcon.color = Catalog.IconTint(entry);
         toastIcon.enabled = pic != null;
         toast.gameObject.SetActive(true);
         AudioManager.Sfx("catalog_add", 0.8f, 0.03f, 0.2f);
@@ -229,6 +230,7 @@ public class CatalogUI : MonoBehaviour
         readerCategory.text = entry.category;
         Sprite pic = Catalog.IconFor(entry);
         readerIcon.sprite = pic;
+        readerIcon.color = Catalog.IconTint(entry);
         readerIcon.enabled = pic != null;
         readerIconFrame.gameObject.SetActive(true);
         readerBody.text = string.IsNullOrEmpty(entry.longText)

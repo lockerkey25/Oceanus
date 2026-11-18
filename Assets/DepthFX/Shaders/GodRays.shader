@@ -106,13 +106,19 @@ Shader "Oceanus/DepthFX/GodRays"
                 float fade = pow(saturate(uv.y), _Falloff);
                 float edge = _Fan > 0.5 ? fanMask : smoothstep(0.0, 0.15, uv.x) * smoothstep(1.0, 0.85, uv.x);
 
+                // Performance: most pixels sit between the bright bands (or deep, where the rays are faded),
+                // so skip the shadow march when the ray here would be invisible anyway. (Deep in the Reef this
+                // quad covers the whole screen, and the march was the expensive part.)
+                float lit = r * fade * edge * _Intensity;
+                if (lit < 0.004 && glow < 0.004) return half4(_Color.rgb, 0);
+
                 // Shadows: march toward the light through the occlusion mask.
                 float trans = 1;
                 if (_ShadowOn > 0.5)
                 {
                     float2 target = _Fan > 0.5 ? _SourceS.xy : suv + normalize(float2(_Slant * 0.6, 1)) * 1.5;
                     float occ = 0;
-                    const int N = 32;
+                    const int N = 20;   // was 32; the jitter hides the coarser steps
                     float jitter = frac(sin(dot(floor(suv * 400), float2(12.9898, 78.233))) * 43758.5453);   // breaks up banding
                     for (int s = 1; s <= N; s++)
                     {
@@ -122,7 +128,7 @@ Shader "Oceanus/DepthFX/GodRays"
                     trans = exp(-occ / N * _ShadowDensity);
                     trans *= 1 - 0.35 * SAMPLE_TEXTURE2D_LOD(_ShadowMask, sampler_linear_clamp, suv, 0).r;   // on the object itself
                 }
-                return half4(_Color.rgb, saturate(r * fade * edge * _Intensity * trans + glow * trans));
+                return half4(_Color.rgb, saturate(lit * trans + glow * trans));
             }
             ENDHLSL
         }

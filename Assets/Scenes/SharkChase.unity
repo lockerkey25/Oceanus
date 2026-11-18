@@ -929,7 +929,7 @@ MonoBehaviour:
   seabedHazards: 1
   seabedChance: {x: 0.55, y: 0.85}
   seabedHeight: 0.55
-  seabedNetChance: 0.45
+  seabedNetChance: 0.7
   harmlessDecor: 0
   decorSprites:
   - {fileID: 5908595241948060632, guid: e651c4f5143a3475481bc7cc40f4fda4, type: 3}

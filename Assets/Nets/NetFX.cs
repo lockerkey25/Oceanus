@@ -117,6 +117,25 @@ public class NetStruggleUI : MonoBehaviour
     public static void Hide(NetTrap trap) { if (instance != null && instance.net == trap) instance.net = null; }
     public static void Pulse() { if (instance != null) instance.pulse = 1f; }
 
+    // The same prompt for something that isn't a NetTrap (the Reef's big final net): follows target,
+    // the bar shows fill(). Drawn above that scene's own overlay canvas (sorting order).
+    private Transform customTarget;
+    private System.Func<float> customFill;
+    public static void ShowCustom(Transform target, System.Func<float> fill, int sortingOrder)
+    {
+        NetStruggleUI ui = Get();
+        ui.customTarget = target;
+        ui.customFill = fill;
+        ui.canvas.sortingOrder = sortingOrder;
+    }
+    public static void HideCustom()
+    {
+        if (instance == null) return;
+        instance.customTarget = null;
+        instance.customFill = null;
+        instance.canvas.sortingOrder = 55;
+    }
+
     void Build()
     {
         canvas = UIKit.NewCanvas("Net Struggle Canvas", 55, transform);
@@ -162,12 +181,19 @@ public class NetStruggleUI : MonoBehaviour
     void LateUpdate()
     {
         float dt = Time.unscaledDeltaTime;
-        bool showing = net != null && net.IsHolding;
+        bool custom = customTarget != null;
+        bool showing = custom || (net != null && net.IsHolding);
         alpha = Mathf.MoveTowards(alpha, showing ? 1f : 0f, 6f * dt);
         group.alpha = alpha;
         pulse = Mathf.MoveTowards(pulse, 0f, 5f * dt);
 
-        if (net != null && net.Player != null && net.Player is Object o && o != null)
+        if (custom)
+        {
+            if (ToCanvas(customTarget.position, out Vector2 local)) root.anchoredPosition = local + offset;
+            float fill = customFill != null ? Mathf.Clamp01(customFill()) : 0f;
+            barFillRect.sizeDelta = new Vector2((150f - 6f) * fill, barFillRect.sizeDelta.y);
+        }
+        else if (net != null && net.Player != null && net.Player is Object o && o != null)
         {
             if (ToCanvas(net.Player.transform.position, out Vector2 local)) root.anchoredPosition = local + offset;
             float fill = net.StruggleFraction;

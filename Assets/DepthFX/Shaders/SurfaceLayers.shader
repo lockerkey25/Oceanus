@@ -93,8 +93,10 @@ Shader "Oceanus/DepthFX/SurfaceLayers"
                 float sliceRows = max(1, floor(bandRows / K));
                 float zFar = 1 / _Far;
 
+                // Deep below every slice (most of the screen when the camera is low): skip the slice search.
+                bool pastAll = under && wp.y <= cy + sd / zFar;
                 // Find this pixel's slice: slice k spans from its own line y_k to the next slice's line.
-                [loop] for (int k = 0; k < K; k++)
+                [loop] for (int k = 0; k < K && !pastAll; k++)
                 {
                     float z0 = pow(zFar, k / (float)K), z1 = pow(zFar, (k + 1) / (float)K);
                     float y0 = cy + sd / z0, y1 = cy + sd / z1;          // y0 is nearer the surface line

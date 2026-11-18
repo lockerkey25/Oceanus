@@ -199,6 +199,7 @@ public class CatalogMenu : MonoBehaviour
         iconFrame.gameObject.SetActive(true);
         Sprite pic = known ? Catalog.IconFor(e) : null;
         icon.sprite = pic;
+        icon.color = Catalog.IconTint(e);
         icon.enabled = pic != null;
         title.text = known ? e.title.ToUpperInvariant() : "???";
         category.text = known ? e.category : "UNDISCOVERED";
