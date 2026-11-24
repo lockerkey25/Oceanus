@@ -163,8 +163,14 @@ public class CanisterMenu : MonoBehaviour
     Vector2 lastMouse;
     float radius, height;   // world units, from the screen fractions
 
-    class Band { public float y0, y1, centre, half; public bool title; public int option; public List<Glyph> glyphs = new List<Glyph>(); }
-    class Glyph { public Text t; public float angle, rot, dy, wear = 1f; }
+    class Band { public float y0, y1, centre, half, width; public bool title; public int option; public List<Glyph> glyphs = new List<Glyph>(); }
+    class Glyph { public Text t; public float angle, offset, rot, dy, wear = 1f; }   // offset: from the label's middle, in canvas units
+    float layoutCpu = float.NaN;   // canvas units per world unit the letters were last laid out with
+    // The highlight's extent measured from where the selected letters really are on screen (label-space
+    // degrees), so it always covers the text whatever the first frames did to the layout.
+    float measA0 = float.NaN, measA1 = float.NaN, measPadA, measLeadA; int measSel = -1;
+    [Tooltip("Debug: log the highlight box measurement to the Console.")]
+    public bool logBoxLayout = false;
     class Bubble { public Transform t; public SpriteRenderer r; public float speed, wobble, life; }
 
     // Band layout in "can space": y from -0.5 (bottom) to 0.5 (top).
@@ -224,6 +230,7 @@ public class CanisterMenu : MonoBehaviour
         if (body != null) DepthFX.RemoveOccluder(body);
         MenuAquarium aq = GetComponent<MenuAquarium>();
         if (aq != null) Destroy(aq);
+        measSel = -1; measA0 = measA1 = float.NaN; layoutCpu = float.NaN;
         bigTitle = null; box = null; pointer = null; fish = null; fishImage = null; paintedSelected = -1;
     }
 
@@ -313,6 +320,7 @@ public class CanisterMenu : MonoBehaviour
         float toAngle = Mathf.Rad2Deg / Mathf.Max(0.01f, radius * cpu);   // canvas units of arc -> degrees
         labelToAngle = toAngle;
         b.centre = centre; b.half = total * 0.5f * toAngle;   // where the label sits round the can (for the highlight)
+        b.width = total; layoutCpu = cpu;
 
         {
             float a = centre - total * 0.5f * toAngle;
@@ -329,7 +337,7 @@ public class CanisterMenu : MonoBehaviour
                     Outline o = t.gameObject.AddComponent<Outline>();
                     o.effectColor = new Color(0.03f, 0.09f, 0.19f, 0.9f); o.effectDistance = new Vector2(3f, -3f);
                 }
-                Glyph g = new Glyph { t = t, angle = mid };
+                Glyph g = new Glyph { t = t, angle = mid, offset = (mid - centre) / toAngle };
                 if (!b.title)
                 {
                     Shadow sh = t.gameObject.AddComponent<Shadow>();   // dark edge so pale paint reads on rust
@@ -344,7 +352,26 @@ public class CanisterMenu : MonoBehaviour
         }
     }
 
-    float CanvasUnitsPerWorld() => canvasRect.rect.height / Mathf.Max(0.01f, cam.orthographicSize * 2f);
+    // Canvas units per world unit. Worked out from the CanvasScaler's own settings rather than read from
+    // canvasRect.rect: on the very first frame the scaler hasn't run yet, so the rect is still in raw screen
+    // pixels. That made the labels' spacing (and the highlight box measured from it) come out too narrow on
+    // first entering the menu, until something rebuilt it (going into Options and back).
+    float CanvasUnitsPerWorld()
+    {
+        float pxH = cam.pixelHeight, pxW = cam.pixelWidth, scale = 1f;
+        CanvasScaler sc = canvasRect != null ? canvasRect.GetComponent<CanvasScaler>() : null;
+        if (sc != null && sc.uiScaleMode == CanvasScaler.ScaleMode.ScaleWithScreenSize && sc.screenMatchMode == CanvasScaler.ScreenMatchMode.MatchWidthOrHeight)
+        {
+            float lw = Mathf.Log(pxW / sc.referenceResolution.x, 2f), lh = Mathf.Log(pxH / sc.referenceResolution.y, 2f);
+            scale = Mathf.Pow(2f, Mathf.Lerp(lw, lh, sc.matchWidthOrHeight));
+        }
+        else if (canvasRect != null)
+        {
+            Canvas c = canvasRect.GetComponent<Canvas>();
+            if (c != null) scale = c.scaleFactor;
+        }
+        return pxH / Mathf.Max(0.0001f, scale) / Mathf.Max(0.01f, cam.orthographicSize * 2f);
+    }
 
     SpriteRenderer NewSprite(string name, Sprite s, int order)
     {
@@ -417,7 +444,10 @@ public class CanisterMenu : MonoBehaviour
 
         // Letters round the can --------------------------------------
         float cpu = CanvasUnitsPerWorld();
+        if (!float.IsNaN(layoutCpu) && Mathf.Abs(cpu - layoutCpu) > layoutCpu * 0.002f) Relayout(cpu);
         boxMin = float.MaxValue; boxMax = float.MinValue; boxCenterPerp = 0f; boxCount = 0;
+        float mMin = float.MaxValue, mMax = float.MinValue; int mCount = 0;
+        float worldPerCanvas = canvasRect.lossyScale.x / Mathf.Max(1e-6f, root.lossyScale.x);   // canvas units -> can-local units
         foreach (Band b in bands)
         {
             bool sel = b.option == selected;
@@ -441,6 +471,12 @@ public class CanisterMenu : MonoBehaviour
                     float along = Vector2.Dot(lp, ax);
                     boxMin = Mathf.Min(boxMin, along); boxMax = Mathf.Max(boxMax, along);
                     boxCenterPerp += Vector2.Dot(lp, new Vector2(-ax.y, ax.x)); boxCount++;
+                    // where this letter really is on the can, and how wide it is drawn
+                    float lx = root.InverseTransformPoint(rt.position).x;
+                    float hw = g.t.preferredWidth * 0.5f * selectedScale * worldPerCanvas;
+                    mMin = Mathf.Min(mMin, Mathf.Asin(Mathf.Clamp((lx - hw) / radius, -1f, 1f)) * Mathf.Rad2Deg - spin);
+                    mMax = Mathf.Max(mMax, Mathf.Asin(Mathf.Clamp((lx + hw) / radius, -1f, 1f)) * Mathf.Rad2Deg - spin);
+                    mCount++;
                 }
                 rt.localRotation = root.rotation * Quaternion.Euler(0f, 0f, g.rot);
                 float big = sel ? selectedScale * (1f + 0.025f * Mathf.Sin(now * 4f)) : 1f;   // the selected option is painted bigger and breathes a little
@@ -450,6 +486,25 @@ public class CanisterMenu : MonoBehaviour
                 col.a = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.02f, 0.45f, cos)) * (active || b.title ? 1f : 0.55f)
                         * (b.title ? 1f : (sel ? 1f : 0.78f * g.wear));
                 g.t.color = col;
+            }
+        }
+
+        // Settled on the selected option: take the box from the measured letters (repaint if it moved).
+        if (mCount > 0 && Mathf.Abs(spin + selected * stairStep) < 0.3f)
+        {
+            float toA = Mathf.Rad2Deg / Mathf.Max(0.01f, radius);
+            float padA = paintSize * 0.8f * selectedScale * worldPerCanvas * toA, leadA = paintSize * 1.4f * worldPerCanvas * toA;
+            if (measSel != selected || float.IsNaN(measA0) || Mathf.Abs(mMin - measA0) > 0.35f || Mathf.Abs(mMax - measA1) > 0.35f)
+            {
+                if (logBoxLayout)
+                {
+                    Band lb = bands[selected + 1];
+                    Debug.Log($"CanisterMenu box: measured [{mMin:F2}, {mMax:F2}]  formula [{lb.centre - lb.half:F2}, {lb.centre + lb.half:F2}]  " +
+                              $"cpu {cpu:F2}  canvas {canvasRect.rect.width:F0}x{canvasRect.rect.height:F0} scale {canvasRect.lossyScale.x:F5}  " +
+                              $"cam {cam.pixelWidth}x{cam.pixelHeight} ortho {cam.orthographicSize:F2}  screen {Screen.width}x{Screen.height}  t {Time.unscaledTime - shownAt:F2}s");
+                }
+                measA0 = mMin; measA1 = mMax; measSel = selected; measPadA = padA; measLeadA = leadA;
+                PaintBody();
             }
         }
 
@@ -509,6 +564,7 @@ public class CanisterMenu : MonoBehaviour
         boxAlpha = Mathf.MoveTowards(boxAlpha, active ? 1f : 0f, dt * 6f);
         Band b = bands[selected + 1];
         float aDeg = b.centre - b.half - paintSize * 0.8f * selectedScale * labelToAngle - paintSize * 0.7f * labelToAngle + spin;
+        if (measSel == selected && !float.IsNaN(measA0)) aDeg = measA0 - measPadA - measLeadA * 0.5f + spin;   // in the box's lead, left of the text
         float a = aDeg * Mathf.Deg2Rad, cos = Mathf.Cos(a);
         float yMid = (b.y0 + b.y1) * 0.5f * height, bow = cos * Ell / TexH * height;
         Vector3 world = root.TransformPoint(new Vector3(Mathf.Sin(a) * radius, yMid - bow, 0f));
@@ -714,6 +770,22 @@ public class CanisterMenu : MonoBehaviour
     }
 
     // Colours the can for the current turn: base colour, rust sampled round the cylinder, then shading.
+    // The window changed size since the letters were laid out (in the editor the Game view resizes after
+    // the first frame, e.g. Maximize On Play): the letters keep their size on the canvas but the can's size
+    // on the canvas changed, so re-space them round the can and re-measure the highlight to match.
+    void Relayout(float cpu)
+    {
+        float toAngle = Mathf.Rad2Deg / Mathf.Max(0.01f, radius * cpu);
+        labelToAngle = toAngle;
+        foreach (Band b in bands)
+        {
+            b.half = b.width * 0.5f * toAngle;
+            foreach (Glyph g in b.glyphs) g.angle = b.centre + g.offset * toAngle;
+        }
+        layoutCpu = cpu;
+        paintedSelected = -1;   // repaint the highlight on the can
+    }
+
     void PaintBody()
     {
         if (bodyTex == null) return;
@@ -723,6 +795,7 @@ public class CanisterMenu : MonoBehaviour
         Band hb = hoverBox && selected + 1 < bands.Count ? bands[selected + 1] : null;
         float hLead = paintSize * 1.4f * labelToAngle, hPad = paintSize * 0.8f * selectedScale * labelToAngle;
         float hA0 = hb != null ? hb.centre - hb.half - hPad - hLead : 0f, hA1 = hb != null ? hb.centre + hb.half + hPad : 0f;
+        if (hb != null && measSel == selected && !float.IsNaN(measA0)) { hA0 = measA0 - measPadA - measLeadA; hA1 = measA1 + measPadA; }
         float hBorderA = 1.6f, hBorderV = 1.8f / BodyH;
         Color edge = outlineColor, shell = new Color(0.953f, 0.835f, 0.733f), mouth = new Color(0.69f, 0.56f, 0.42f), pit = new Color(0.29f, 0.10f, 0.05f);   // navy outline 0e2236, sand-coloured shells f3d5bb
         for (int i = 0; i < bodyPx.Length; i++)

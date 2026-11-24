@@ -125,6 +125,11 @@ public class ChaseDirector : MonoBehaviour
     public float netStartSeconds = 6f;
     [Tooltip("Pause and show the NETS! card the first time a net comes on screen.")]
     public bool netTutorial = true;
+    [Tooltip("Introduce nets during the tutorial (right after the dash lesson, before the warm-up lunges) instead of\n" +
+             "Net Start Seconds into the chase. Nets then keep coming from the start of the chase. Off = the old timing.")]
+    public bool netsInTutorial = true;
+    [Tooltip("A food or trash card the tutorial didn't get to shows later, the first time one comes into view.")]
+    public bool lateCards = true;
     public Color netFlashColor = new Color(1f, 0.6f, 0.15f, 1f);
 
     [Header("Ending: Shelter")]
@@ -152,6 +157,9 @@ public class ChaseDirector : MonoBehaviour
     public float biteDamage = 50f;
     [Tooltip("Swimming into the shark when its jaws aren't biting (its body, or the shut mouth): share of the fish's max HP lost. 1 = all of it.")]
     [Range(0f, 1f)] public float touchDamageFraction = 1f;
+    [Tooltip("Playtest fix (\"shark bite is still -100 at times\"): bumping into the shark never costs more than a bite\n" +
+             "(Bite Damage). Off = Touch Damage Fraction alone (1 = the whole HP bar).")]
+    public bool touchCappedAtBite = true;
     [Header("Ending")]
     public string safeText = "ESCAPED!";
     [Tooltip("After the chase: the fish swims out to the right, a bubble wipe covers the screen, and the Reef opens with the OCEANUS title card. Off = plain fade to black.")]
@@ -174,6 +182,9 @@ public class ChaseDirector : MonoBehaviour
     private float distanceStartX;
     private bool showDistance;
     private Transform coral;
+    private bool tutorialRan;
+    private bool foodCardShown, trashCardShown;   // first-time cards (shown when the first one comes into view)
+    private bool lateCardRunning;
     private bool endless;  // started from ENDLESS in the main menu: no tutorial, no shelter, counts distance
     private bool netLessonRunning;
 
@@ -255,11 +266,13 @@ public class ChaseDirector : MonoBehaviour
 
         if (fullTutorial)
         {
+            tutorialRan = true;
             yield return Reveal();
             stage = Stage.Tutorial;
             yield return SwimLesson();
             yield return OpenWater();
             yield return DashLesson();
+            if (netsInTutorial && netTutorial && netStartSeconds > 0f) yield return TutorialNet();
             yield return WarmUp();
             tutorialDone = true;
             pauseAllowed = true;            // the tutorial is over: Esc can pause now
@@ -302,6 +315,19 @@ public class ChaseDirector : MonoBehaviour
                     if (Random.value < Mathf.Lerp(chainLungeChance.x, chainLungeChance.y, d))
                         lungeTimer = Random.Range(0.6f, 1.2f);   // a quick second strike
                 }
+            }
+
+            // A food or trash card the tutorial never got to (none came into view in time): show it
+            // the first time one does. Only in the first-time tutorial run, never in Endless.
+            if (lateCards && !endless && tutorialRan && !lateCardRunning && !netLessonRunning &&
+                (!foodCardShown || !trashCardShown) &&
+                shark.CurrentMode == ChaseShark.Mode.Cruise && NetTrap.Holding == null)
+            {
+                GameObject[] seen;
+                if (!foodCardShown && (seen = OnScreen(player.foodTag)).Length > 0)
+                    StartCoroutine(LateCard(player.foodTag, foodFlashColor, ChaseTutorialUI.Prompt.Food, seen, true));
+                else if (!trashCardShown && (seen = OnScreen(player.trashTag)).Length > 0)
+                    StartCoroutine(LateCard(player.trashTag, trashFlashColor, ChaseTutorialUI.Prompt.Trash, seen, false));
             }
 
             // Fishing nets start coming after a while; the first one gets a card.
@@ -421,32 +447,48 @@ public class ChaseDirector : MonoBehaviour
         speedTarget = tutorialSpeed;
         float start = Time.time;
 
-        // First food, then trash: when each first swims into view, stop and point it out.
+        // Food and trash each get their card the moment the first one swims into view, in whichever order
+        // they turn up (it used to wait for food first, so early trash went by with no card).
         // (If the fish eats one before the card shows, the card still shows, so it can't be missed.)
-        GameObject[] food = null;
-        int foodAtStart = player.foodEaten;
-        for (float until = Time.time + 20f; Time.time < until; )
+        int foodAtStart = player.foodEaten, trashAtStart = player.trashEaten;
+        for (float until = Time.time + 30f; Time.time < until && !(foodCardShown && trashCardShown); )
         {
-            food = OnScreen(player.foodTag);
-            if (food.Length > 0 || player.foodEaten > foodAtStart) break;
+            if (player.IsDead) yield break;
+            if (!foodCardShown)
+            {
+                GameObject[] food = OnScreen(player.foodTag);
+                if (food.Length > 0 || player.foodEaten > foodAtStart)
+                {
+                    foodCardShown = true;
+                    yield return HighlightLesson(player.foodTag, foodFlashColor, ChaseTutorialUI.Prompt.Food, food);
+                    continue;
+                }
+            }
+            if (!trashCardShown)
+            {
+                GameObject[] trash = OnScreen(player.trashTag);
+                if (trash.Length > 0 || player.trashEaten > trashAtStart)
+                {
+                    trashCardShown = true;
+                    yield return HighlightLesson(player.trashTag, trashFlashColor, ChaseTutorialUI.Prompt.Trash, trash);
+                    continue;
+                }
+            }
             yield return null;
         }
-        if (food != null && (food.Length > 0 || player.foodEaten > foodAtStart))
-            yield return HighlightLesson(player.foodTag, foodFlashColor, ChaseTutorialUI.Prompt.Food, food);
-
-        GameObject[] trash = null;
-        int trashAtStart = player.trashEaten;
-        for (float until = Time.time + 20f; Time.time < until; )
-        {
-            trash = OnScreen(player.trashTag);
-            if (trash.Length > 0 || player.trashEaten > trashAtStart) break;
-            yield return null;
-        }
-        if (trash != null && (trash.Length > 0 || player.trashEaten > trashAtStart))
-            yield return HighlightLesson(player.trashTag, trashFlashColor, ChaseTutorialUI.Prompt.Trash, trash);
+        // Anything that never showed up here gets its card later, when the first one comes into view.
 
         float left = openWaterTime - (Time.time - start);
         if (left > 0f) yield return new WaitForSeconds(left);
+    }
+
+    IEnumerator LateCard(string tag, Color flash, ChaseTutorialUI.Prompt card, GameObject[] seen, bool food)
+    {
+        lateCardRunning = true;
+        if (food) foodCardShown = true; else trashCardShown = true;
+        yield return HighlightLesson(tag, flash, card, seen);
+        lungeTimer = Mathf.Max(lungeTimer, 2.5f);   // a moment before the next lunge
+        lateCardRunning = false;
     }
 
     // Like the other lessons: slow to a stop, dim the screen, and flash everything with
@@ -655,6 +697,34 @@ public class ChaseDirector : MonoBehaviour
     }
 
     // ------------------------------------------------------------------ nets
+
+    // The first net comes during the tutorial: one net on its own, the NETS! card when it's on screen,
+    // then a moment to get through it (or struggle free) before the warm-up lunges start.
+    IEnumerator TutorialNet()
+    {
+        speedTarget = tutorialSpeed;
+        level.netsAllowed = true;
+        level.forceNetNext = true;
+        NetTrap net = null;
+        for (float t = 0f; t < 15f && net == null; t += Time.deltaTime)
+        {
+            if (player.IsDead) yield break;
+            net = NetOnScreen();
+            yield return null;
+        }
+        if (net == null) yield break;   // never showed up: the endless-stage card will catch the first one
+        yield return NetLesson(net);
+        // Wait until the fish is past the net (or free of it) before the shark starts again.
+        for (float t = 0f; t < 12f; t += Time.deltaTime)
+        {
+            if (player.IsDead) yield break;
+            bool held = NetTrap.Holding != null;
+            bool behind = net != null && !net.IsTorn && net.transform.position.x > player.transform.position.x - 0.5f;
+            if (!held && !behind) break;
+            yield return null;
+        }
+        for (float t = 0f; t < 1f; t += Time.deltaTime) yield return null;
+    }
 
     // The first net on screen: slow to a stop, dim, flash the net, NETS! card.
     IEnumerator NetLesson(NetTrap net)
@@ -897,13 +967,15 @@ public class ChaseDirector : MonoBehaviour
         if (health != null) health.Damage(biteDamage, "Shark bite");
     }
 
-    // Swimming into the shark (not its open jaws) costs all the fish's HP.
+    // Swimming into the shark (not its open jaws): the same as a bite (Touch Capped At Bite).
     void OnTouchedShark()
     {
         chaseCamera.Shake(0.45f, 0.7f);
         ui.FlashWarning();
         ui.FlashHurt();
-        if (health != null) health.Damage(health.Max * touchDamageFraction, "Shark");
+        float damage = health != null ? health.Max * touchDamageFraction : 0f;
+        if (touchCappedAtBite) damage = Mathf.Min(damage, biteDamage);
+        if (health != null) health.Damage(damage, "Shark bite");
     }
 
     void OnFishDied()

@@ -120,7 +120,7 @@ public class ShelterDecay : MonoBehaviour
     // Scale punch and a burst of crumbs when the coral turns sick.
     IEnumerator Pop()
     {
-        AudioManager.Sfx("coral_break", 0.35f, 0.1f);
+        AudioManager.SfxIfVisible("coral_break", SoundBounds(), 0.35f, 0.1f);   // only heard when on screen
         for (int i = 0; i < 14; i++) SpawnCrumb(0.4f);
         const float time = 0.28f;
         for (float t = 0f; t < time; t += Time.deltaTime)
@@ -235,6 +235,9 @@ public class ShelterDecay : MonoBehaviour
         sr.color = target;
     }
 
+    // Where the coral is, for "is it on screen?" (its sprite, or just its position).
+    Bounds SoundBounds() => sr != null ? sr.bounds : new Bounds(transform.position, Vector3.one);
+
     IEnumerator BreakApart()
     {
         // Stop working as a shelter immediately: prey can't pick it, predators can see through it
@@ -244,7 +247,7 @@ public class ShelterDecay : MonoBehaviour
             c.enabled = false;
         }
 
-        AudioManager.Sfx("coral_break", 0.9f);
+        AudioManager.SfxIfVisible("coral_break", SoundBounds(), 0.9f);   // only heard when on screen
         List<Piece> pieces = CreatePieces();
 
         if (pieces != null)

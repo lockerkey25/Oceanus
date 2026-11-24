@@ -78,7 +78,7 @@ public class ChaseShark : MonoBehaviour
     public bool aimAtFish = true;
     [Tooltip("Playtest fix: during the warning the X keeps following the fish, a little behind it (the same lag as the\n" +
              "shark's height), then locks when the strike starts. Off = the X stays where the fish was when the warning began.")]
-    public bool aimTracksFish = true;
+    public bool aimTracksFish = false;   // off: the reach must not change once the warning starts (dashing used to stretch the lunge)
 
     [Header("Exit")]
     public float exitAcceleration = 9f;

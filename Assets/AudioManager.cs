@@ -436,6 +436,25 @@ public class AudioManager : MonoBehaviour
         return true;
     }
 
+    // Like Sfx, but only if something at these bounds is on screen (inside the main camera's view, plus a
+    // small margin), so sounds from far-off parts of the map (corals breaking elsewhere) aren't heard.
+    public static bool SfxIfVisible(string name, Bounds where, float volume = 1f, float pitchJitter = 0.06f, float minGap = 0.05f, float margin = 0.3f)
+    {
+        if (!IsOnScreen(where, margin)) return false;
+        return Sfx(name, volume, pitchJitter, minGap);
+    }
+
+    public static bool IsOnScreen(Bounds where, float margin = 0.3f)
+    {
+        Camera cam = Camera.main;
+        if (cam == null) return true;   // no camera to judge by: play it
+        float h = cam.orthographic ? cam.orthographicSize : Mathf.Abs(cam.transform.position.z) * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
+        float w = h * cam.aspect;
+        Vector3 c = cam.transform.position;
+        return where.max.x >= c.x - w - margin && where.min.x <= c.x + w + margin &&
+               where.max.y >= c.y - h - margin && where.min.y <= c.y + h + margin;
+    }
+
     // Plays one of several sounds at random (e.g. two eating sounds for variety).
     public static void SfxRandom(float volume, params string[] names)
     {

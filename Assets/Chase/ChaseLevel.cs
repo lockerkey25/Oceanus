@@ -96,6 +96,10 @@ public class ChaseLevel : MonoBehaviour
     [Range(0f, 1f)] public float seabedNetChance = 0.7f;   // was 0.45: more ground nets, so camping the floor for seaweed is risky
     [Tooltip("Share of seaweed that floats in open water instead of growing on the floor (playtest: players stuck to the bottom).")]
     [Range(0f, 1f)] public float floatingFoodChance = 0.55f;
+    [Tooltip("Tutorial (Easy content), once nets are introduced: chance a stretch gets a ghost net on the floor.")]
+    [Range(0f, 1f)] public float easySeabedNetChance = 0.6f;
+    [Tooltip("The tutorial's lesson net is the low net sitting on the floor (gap above), not the one hanging from the surface.")]
+    public bool lowNetForLesson = true;
 
     [Header("Decor (coral on the floor, no collisions)")]
     [Tooltip("Off: only the spiky obstacle corals are placed. The harmless coral that can't be hidden in looked like a hiding spot, so it is gone.")]
@@ -233,7 +237,19 @@ public class ChaseLevel : MonoBehaviour
 
         if (content == Content.Easy)
         {
+            // The tutorial's lesson net (ChaseDirector Nets In Tutorial): a stretch with just the net.
+            if (nets && netsAllowed && forceNetNext)
+            {
+                forceNetNext = false;
+                lastPattern = Pattern.Net;
+                Net((x0 + x1) * 0.5f, lowNetForLesson);   // low, along the floor: the floor isn't a safe lane
+                return;
+            }
             Scatter(x0, x1, Random.Range(1, 3));
+            // Once nets are introduced, ghost nets snag on the floor in the tutorial too, so the fish
+            // doesn't settle on the bottom early on.
+            if (nets && netsAllowed && Random.value < easySeabedNetChance)
+                SeabedNet(Random.Range(x0 + 1f, x1 - 1f));
             if (Random.value < 0.6f) Food(Random.Range(x0 + 0.5f, x1 - 0.5f));
             return;
         }
@@ -337,11 +353,11 @@ public class ChaseLevel : MonoBehaviour
     // ------------------------------------------------------------------ nets
 
     // A net with one gap: hanging from the surface (gap below) or drifting low (gap above).
-    void Net(float x)
+    void Net(float x, bool forceLow = false)
     {
         float floor = FloorY(x) + (seabedHazards ? seabedHeight : 0.2f);
         float water = surfaceY - floor;
-        bool hanging = Random.value < 0.55f;
+        bool hanging = !forceLow && Random.value < 0.55f;
         if (hanging)
         {
             Sprite sprite = NetTrap.LoadSprite("net_panel");
@@ -398,6 +414,16 @@ public class ChaseLevel : MonoBehaviour
     {
         if (nets && netsAllowed && !netAbove && Random.value < seabedNetChance)
         {
+            SeabedNet(x);
+            return;
+        }
+        SeabedTrash(x);
+    }
+
+    // A ghost net caught on the seabed.
+    void SeabedNet(float x)
+    {
+        {
             Sprite sprite = NetTrap.LoadSprite("net_seabed");
             float w = Random.Range(1.4f, 2.0f);
             float scale = w / Mathf.Max(0.01f, sprite.bounds.size.x);
@@ -411,10 +437,12 @@ public class ChaseLevel : MonoBehaviour
             net.bob = 0.01f;
             net.halfSize = new Vector2(sprite.bounds.extents.x * 0.85f, sprite.bounds.extents.y * 0.8f);
             spawned.Add(net.transform);
-            return;
         }
+    }
 
-        // A little pile of trash resting on the floor.
+    // A little pile of trash resting on the floor.
+    void SeabedTrash(float x)
+    {
         int count = Random.Range(2, 4);
         for (int i = 0; i < count; i++)
         {
