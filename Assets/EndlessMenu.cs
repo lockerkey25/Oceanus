@@ -6,6 +6,8 @@ using UnityEngine.UI;
 
 // The ENDLESS screen on the main menu: a map of the stages, left to right. A stage's
 // Endless mode opens once its story stage has been completed once (see Progress).
+// With Story Mode on, the same map is the normal-mode STAGE SELECT: stage 1 is always open,
+// and each later stage opens once the stage before it has been completed (MainMenu makes one).
 //   A / D or Left / Right : choose a stage      S / W : move to BACK and up again
 //   Enter / Space or click : play               Esc / Backspace : back
 // Placeholder boxes for now; art goes in later. Builds its own UI at runtime.
@@ -13,10 +15,12 @@ public class EndlessMenu : MonoBehaviour
 {
     public event Action Closed;
     public event Action<string> RegionChosen;  // the scene name of the stage to play
+    [Tooltip("On: normal-mode stage select (a stage opens when the one before it is completed). Off: Endless mode.")]
+    public bool storyMode;
 
     class Region
     {
-        public string id, name, description, lockedHint;
+        public string id, name, description, lockedHint, storyDescription;
     }
 
     class Box
@@ -35,19 +39,22 @@ public class EndlessMenu : MonoBehaviour
     {
         new Region { id = SceneFlow.Chase, name = "SHARK CHASE",
             description = "Outrun the shark for as long as you can. Your score is the distance you swim.",
+            storyDescription = "Escape the shark.",
             lockedHint = "Escape the shark in the story to unlock this stage." },
         new Region { id = SceneFlow.Game, name = "CORAL REEF",
             description = "Survive the reef while predators hunt and the coral fades.",
+            storyDescription = "Find the canister in the reef.",
             lockedHint = "Finish the Coral Reef in the story to unlock this stage." },
         new Region { id = "Overfishing", name = "OVERFISHING",
             description = "Dive for fish as long as you can. Your score is the distance you fly.",
+            storyDescription = "Fly over the sea as the oil spreads.",
             lockedHint = "Finish the Overfishing story to unlock this stage." },
         new Region { id = "Oceanus", name = "OCEANUS",
             description = "", lockedHint = "" },
     };
 
     private GameObject root;
-    private Text description;
+    private Text description, header;
     private RectTransform backRect;
     private Image backFace;
     private Text backLabel, backArrow;
@@ -77,7 +84,7 @@ public class EndlessMenu : MonoBehaviour
         UIKit.Stretch(UIKit.Image("Dim", rt, new Color(0f, 0f, 0f, 0.6f)).rectTransform);
         Image face = UIKit.Box("Panel", rt, new Vector2(1760f, 840f), Vector2.zero, UIKit.Navy, 8f, out Image border);
 
-        Text header = UIKit.Text("Header", face.rectTransform, "ENDLESS MODE", 44, Color.white);
+        header = UIKit.Text("Header", face.rectTransform, "ENDLESS MODE", 44, Color.white);
         UIKit.Center(header.rectTransform, new Vector2(1000f, 60f), new Vector2(0f, 350f));
 
         // The map: boxes joined by little paths.
@@ -134,7 +141,8 @@ public class EndlessMenu : MonoBehaviour
     public void Open()
     {
         chosen = false;
-        selected = FirstUnlocked();
+        header.text = storyMode ? "SELECT STAGE" : "ENDLESS MODE";
+        selected = storyMode ? LastUnlocked() : FirstUnlocked();
         lastBox = selected;
         shownAt = Time.unscaledTime;
         shakeIndex = -1;
@@ -145,7 +153,7 @@ public class EndlessMenu : MonoBehaviour
         {
             Box b = boxes[i];
             b.built = SceneFlow.CanLoad(b.region.id);
-            b.unlocked = b.built && Progress.EndlessUnlocked(b.region.id);
+            b.unlocked = b.built && IsOpenStage(i);
         }
         for (int i = 0; i < paths.Count; i++)
             paths[i].color = boxes[i + 1].unlocked ? UIKit.Blue : Locked;
@@ -163,13 +171,23 @@ public class EndlessMenu : MonoBehaviour
     // Hides the screen without telling anyone it closed (used when a stage was picked).
     public void Hide() => root.SetActive(false);
 
+    // Endless: a stage opens once its own story stage is completed.
+    // Story: stage 1 is always open; every other stage once the stage before it is completed.
+    bool IsOpenStage(int i) => storyMode ? (i == 0 || Progress.IsCompleted(Regions[i - 1].id))
+                                         : Progress.EndlessUnlocked(Regions[i].id);
+
     int FirstUnlocked()
     {
         for (int i = 0; i < boxes.Count; i++)
-        {
-            bool unlocked = SceneFlow.CanLoad(Regions[i].id) && Progress.EndlessUnlocked(Regions[i].id);
-            if (unlocked) return i;
-        }
+            if (SceneFlow.CanLoad(Regions[i].id) && IsOpenStage(i)) return i;
+        return 0;
+    }
+
+    // Story: start on the furthest stage the player can play.
+    int LastUnlocked()
+    {
+        for (int i = boxes.Count - 1; i >= 0; i--)
+            if (SceneFlow.CanLoad(Regions[i].id) && IsOpenStage(i)) return i;
         return 0;
     }
 
@@ -284,6 +302,7 @@ public class EndlessMenu : MonoBehaviour
 
             if (!b.built) b.status.text = "COMING SOON";
             else if (!b.unlocked) b.status.text = "LOCKED";
+            else if (storyMode) b.status.text = Progress.IsCompleted(b.region.id) ? "CLEAR" : "PLAY";
             else if (b.region.id == SceneFlow.Chase)
             {
                 int best = Progress.BestDistance(b.region.id);
@@ -297,7 +316,11 @@ public class EndlessMenu : MonoBehaviour
 
         if (selected == boxes.Count) { description.text = ""; return; }
         Box s = boxes[selected];
-        description.text = !s.built ? "Coming soon." : (s.unlocked ? s.region.description : s.region.lockedHint);
+        if (storyMode)
+            description.text = !s.built ? "Coming soon." : (s.unlocked ? s.region.storyDescription
+                                                                         : "Finish " + Regions[selected - 1].name + " to unlock.");
+        else
+            description.text = !s.built ? "Coming soon." : (s.unlocked ? s.region.description : s.region.lockedHint);
     }
 
     // The selected box grows a little (it no longer bobs, so it stays level with its path); a locked box shakes when you try to play it.

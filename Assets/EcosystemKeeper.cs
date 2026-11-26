@@ -294,8 +294,8 @@ public class EcosystemKeeper : MonoBehaviour
                 ShelterDecay decay = copy.GetComponent<ShelterDecay>();
                 if (decay != null)
                 {
-                    decay.greyTimeRange = new Vector2(25f, 40f);
-                    decay.breakTimeRange = new Vector2(15f, 25f);
+                    decay.greyTimeRange = new Vector2(17.5f, 28f);   // was 25-40: 30% shorter
+                    decay.breakTimeRange = new Vector2(10.5f, 17.5f);   // was 15-25: 30% shorter
                 }
                 coralTemplates.Add(copy);
             }

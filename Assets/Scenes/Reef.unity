@@ -181,8 +181,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f23f6033139754e74a05999aaf2e0066, type: 3}
   m_Name: 
   m_EditorClassIdentifier: '::'
-  greyTimeRange: {x: 25, y: 40}
-  breakTimeRange: {x: 15, y: 25}
+  greyTimeRange: {x: 17.5, y: 28}
+  breakTimeRange: {x: 10.5, y: 17.5}
   greyColor: {r: 0.55, g: 0.55, b: 0.55, a: 1}
   greyFadeTime: 1.5
   piecesPerSide: 15
@@ -1321,8 +1321,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f23f6033139754e74a05999aaf2e0066, type: 3}
   m_Name: 
   m_EditorClassIdentifier: '::'
-  greyTimeRange: {x: 25, y: 40}
-  breakTimeRange: {x: 15, y: 25}
+  greyTimeRange: {x: 17.5, y: 28}
+  breakTimeRange: {x: 10.5, y: 17.5}
   greyColor: {r: 0.55, g: 0.55, b: 0.55, a: 1}
   greyFadeTime: 1.5
   piecesPerSide: 15
@@ -2562,7 +2562,7 @@ Transform:
   m_GameObject: {fileID: 197413485}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -20.939728, y: 1.5229044, z: -10}
+  m_LocalPosition: {x: -50, y: 1.5229044, z: -10}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -5612,7 +5612,7 @@ Transform:
   m_GameObject: {fileID: 519420028}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -20.939728, y: 1.5229044, z: -10}
+  m_LocalPosition: {x: -50, y: 1.5229044, z: -10}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -13414,8 +13414,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f23f6033139754e74a05999aaf2e0066, type: 3}
   m_Name: 
   m_EditorClassIdentifier: '::'
-  greyTimeRange: {x: 25, y: 40}
-  breakTimeRange: {x: 15, y: 25}
+  greyTimeRange: {x: 17.5, y: 28}
+  breakTimeRange: {x: 10.5, y: 17.5}
   greyColor: {r: 0.55, g: 0.55, b: 0.55, a: 1}
   greyFadeTime: 1.5
   piecesPerSide: 15
@@ -13460,8 +13460,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f23f6033139754e74a05999aaf2e0066, type: 3}
   m_Name: 
   m_EditorClassIdentifier: '::'
-  greyTimeRange: {x: 25, y: 40}
-  breakTimeRange: {x: 15, y: 25}
+  greyTimeRange: {x: 17.5, y: 28}
+  breakTimeRange: {x: 10.5, y: 17.5}
   greyColor: {r: 0.55, g: 0.55, b: 0.55, a: 1}
   greyFadeTime: 1.5
   piecesPerSide: 15
@@ -15326,8 +15326,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f23f6033139754e74a05999aaf2e0066, type: 3}
   m_Name: 
   m_EditorClassIdentifier: '::'
-  greyTimeRange: {x: 25, y: 40}
-  breakTimeRange: {x: 15, y: 25}
+  greyTimeRange: {x: 17.5, y: 28}
+  breakTimeRange: {x: 10.5, y: 17.5}
   greyColor: {r: 0.55, g: 0.55, b: 0.55, a: 1}
   greyFadeTime: 1.5
   piecesPerSide: 15
@@ -17048,8 +17048,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f23f6033139754e74a05999aaf2e0066, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ShelterDecay
-  greyTimeRange: {x: 25, y: 40}
-  breakTimeRange: {x: 15, y: 25}
+  greyTimeRange: {x: 17.5, y: 28}
+  breakTimeRange: {x: 10.5, y: 17.5}
   greyColor: {r: 0.55, g: 0.55, b: 0.55, a: 1}
   greyFadeTime: 1.5
   piecesPerSide: 15
@@ -21286,7 +21286,7 @@ Transform:
   m_GameObject: {fileID: 2059976628}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -20.939728, y: 1.5229044, z: 0}
+  m_LocalPosition: {x: -50, y: 1.5229044, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []

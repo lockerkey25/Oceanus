@@ -25,7 +25,7 @@ public class TitleCardSequence : MonoBehaviour
     [Header("Fish drop point")]
     [Tooltip("The fish is placed here (X) when the title card plays, so the camera lands inside the map instead of past its left edge. Y is kept.")]
     public bool moveFishToDrop = true;
-    public float dropX = -14.5f;
+    public float dropX = -50f;   // was -14.5: start at the left end, where the seafloor is in view
     [Header("Camera")]
     [Tooltip("Height of the camera at the start, up in the sky (world units).")]
     public float skyY = 8f;

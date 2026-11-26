@@ -157,9 +157,9 @@ public class ChaseDirector : MonoBehaviour
     public float biteDamage = 50f;
     [Tooltip("Swimming into the shark when its jaws aren't biting (its body, or the shut mouth): share of the fish's max HP lost. 1 = all of it.")]
     [Range(0f, 1f)] public float touchDamageFraction = 1f;
-    [Tooltip("Playtest fix (\"shark bite is still -100 at times\"): bumping into the shark never costs more than a bite\n" +
-             "(Bite Damage). Off = Touch Damage Fraction alone (1 = the whole HP bar).")]
-    public bool touchCappedAtBite = true;
+    [Tooltip("On: bumping into the shark never costs more than a bite (Bite Damage). Off = Touch Damage Fraction alone (1 = the whole HP bar).\n" +
+             "LOCKED BY BRUCE: keep this OFF. Touching the shark = 100% damage; only the open-jaw bite is 50.")]
+    public bool touchCappedAtBite = false;   // locked off by Bruce: touch = 100%, bite = 50
     [Header("Ending")]
     public string safeText = "ESCAPED!";
     [Tooltip("After the chase: the fish swims out to the right, a bubble wipe covers the screen, and the Reef opens with the OCEANUS title card. Off = plain fade to black.")]
@@ -713,6 +713,9 @@ public class ChaseDirector : MonoBehaviour
             yield return null;
         }
         if (net == null) yield break;   // never showed up: the endless-stage card will catch the first one
+        // Caught in this first net (not dashing through it): slow motion while the fish struggles free.
+        NetTrap lessonNet = level.LessonNet != null ? level.LessonNet : net;
+        if (lessonNet != null) lessonNet.Caught += OnFirstNetCaught;
         yield return NetLesson(net);
         // Wait until the fish is past the net (or free of it) before the shark starts again.
         for (float t = 0f; t < 12f; t += Time.deltaTime)
@@ -724,6 +727,30 @@ public class ChaseDirector : MonoBehaviour
             yield return null;
         }
         for (float t = 0f; t < 1f; t += Time.deltaTime) yield return null;
+    }
+
+    [Tooltip("Time scale while the fish is held in the tutorial's first net (like the dash lesson's slow motion). First net only.")]
+    [Range(0.05f, 1f)] public float firstNetSlow = 0.3f;
+
+    // Only the first net, only when it catches the fish (dashing through it never calls this).
+    void OnFirstNetCaught(NetTrap net)
+    {
+        net.Caught -= OnFirstNetCaught;   // once
+        if (stage == Stage.Over || endless) return;
+        StartCoroutine(FirstNetSlowMo(net));
+    }
+
+    IEnumerator FirstNetSlowMo(NetTrap net)
+    {
+        chaseCamera.size = promptZoom;
+        yield return SlowTo(firstNetSlow, 0.2f);
+        while (net != null && net.IsHolding && !player.IsDead && stage != Stage.Over)
+        {
+            if (Time.timeScale > 0f) Time.timeScale = firstNetSlow;   // keep it slow (a card may pause and restore)
+            yield return null;
+        }
+        chaseCamera.size = chaseZoom;
+        if (stage != Stage.Over && !player.IsDead) yield return SlowTo(1f, 0.25f);
     }
 
     // The first net on screen: slow to a stop, dim, flash the net, NETS! card.

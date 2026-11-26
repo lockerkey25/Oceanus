@@ -5446,7 +5446,7 @@ MonoBehaviour:
   doubleDash: 1
   doubleDashWindow: 0.6
   dashBufferTime: 0.25
-  verticalDashForward: 0.9
+  verticalDashForward: 0.35
 --- !u!1 &2083150143
 GameObject:
   m_ObjectHideFlags: 0

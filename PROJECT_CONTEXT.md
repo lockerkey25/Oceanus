@@ -4,6 +4,39 @@ Read this first. It covers what the game is, how the code is organised, the deci
 
 ---
 
+## 0. LOCKED: decided by the user, do not change or "fix"
+
+These were asked for directly by the user, sometimes more than once after they were undone. Do not change them, add a setting that overrides them by default, or reintroduce the old behaviour. If a playtest seems to argue against one, ask the user first.
+
+**Shark chase**
+- **Touching the shark = 100% damage.** Swimming into its body or shut mouth (`ChaseShark.Touched` → `ChaseDirector.OnTouchedShark`, `touchDamageFraction` 1). `touchCappedAtBite` must stay **off**.
+- **The open-jaw bite = 50 damage** (`ChaseDirector.biteDamage` 50, also saved in `SharkChase.unity`).
+- **The lunge reach never grows after the warning starts.** It is locked when the telegraph begins (`ChaseShark.lockedReach`, `StartLunge`), for every lunge including the tutorial warm-ups. Only the guided lunges with `trackDuringSurge` (dash lesson, coral ending) follow the fish. `aimTracksFish` must stay **off**: it made the X follow the fish during the warning, so a dash stretched the lunge.
+- **The lunge X marks where the jaws actually stop**, warm-up lunges included (they stop short of the fish, and so does their X). `MarkerShift()` returns 0; do not move the warm-up X onto the fish.
+
+- **The tutorial's first net fills the water from surface to floor** (`ChaseLevel.fullHeightLessonNet`, `WallNet`): the player must dash through it or get caught.
+- **Slow motion only when caught in that first net** (`ChaseDirector.OnFirstNetCaught`, `firstNetSlow` 0.3, zooms in like the dash lesson). Dashing through it never triggers it; later nets never do.
+
+**Bird stage (Overfishing)**
+- The bird **floats on the water surface when it dies** (`BirdController`, `deadFloatOffset`, `deadFloatAngle`); it does not sink.
+- **More oil on the bird = it flies clearly lower** (`BirdStage.maxHeightLoss` 2.6, `heightLossCurve` 0.6, `minAboveWater` 0.8).
+
+**Reef**
+- The net finale also triggers near the **right edge of the map**, whatever the distance swum (`NetFinale.rightEdgeTrigger` 4).
+- Coral-breaking sounds play **only when that coral is on screen** (`AudioManager.SfxIfVisible`, used by `ShelterDecay`).
+
+- The fish **starts at the left end of the map** (x -50), where the seafloor shows on screen (`Reef.unity` player position and `TitleCardSequence.dropX`).
+
+- **No canister marker or distance in Endless mode** (`CanisterGoal` is not created when `SceneFlow.Endless`).
+
+**Main menu**
+- **Normal-mode stage select:** once stage 1 (Shark Chase) is completed, START GAME opens a SELECT STAGE map (same screen as Endless, `EndlessMenu.storyMode`). Stage 1 is always open; each later stage opens only when the stage before it is completed (`Progress.IsCompleted`). A first-time player still goes straight into the intro. Picking the Reef plays its title card (`SceneFlow.StartStoryAt`).
+
+**Canister main menu**
+- The highlight box is sized from the letters' measured on-screen position (`CanisterMenu`, `measA0`/`measA1`); it was too short on first entry. Keep the measurement.
+
+---
+
 ## 1. The project in one paragraph
 
 **Oceanus** is a 2D pixel-art ocean game made in **Unity 6 (6000.6.2f1), URP 2D**, for a class project by two people (the user is a Unity beginner; a classmate also edits files). The player is a butterflyfish. The game is about ocean harm: plastic, hunger, predators, overfishing and coral decline. Stages: **1 Shark Chase**, **2 Coral Reef**, **3 Overfishing** (pelican, not built), **4 Oceanus boss** (a goddess; the canister the player seeks is in her heart, not built). The game is a class project and an alpha demo has been shown; a first playtest has been run.
@@ -101,13 +134,13 @@ Each one finds what it needs in `Awake` (`FindAnyObjectByType<PlayerMovement>()`
 - `HungerIndicator`: thin pixel-block bar under the HP bar (follows it), fish-skeleton icon, outline, "HUNGRY!" warning near an empty bar; shows a one-time pausing **tutorial card** the first time it drains (per play session).
 
 ### Shark Chase (`Assets/Chase/`)
-- `ChaseDirector`: the stage script. Order: Reveal (shark charges in) → SwimLesson (WASD card) → OpenWater (food and trash lessons) → DashLesson → endless phase with scheduled lunges → after `shelterTime` (20 s) a shelter coral appears → cutscene (fish hides, shark gives up, "ESCAPED!") → swim-out + bubble wipe → Reef. Easy-start knobs: `calmStartSeconds` 5, `easeInSeconds` 100, `earlyLungeSpacing`, `earlyTelegraphBonus`, `earlySpeedScale`, `lungeFrequency` 2.4, `rampSpeedUp` 1.6, `chainLungeChance` (0.15 to 0.45). `biteDamageFraction` is currently **1** (shark bite = death). `PauseAllowed` becomes true after the dash lesson. Chase music: `AudioManager.PlayChaseMusic()` at "SWIM!", faded out when the fish hides or dies.
-- `ChaseShark`: lunge phases Telegraph, Surge, Hold, Retreat. **Only an open mouth kills** (body/closed mouth are safe). If a bite doesn't kill, `Recoil()` (backs off, `recoilSeconds` 2.2 s lock). Pixel-art lunge marker (dashes + X, `markerPixel` 0.03).
+- `ChaseDirector`: the stage script. Order: Reveal (shark charges in) → SwimLesson (WASD card) → OpenWater (food and trash lessons) → DashLesson → endless phase with scheduled lunges → after `shelterTime` (20 s) a shelter coral appears → cutscene (fish hides, shark gives up, "ESCAPED!") → swim-out + bubble wipe → Reef. Easy-start knobs: `calmStartSeconds` 5, `easeInSeconds` 100, `earlyLungeSpacing`, `earlyTelegraphBonus`, `earlySpeedScale`, `lungeFrequency` 2.4, `rampSpeedUp` 1.6, `chainLungeChance` (0.15 to 0.45). Shark damage: open-jaw bite = `biteDamage` **50**; touching the shark's body or shut mouth = **100%** (`touchDamageFraction` 1). See section 0. `PauseAllowed` becomes true after the dash lesson. Chase music: `AudioManager.PlayChaseMusic()` at "SWIM!", faded out when the fish hides or dies.
+- `ChaseShark`: lunge phases Telegraph, Surge, Hold, Retreat. The open mouth bites (50 damage); touching the body or shut mouth costs 100% HP (section 0). If a bite doesn't kill, `Recoil()` (backs off, `recoilSeconds` 2.2 s lock). Pixel-art lunge marker (dashes + X, `markerPixel` 0.03).
 - `ChaseCamera`, `ChaseLevel` (scrolling floor, trash/food patterns, decor; harmless decor is off, sand mounds are off via `sandMounds`), `ChaseSandMound` (generated sand bumps, disabled), `ChaseTutorialUI` (cards, letterbox, fades, red edge flash and danger vignette; **keep the smooth fade, the user rejected a pixelated version**), `ContinueIndicator` (ENTER mark and `Pressed()`), `FlashHighlight` (blinks tagged objects in lessons; ignores objects named "Outline"), `CoralGlow` (halo + sparkles on the shelter coral), `SpeedBubbles`, `TrashSinker`, `ParallaxLoop`, `ParallaxScatter`.
 - Tutorial card texts are short on purpose: "Press SPACE to dash." etc. Their values are serialized in `SharkChase.unity` (edit both script default and scene).
 
 ### Coral Reef
-- Map: `Assets/ReefMaze/` generated art (rock, decor with painted corals, back) + `ReefMaze_Colliders.json`, built by `Editor/ReefMazeSetup.cs`. Camera bounds object `CameraBounds` (about x -23..23, y -21..11). Player start near (-20.9, 1.5); title card drops the fish at `dropX` -14.5. Sky tiles up to y about 11; water level 3.095.
+- Map: `Assets/ReefMaze/` generated art (rock, decor with painted corals, back) + `ReefMaze_Colliders.json`, built by `Editor/ReefMazeSetup.cs`. Camera bounds object `CameraBounds` (about x -23..23, y -21..11). Player start (-50, 1.5) at the left end, where the seafloor is in view (scene position and `TitleCardSequence.dropX` -50; the camera clamps to x about -51 there). Map now spans about x -56.4..53.4. Sky tiles up to y about 11; water level 3.095.
 - `EcosystemKeeper`: spawns hiding corals (15), predators, prey; predators keep `minPredatorDistanceFromPlayer` 7. `Pred` / `Prey`: wander freely (`limitWander` off), prey flees to shelters; **predator bite = `biteDamageFraction` 0.6 of max HP**, then it leaves the player alone for `biteCooldown` 3.5 s; predators never enter hiding corals (`ShelterZones`), `ItemSpawner` never places trash inside them.
 - `ShelterDecay` (classmate's, extended): hiding coral fades to grey, then shatters. Added: gradual colour drift, pop + crumbs at the turn, shrink + edge crumbling + flicker, small remaining-life bar when the fish is near.
 - `ReefTutorial`: pausing cards for predators and microplastics ("Will chase you. Hide in coral reefs." / "Decreases HP."). Uses `FlashHighlight`.
@@ -140,7 +173,7 @@ Each one finds what it needs in `Awake` (`FindAnyObjectByType<PlayerMovement>()`
 
 - Reef cannot be "won"; it ends in a net (distance-based, not timer-based). Transition stage 1 to 2 should feel continuous (map changes planned).
 - **Food heals AND refills hunger.** Hunger drain is not slowed (slowing "defeats the picture"); it is shown instead. Hunger bar sits under the HP bar, light colours, pixel blocks, with the fish-bone icon and a dark outline.
-- Shark: mouth-only kills; frequent lunges; easy but not empty start. Red range marker is pixel art; the screen-edge red fade is smooth (keep).
+- Shark: bite 50, touch 100% (section 0); lunge reach fixed once the warning starts; frequent lunges; easy but not empty start. Red range marker is pixel art; the screen-edge red fade is smooth (keep).
 - Corals are a safe space: predators stay out, no trash is spawned in them, nothing damages in stage 2.
 - Pickup readability: green outline food, red outline trash, microplastics only slightly more visible.
 - Tutorials teach by showing (pause, dim, flash), with minimal words. Key lessons continue only on the taught key (WASD for swim, Space for dash).
@@ -250,7 +283,8 @@ Last result: **0 errors** (about 85 C# files). It does not compile shaders, run 
 - Prefer runtime-built, self-contained components; mention any `.meta` files and scene reloads.
 - After every change: run the compile harness, then tell the user plainly what is untested.
 - Keep UI text tiny, keep the pixel/blue look, add juice, and ask before big design choices.
-- Do not undo user-approved choices (smooth red edge flash, microplastics unchanged, no coral damage in stage 2, shark bite instant death unless the user changes it).
+- Do not undo user-approved choices (smooth red edge flash, microplastics unchanged, no coral damage in stage 2, and everything in section 0).
+- **Whenever you finish a change, add it to the change log at the end of this file** (date, what, where), and add anything the user insists on to section 0.
 
 ## Stage 3: Overfishing (bird)
 - Scene `Overfishing` (`SceneFlow.Bird`), made by `Oceanus > Create Bird Stage (Overfishing)` (camera + Global Light 2D only). `Assets/Bird/BirdStage.cs` builds the rest at run time: camera scroll, sky, water, depth gradient, oil surface, bird, fish, HUD, ending.
@@ -260,3 +294,36 @@ Last result: **0 errors** (about 85 C# files). It does not compile shaders, run 
 - `NetFinale` ends with a placeholder line and a bubble wipe into this stage.
 - `HungerIndicator` and `PauseMenu` are created by `BirdStage` itself (not by their sceneLoaded hooks), so the bird exists first.
 - Dev: `Oceanus > Dev > Start Bird Stage`, `Bird Stage Starts Near The End`, `Reef Net Comes Quickly`.
+
+---
+
+## Change log (newest last)
+
+Kept by both assistants. One line per change: date, what changed, where. Anything the user insisted on also goes in section 0.
+
+- 2026-11-17 Canister menu: stair-step labels, rust, lid turning with the can, labels behind the swimming fish (`CanisterMenu`, `AbyssalBackdrop`).
+- 2026-11-17 Reef map extended to the right with a natural slope (`Tools/ReefMaze/extend_right.py`, new tile column `_2_0`, `ReefMaze_Colliders.json`, `ReefCorals.json`).
+- 2026-11-17 Canister quest marker pinned at about 25% from the bottom right (`CanisterGoal.reefPinned`, `reefPinnedHeight`).
+- 2026-11-17 Net finale also triggers near the right map edge (`NetFinale.rightEdgeTrigger`).
+- 2026-11-17 Shark: lunge reach locked at the warning for all lunges; touching the shark costs 100% (`ChaseShark`, `ChaseDirector.touchDamageFraction`).
+- 2026-11-17 Catalogue: item text moved below the picture (`CatalogMenu`, body at (225,-160), 900x440).
+- 2026-11-17 Bird stage: progress bar with a mini bird (since redesigned by the classmate into the top oil track); dead bird floats on the surface; oil makes the bird fly lower (`BirdStage`, `BirdController`).
+- 2026-11-19 Canister menu: highlight box measured from the real letters, re-layout on window resize (`CanisterMenu`).
+- 2026-11-19 `ChaseShark.aimTracksFish` default off (it let dashes stretch the lunge).
+- 2026-11-19 Coral-break sound only when on screen (`AudioManager.SfxIfVisible`, `ShelterDecay`).
+- 2026-11-19 Turtle sprite added: `Assets/boss/turtle.png` (69x37, Point filter, 40 PPU).
+- 2026-11-25 `ChaseDirector.touchCappedAtBite` default off: touch = 100%, bite = 50 (user decision, section 0).
+- 2026-11-25 Warm-up lunge X shows where the jaws actually stop, not on the fish (`ChaseShark.MarkerShift` returns 0).
+- 2026-11-25 Added section 0 (locked decisions) and this change log.
+- 2026-11-25 Reef start moved to the left end, x -50, so the seafloor is on screen (`Reef.unity` player + both camera positions, `TitleCardSequence.dropX` -50, was -14.5).
+- 2026-11-25 Pause menu: option text centred in each bar, the > arrow stays at the left (`PauseMenu`).
+- 2026-11-25 Vertical dashes: an upward dash is only halved near the surface, not everywhere underwater (`controls.cs`, as `playermovement_chase.cs` already did); chase `verticalDashForward` 0.9 -> 0.35 so up/down dashes really go up/down (script + `SharkChase.unity`).
+- 2026-11-25 Normal-mode stage select: `EndlessMenu.storyMode` (SELECT STAGE, CLEAR/PLAY/LOCKED), made by `MainMenu` (`stageMenu`) and opened by START GAME once the Shark Chase is completed; `SceneFlow.StartStoryAt(stage)` starts a story stage directly.
+- 2026-11-25 Distance numbers scaled for display: Reef canister marker x30 (`CanisterGoal.reefMetresPerUnit`, start reads ~6000 m); bird distance x11.1 (`BirdStage.metresPerUnit`, full story flight ~5000 m, endless score/best). Gameplay distances unchanged.
+- 2026-11-25 Reef canister distance back to 1 m per unit (real swim speed); the canister goal moved to (5950, -24) so the start reads ~6000 m (`CanisterGoal.reefGoal`).
+- 2026-11-25 Canister quest marker and its distance removed from Endless mode, chase and Reef (`CanisterGoal.OnSceneLoaded`).
+- 2026-11-25 Reef death: the dead fish floats up at one steady slow speed at any depth (`PlayerMovement.deathRiseSpeed` 0.9 u/s in `controls.cs`; was "reach the surface in 1.3 s from any depth").
+- 2026-11-25 Reef death rise 1.2 u/s; the game over menu opens when the dead fish reaches the surface or after 5 s, whichever is first (`GameOverMenu.maxFloatWait`, `PlayerMovement.DeathFloatDone`). Other stages keep `menuDelay`.
+- 2026-11-25 Shark chase tutorial: first net is a full-height wall net (`ChaseLevel.WallNet`, `LessonNet`); getting caught in it (not dashing through) slows time to 0.3 and zooms in until the fish breaks free (`ChaseDirector.OnFirstNetCaught`, `FirstNetSlowMo`).
+- 2026-11-25 Tutorial wall net 60% thinner (`ChaseLevel.lessonNetWidth` 0.4, width only; floats keep their shape).
+- 2026-11-25 Reef coral decay timers 30% shorter: grey after 17.5-28 s (was 25-40), break 10.5-17.5 s later (was 15-25) (`ShelterDecay` defaults, `EcosystemKeeper` templates, `Editor/ReefFixesSetup`, all 6 corals in `Reef.unity`).

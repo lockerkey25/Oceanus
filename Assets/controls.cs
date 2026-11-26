@@ -27,9 +27,10 @@ public class PlayerMovement : MonoBehaviour, IDashCooldown, INetCatchable  // NE
     public string deathTrigger = "Die";
     [Tooltip("Seconds it takes to roll over belly-up.")]
     public float deathRollTime = 0.6f;
-    [Tooltip("Seconds the dead fish takes to float to the surface, from any depth. " +
-             "The game over menu waits a little longer than this.")]
+    [Tooltip("Not used any more: the rise now goes at Death Rise Speed.")]
     public float deathFloatTime = 1.3f;
+    [Tooltip("How fast the dead fish floats up to the surface (world units per second), the same at any depth.")]
+    public float deathRiseSpeed = 1.2f;
 
     [Header("Trash")]
     public string trashTag = "Trash";
@@ -103,6 +104,8 @@ public class PlayerMovement : MonoBehaviour, IDashCooldown, INetCatchable  // NE
     private float deathTimer;
     private float deathStartTilt;
     private float deathStartY;
+    // True once the dead fish has reached the surface (or is stuck under rock). The game over menu waits for it.
+    public bool DeathFloatDone { get; private set; }
     private float deathRadius;      // body size for wall checks, measured before the roll shrinks the collider
     private bool deathBlocked;      // the body hit rock on the way up: it stays put and bobs
     private bool wasAirborne;
@@ -305,9 +308,10 @@ public class PlayerMovement : MonoBehaviour, IDashCooldown, INetCatchable  // NE
                 // Underwater: full-speed dash in the (possibly steered) direction.
                 velocity = dashDirection * dashSpeed;
 
-                // If gravity is on, tame the upward part of the dash so breaching
-                // the surface doesn't rocket the fish sky-high.
-                if (enableGravityAboveWater && velocity.y > 0f)
+                // If gravity is on, tame the upward part of the dash so breaching the surface doesn't
+                // rocket the fish sky-high, but only close to the surface. Deeper down, an upward dash
+                // was cut in half too, which made it no faster than swimming (no visible dash).
+                if (enableGravityAboveWater && velocity.y > 0f && basePosition.y > surfaceY - 0.8f)
                     velocity.y *= airDashUpwardScale;
             }
             dashTimer -= Time.deltaTime;
@@ -463,13 +467,15 @@ public class PlayerMovement : MonoBehaviour, IDashCooldown, INetCatchable  // NE
         float tilt = Mathf.LerpAngle(deathStartTilt, 0f, t);
         transform.rotation = Quaternion.Euler(roll, 0f, tilt);
 
-        // Drift to the surface in deathFloatTime from any depth: quick at first, then
-        // easing gently into place (rises if below it, sinks if it died mid-leap above it)
-        float k = deathFloatTime > 0f ? Mathf.Clamp01(deathTimer / deathFloatTime) : 1f;
-        float rise = 1f - (1f - k) * (1f - k) * (1f - k);
+        // Drift to the surface at one steady, slow speed (Death Rise Speed), however deep it died:
+        // a deep fish takes longer, it doesn't rush. It only eases off over the last bit so it settles
+        // softly (rises if below the surface, sinks if it died mid-leap above it).
         // The target is the moving wave, so once it arrives the body bobs on the waves.
         float surfaceY = WaterSurface.SurfaceY(basePosition.x, waterLevelY);
-        float newY = Mathf.Lerp(deathStartY, surfaceY, rise);
+        float gap = surfaceY - basePosition.y;
+        float pace = deathRiseSpeed * Mathf.Clamp(Mathf.Abs(gap) / 0.4f, 0.25f, 1f);
+        float newY = Mathf.MoveTowards(basePosition.y, surfaceY, pace * Time.deltaTime);
+        if (Mathf.Abs(surfaceY - newY) < 0.03f || deathBlocked) DeathFloatDone = true;
         // Rolling belly-up squashes the collider flat for a moment, which used to shrink the wall check
         // to almost nothing and let the body slip into rock. Use the size measured at the moment of death,
         // and if rock is in the way, stay where it stopped instead of pushing against it.

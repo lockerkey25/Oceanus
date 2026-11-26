@@ -391,7 +391,7 @@ public class PlayerMovement_chase : MonoBehaviour, IDashCooldown, INetCatchable
     }
 
     [Tooltip("A dash while holding only up/down also goes this much forward (0 = straight up/down).")]
-    public float verticalDashForward = 0.9f;
+    public float verticalDashForward = 0.35f;   // was 0.9: the dash went mostly forward, so up/down dashes barely moved up/down
 
     // Keeps the fish within the left part of the screen unless it's dashing
     void ApplyScreenLimit(float previousX)

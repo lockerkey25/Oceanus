@@ -45,6 +45,8 @@ public class GameOverMenu : MonoBehaviour
     [Tooltip("Seconds between death and the menu, so the fish can roll belly up and float " +
              "to the surface first. Keep it a little longer than Death Float Time on the fish.")]
     public float menuDelay = 1.6f;
+    [Tooltip("Reef: the menu opens when the dead fish reaches the surface, or after this many seconds, whichever comes first.")]
+    public float maxFloatWait = 5f;
 
     [Header("Feel")]
     public float fadeInTime = 0.5f;
@@ -108,7 +110,16 @@ public class GameOverMenu : MonoBehaviour
     IEnumerator DeathSequence()
     {
         dying = true;
-        if (menuDelay > 0f) yield return new WaitForSeconds(menuDelay);
+        PlayerMovement reefFish = health != null ? health.GetComponent<PlayerMovement>() : null;
+        if (reefFish != null)
+        {
+            // Reef: wait until the fish has floated up to the surface, or Max Float Wait, whichever is first
+            // (but at least long enough for it to roll belly up).
+            float minWait = Mathf.Max(0f, reefFish.deathRollTime);
+            for (float t = 0f; t < maxFloatWait && !(reefFish.DeathFloatDone && t >= minWait); t += Time.deltaTime)
+                yield return null;
+        }
+        else if (menuDelay > 0f) yield return new WaitForSeconds(menuDelay);
         Open();
     }
 

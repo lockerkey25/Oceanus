@@ -8,9 +8,9 @@ public class ShelterDecay : MonoBehaviour
 {
     [Header("Timers (seconds)")]
     [Tooltip("Random wait before the shelter turns grey (min, max).")]
-    public Vector2 greyTimeRange = new Vector2(25f, 40f);
+    public Vector2 greyTimeRange = new Vector2(17.5f, 28f);   // was 25-40: 30% shorter
     [Tooltip("Random wait after turning grey before it breaks (min, max).")]
-    public Vector2 breakTimeRange = new Vector2(15f, 25f);
+    public Vector2 breakTimeRange = new Vector2(10.5f, 17.5f);   // was 15-25: 30% shorter
 
     [Header("Grey Stage")]
     public Color greyColor = new Color(0.55f, 0.55f, 0.55f, 1f);

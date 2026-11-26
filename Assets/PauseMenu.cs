@@ -90,9 +90,8 @@ public class PauseMenu : MonoBehaviour
             r.arrow = UIKit.Text("Arrow", rowFace.rectTransform, ">", 26, Color.black, TextAnchor.MiddleLeft);
             UIKit.Stretch(r.arrow.rectTransform);
             r.arrow.rectTransform.offsetMin = new Vector2(18f, 0f);
-            r.label = UIKit.Text("Label", rowFace.rectTransform, names[i], 28, Color.black, TextAnchor.MiddleLeft);
-            UIKit.Stretch(r.label.rectTransform);
-            r.label.rectTransform.offsetMin = new Vector2(58f, 0f);
+            r.label = UIKit.Text("Label", rowFace.rectTransform, names[i], 28, Color.black, TextAnchor.MiddleCenter);
+            UIKit.Stretch(r.label.rectTransform);   // centred in the bar; the > arrow stays at the left
             if (r.kind == Kind.Music || r.kind == Kind.Sound)
             {
                 r.blocks = new Image[Steps];

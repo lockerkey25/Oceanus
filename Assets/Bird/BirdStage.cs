@@ -34,6 +34,8 @@ public class BirdStage : MonoBehaviour
     [Header("Story / endless")]
     [Tooltip("Story: how far (metres) you fly before the whole sea is oil.")]
     public float storyMeters = 450f;   // was 700: playtest said the bird stage was far too long
+    [Tooltip("Shown metres per world unit flown. 11.1 makes the whole story flight (Story Meters) read about 5000 m.")]
+    public float metresPerUnit = 11.1f;
     [Tooltip("Endless: the most the sea is covered, however far you fly.")]
     public float endlessCap = 0.9f;
     [Tooltip("Endless: how quickly coverage approaches the cap (metres).")]
@@ -1087,7 +1089,7 @@ public class BirdStage : MonoBehaviour
     {
         yield return new WaitForSecondsRealtime(1.6f);
         AudioManager.Sfx("lose_level", 0.9f, 0f);
-        int metres = Mathf.RoundToInt(Mathf.Max(0f, camX - startX));
+        int metres = Mathf.RoundToInt(Mathf.Max(0f, camX - startX) * metresPerUnit);
         int oldBest = Progress.BestDistance(SceneFlow.Bird);
         bool record = !story && Progress.SubmitDistance(SceneFlow.Bird, metres);
         Canvas c = UIKit.NewCanvas("Bird Game Over", 500, transform);

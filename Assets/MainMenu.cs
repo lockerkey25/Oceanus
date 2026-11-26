@@ -21,6 +21,8 @@ public class MainMenu : MonoBehaviour
     public OptionsMenu optionsMenu;
     [Tooltip("Endless stage map. Created automatically if left empty.")]
     public EndlessMenu endlessMenu;
+    [Tooltip("Normal-mode stage select (same map as Endless). Created automatically.")]
+    public EndlessMenu stageMenu;
     [Tooltip("Catalog list. Created automatically if left empty.")]
     public CatalogMenu catalogMenu;
 
@@ -48,6 +50,7 @@ public class MainMenu : MonoBehaviour
         // These two build their own UI, so they need no scene setup.
         if (endlessMenu == null) endlessMenu = new GameObject("Endless Menu").AddComponent<EndlessMenu>();
         if (catalogMenu == null) catalogMenu = new GameObject("Catalog Menu").AddComponent<CatalogMenu>();
+        if (stageMenu == null) { stageMenu = new GameObject("Stage Select").AddComponent<EndlessMenu>(); stageMenu.storyMode = true; }
     }
 
     // After MusicStarter's Start (which starts the ambience), so the menu theme wins.
@@ -68,6 +71,11 @@ public class MainMenu : MonoBehaviour
             endlessMenu.RegionChosen += OnRegionChosen;
         }
         if (catalogMenu != null) catalogMenu.Closed += OnPanelClosed;
+        if (stageMenu != null)
+        {
+            stageMenu.Closed += OnPanelClosed;
+            stageMenu.RegionChosen += OnStageChosen;
+        }
     }
 
     void OnDisable()
@@ -80,6 +88,11 @@ public class MainMenu : MonoBehaviour
             endlessMenu.RegionChosen -= OnRegionChosen;
         }
         if (catalogMenu != null) catalogMenu.Closed -= OnPanelClosed;
+        if (stageMenu != null)
+        {
+            stageMenu.Closed -= OnPanelClosed;
+            stageMenu.RegionChosen -= OnStageChosen;
+        }
     }
 
     void Update()
@@ -105,7 +118,12 @@ public class MainMenu : MonoBehaviour
 
         switch (LabelOf(option))
         {
-            case StartLabel: StartCoroutine(FadeAndGo(SceneFlow.StartGame)); break;
+            case StartLabel:
+                // A first-time player goes straight in. Once stage 1 is completed, START GAME opens
+                // the stage select (each stage opens when the one before it is completed).
+                if (stageMenu != null && Progress.IsCompleted(SceneFlow.Chase)) OpenPanel(() => stageMenu.Open());
+                else StartCoroutine(FadeAndGo(SceneFlow.StartGame));
+                break;
             case EndlessLabel: OpenPanel(() => endlessMenu.Open()); break;
             case CatalogLabel: OpenPanel(() => catalogMenu.Open()); break;
             case OptionsLabel: OpenOptions(); break;
@@ -157,6 +175,13 @@ public class MainMenu : MonoBehaviour
         if (leaving) return;
         endlessMenu.Hide();  // so it doesn't sit on top of the fade
         StartCoroutine(FadeAndGo(() => SceneFlow.StartEndless(region)));
+    }
+
+    void OnStageChosen(string stage)
+    {
+        if (leaving) return;
+        stageMenu.Hide();
+        StartCoroutine(FadeAndGo(() => SceneFlow.StartStoryAt(stage)));
     }
 
     IEnumerator FadeAndGo(System.Action go)

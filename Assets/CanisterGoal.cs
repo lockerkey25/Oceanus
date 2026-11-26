@@ -14,7 +14,7 @@ public class CanisterGoal : MonoBehaviour
 {
     [Header("Where the goal is")]
     [Tooltip("Reef: the goal's position in the world. Default: far off to the right of the map and a little below it, so the marker sits on the right edge of the screen.")]
-    public Vector2 reefGoal = new Vector2(150f, -24f);
+    public Vector2 reefGoal = new Vector2(5950f, -24f);   // about 6000 m from the Reef start (x -50); was (150, -24)
     [Tooltip("Chase: the goal is this far ahead of the fish (right and down).")]
     public Vector2 chaseGoalOffset = new Vector2(90f, -30f);
 
@@ -33,6 +33,8 @@ public class CanisterGoal : MonoBehaviour
     [Tooltip("Soft golden glow round the marker so it stands out from the water.")]
     public Color glowColor = new Color(1f, 0.9f, 0.4f, 0.5f);
     public bool showDistance = true;
+    [Tooltip("Reef: shown metres per world unit. Keep 1: the number counts down at the fish's real speed.")]
+    public float reefMetresPerUnit = 1f;
 
     [Header("Screen edge")]
     public float sideMargin = 70f;
@@ -63,6 +65,7 @@ public class CanisterGoal : MonoBehaviour
     static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
         if (scene.name != SceneFlow.Game && scene.name != SceneFlow.Chase) return;
+        if (SceneFlow.Endless) return;   // Endless mode has no canister to find: no marker, no distance
         new GameObject("Quest Marker").AddComponent<CanisterGoal>();
     }
 
@@ -190,7 +193,7 @@ public class CanisterGoal : MonoBehaviour
         {
             bool chase = reefPlayer == null;
             distanceText.enabled = !chase;                      // a fixed offset has no meaningful distance
-            if (!chase) distanceText.text = Mathf.RoundToInt(Vector2.Distance(playerT.position, goal)) + " m";
+            if (!chase) distanceText.text = Mathf.RoundToInt(Vector2.Distance(playerT.position, goal) * reefMetresPerUnit) + " m";
         }
     }
 

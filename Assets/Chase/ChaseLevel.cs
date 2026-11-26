@@ -85,6 +85,49 @@ public class ChaseLevel : MonoBehaviour
     public string netSortingLayer = "shelter";
     public int netSortingOrder = 2;
 
+    [Header("Trash Walls")]
+    [Tooltip("Trash walls come in variations as difficulty rises (leaning, bowed, two gaps with seaweed bait, thick,\n" +
+             "zigzag pairs, sliding gaps). Off = only the original straight wall with one gap.")]
+    public bool trashWallVariants = true;
+
+    [Header("Net Variety And Difficulty")]
+    [Tooltip("Nets get harder net by net: after this many nets they are at their hardest (the story chase is short, so\n" +
+             "time alone barely ramps it). The level's Difficulty also counts, whichever is higher.")]
+    public int netRampNets = 14;
+    [Tooltip("Ground (ghost) net width range, world units.")]
+    public Vector2 groundNetWidth = new Vector2(1.0f, 2.5f);
+    [Tooltip("How far a ground net sticks up out of the sand (min, max): early and at the hardest.")]
+    public Vector2 groundNetRiseEarly = new Vector2(0.35f, 0.7f);
+    public Vector2 groundNetRiseLate = new Vector2(0.6f, 1.45f);
+    [Tooltip("Ground nets are stretched up to this much taller than their art (more at the hardest).")]
+    public float groundNetMaxStretch = 1.5f;
+    [Tooltip("Chance a ground net comes as a row of 2-3 with uneven gaps, early and at the hardest.")]
+    public Vector2 groundClusterChance = new Vector2(0.1f, 0.55f);
+    [Tooltip("Gap between ground nets in a row (min, max), world units.")]
+    public Vector2 groundClusterGap = new Vector2(0.4f, 2.6f);
+    [Tooltip("Chance a ground net (or row) has floating seaweed just above it: food as bait.")]
+    public Vector2 baitChance = new Vector2(0.1f, 0.4f);
+    [Tooltip("Open water left above/below a net at the hardest (Net Gap is the early one).")]
+    public float netGapLate = 1.15f;
+    [Tooltip("Chance a low net drifts slowly up and down (its gap opens and closes), early and at the hardest.")]
+    public Vector2 movingNetChance = new Vector2(0f, 0.5f);
+    [Tooltip("How far a drifting net moves up and down, world units, and how long one rise and fall takes (min, max seconds).")]
+    public float movingNetAmplitude = 0.55f;
+    public Vector2 movingNetPeriod = new Vector2(4.5f, 7f);
+    [Tooltip("Chance a net stretch is a gate: a hanging net, then a low net soon after (under, then over).\n" +
+             "Only once net difficulty passes Gate From.")]
+    public Vector2 netGateChance = new Vector2(0f, 0.45f);
+    [Range(0f, 1f)] public float gateFrom = 0.4f;
+    [Tooltip("SPACE presses to break free at the hardest (Net Presses To Escape is the early one).")]
+    public int netPressesLate = 9;
+
+    private int netsBuilt;
+    // 0 = first nets, 1 = hardest: by nets met so far, or by the level's Difficulty if that's higher.
+    public float NetDifficulty => Mathf.Max(difficulty, Mathf.Clamp01(netsBuilt / (float)Mathf.Max(1, netRampNets)));
+    float Ramp(Vector2 earlyLate) => Mathf.Lerp(earlyLate.x, earlyLate.y, NetDifficulty);
+    int PressesNow => Mathf.RoundToInt(Mathf.Lerp(netPressesToEscape, Mathf.Max(netPressesToEscape, netPressesLate), NetDifficulty));
+    float GapNow => Mathf.Lerp(netGap, Mathf.Min(netGap, netGapLate), NetDifficulty);
+
     [Header("Seabed Hazards (so hugging the floor isn't safe)")]
     [Tooltip("Off: nothing extra on the floor.")]
     public bool seabedHazards = true;
@@ -100,6 +143,13 @@ public class ChaseLevel : MonoBehaviour
     [Range(0f, 1f)] public float easySeabedNetChance = 0.6f;
     [Tooltip("The tutorial's lesson net is the low net sitting on the floor (gap above), not the one hanging from the surface.")]
     public bool lowNetForLesson = true;
+    [Tooltip("The tutorial's lesson net fills the whole water, surface to floor, so the fish can't swim round it:\n" +
+             "it has to dash through or get caught and struggle free.")]
+    public bool fullHeightLessonNet = true;
+    [Tooltip("Width of that lesson net compared with its normal shape (0.4 = 60% thinner).")]
+    [Range(0.1f, 1f)] public float lessonNetWidth = 0.4f;
+    // The tutorial's lesson net, once built (the director slows time if the fish gets caught in it).
+    public NetTrap LessonNet { get; private set; }
 
     [Header("Decor (coral on the floor, no collisions)")]
     [Tooltip("Off: only the spiky obstacle corals are placed. The harmless coral that can't be hidden in looked like a hiding spot, so it is gone.")]
@@ -242,14 +292,15 @@ public class ChaseLevel : MonoBehaviour
             {
                 forceNetNext = false;
                 lastPattern = Pattern.Net;
-                Net((x0 + x1) * 0.5f, lowNetForLesson);   // low, along the floor: the floor isn't a safe lane
+                if (fullHeightLessonNet) LessonNet = WallNet((x0 + x1) * 0.5f);   // surface to floor: no way round it
+                else Net((x0 + x1) * 0.5f, lowNetForLesson ? NetKind.Low : NetKind.Any);   // low, along the floor: the floor isn't a safe lane
                 return;
             }
             Scatter(x0, x1, Random.Range(1, 3));
             // Once nets are introduced, ghost nets snag on the floor in the tutorial too, so the fish
             // doesn't settle on the bottom early on.
             if (nets && netsAllowed && Random.value < easySeabedNetChance)
-                SeabedNet(Random.Range(x0 + 1f, x1 - 1f));
+                SeabedNets(Random.Range(x0 + 1f, x1 - 1f));
             if (Random.value < 0.6f) Food(Random.Range(x0 + 0.5f, x1 - 0.5f));
             return;
         }
@@ -269,11 +320,24 @@ public class ChaseLevel : MonoBehaviour
             case Pattern.TrashRain: TrashRain(x0, x1, 3 + Mathf.RoundToInt(d * 3f)); break;
             case Pattern.FoodTrail: FoodTrail(x0 + Random.Range(0.5f, 2f)); break;
             case Pattern.Breather: break;
-            case Pattern.Net: Net((x0 + x1) * 0.5f + Random.Range(-0.8f, 0.8f)); break;
+            case Pattern.Net:
+            {
+                float mid = (x0 + x1) * 0.5f + Random.Range(-0.8f, 0.8f);
+                // Later on, sometimes a gate: under a hanging net, then over a low one.
+                if (NetDifficulty >= gateFrom && Random.value < Ramp(netGateChance))
+                {
+                    float half = Random.Range(1.1f, 1.6f);
+                    Net(mid - half, NetKind.Hanging);
+                    Net(mid + half, NetKind.Low);
+                }
+                else Net(mid);
+                break;
+            }
         }
 
         if (seabedHazards && Random.value < Mathf.Lerp(seabedChance.x, seabedChance.y, d))
-            Seabed(Random.Range(x0 + 1f, x1 - 1f), pattern == Pattern.Net);
+            Seabed(Random.Range(x0 + 1f, x1 - 1f), pattern == Pattern.Net,
+                   pattern != Pattern.TrashWall);   // a trash wall's gap may be at the bottom: keep ground nets low there
 
         // Always some food around, so a careful player never starves.
         if (pattern != Pattern.FoodTrail && Random.value < Mathf.Lerp(0.45f, 0.3f, d))
@@ -311,21 +375,133 @@ public class ChaseLevel : MonoBehaviour
         }
     }
 
-    // A column of trash from the floor to the surface with one gap. The gap gets a
-    // little smaller as difficulty rises, but always fits the fish comfortably.
+    // A column of trash from the floor to the surface with a gap to swim through. Variations unlock as
+    // difficulty rises (so mostly in Endless): leaning or bowed columns, two gaps with seaweed bait in the
+    // narrow one, thick double columns, a zigzag of two walls (gaps at opposite ends) and walls whose
+    // gap slides up and down. Early on the gap stays near the middle; later it can be anywhere.
+    // Variants off = only the original straight wall.
+    enum WallKind { Straight, Lean, Bow, TwoGaps, Thick, Zigzag, Sliding }
+
     void TrashWall(float x, float d)
     {
         float bottom = LowestTrash(x) - 0.15f, top = HighestTrash(x) + 0.15f;
         const float step = 0.55f;
         int slots = Mathf.Max(3, Mathf.FloorToInt((top - bottom) / step) + 1);
         int gapSize = d < 0.6f ? 3 : 2;  // 3 slots = 1.65 units, 2 slots = 1.1 units
-        int gapStart = Random.Range(0, Mathf.Max(1, slots - gapSize + 1));
 
+        WallKind kind = trashWallVariants ? PickWall(d) : WallKind.Straight;
+        switch (kind)
+        {
+            case WallKind.Lean:
+            {
+                bool[] open = Gaps(slots, gapSize, d);
+                WallColumn(x, bottom, step, open, (Random.value < 0.5f ? -1f : 1f) * Random.Range(0.6f, 1.3f), 0f, 0f, 0f);
+                break;
+            }
+            case WallKind.Bow:
+            {
+                bool[] open = Gaps(slots, gapSize, d);
+                WallColumn(x, bottom, step, open, 0f, (Random.value < 0.5f ? -1f : 1f) * Random.Range(0.4f, 0.8f), 0f, 0f);
+                break;
+            }
+            case WallKind.TwoGaps:
+            {
+                // A roomy gap and a tight one with seaweed in it: safe, or fed.
+                bool[] open = new bool[slots];
+                int wide = gapSize, tight = 2;
+                int a = Random.Range(0, Mathf.Max(1, slots / 2 - wide + 1));
+                int b = Random.Range(Mathf.Min(slots - tight, slots / 2 + 1), slots - tight + 1);
+                bool wideLow = Random.value < 0.5f;
+                int wideAt = wideLow ? a : Mathf.Min(b, slots - wide), tightAt = wideLow ? b : a;
+                for (int i = 0; i < wide; i++) open[Mathf.Clamp(wideAt + i, 0, slots - 1)] = true;
+                for (int i = 0; i < tight; i++) open[Mathf.Clamp(tightAt + i, 0, slots - 1)] = true;
+                WallColumn(x, bottom, step, open, 0f, 0f, 0f, 0f);
+                FoodAt(new Vector2(x + 0.1f, bottom + (tightAt + 0.5f) * step));
+                break;
+            }
+            case WallKind.Thick:
+            {
+                bool[] open = Gaps(slots, gapSize + 1, d);   // one slot more: the staggered column narrows it
+                WallColumn(x - 0.3f, bottom, step, open, 0f, 0f, 0f, 0f);
+                WallColumn(x + 0.3f, bottom + step * 0.5f, step, open, 0f, 0f, 0f, 0f);   // staggered, a short tunnel
+                break;
+            }
+            case WallKind.Zigzag:
+            {
+                // Two walls a little apart, gaps at opposite ends: over the first, under the second (or the reverse).
+                bool firstHigh = Random.value < 0.5f;
+                int zig = Mathf.Max(gapSize, 3);
+                bool[] one = new bool[slots], two = new bool[slots];
+                for (int i = 0; i < zig; i++) { one[firstHigh ? slots - 1 - i : i] = true; two[firstHigh ? i : slots - 1 - i] = true; }
+                float half = Random.Range(1.2f, 1.7f);
+                WallColumn(x - half, bottom, step, one, 0f, 0f, 0f, 0f);
+                WallColumn(x + half, bottom, step, two, 0f, 0f, 0f, 0f);
+                break;
+            }
+            case WallKind.Sliding:
+            {
+                // The whole column slides up and down together, so the gap moves: time the pass.
+                bool[] open = Gaps(slots, Mathf.Max(gapSize, 3), 0f);   // gap starts mid-wall, it travels anyway
+                WallColumn(x, bottom, step, open, 0f, 0f, Random.Range(0.4f, 0.6f), Random.Range(2.8f, 4.5f));
+                break;
+            }
+            default:
+                WallColumn(x, bottom, step, Gaps(slots, gapSize, d), 0f, 0f, 0f, 0f);
+                break;
+        }
+    }
+
+    WallKind PickWall(float d)
+    {
+        float[] w =
+        {
+            1f,                                         // Straight
+            0.5f,                                       // Lean
+            0.4f,                                       // Bow
+            d >= 0.15f ? 0.5f : 0f,                     // TwoGaps
+            d >= 0.35f ? 0.4f : 0f,                     // Thick
+            d >= 0.3f ? Mathf.Lerp(0.2f, 0.8f, d) : 0f, // Zigzag
+            d >= 0.5f ? Mathf.Lerp(0.2f, 0.7f, d) : 0f, // Sliding
+        };
+        float total = 0f;
+        foreach (float v in w) total += v;
+        float pick = Random.value * total;
+        for (int i = 0; i < w.Length; i++) { pick -= w[i]; if (pick <= 0f) return (WallKind)i; }
+        return WallKind.Straight;
+    }
+
+    // One gap of gapSize slots: near the middle early, anywhere (even at the very top or bottom) later.
+    static bool[] Gaps(int slots, int gapSize, float d)
+    {
+        bool[] open = new bool[slots];
+        int maxStart = Mathf.Max(0, slots - gapSize);
+        float spread = Mathf.Lerp(0.35f, 1f, d);   // share of the wall the gap can be in
+        int mid = maxStart / 2, reach = Mathf.CeilToInt(maxStart * 0.5f * spread);
+        int start = Mathf.Clamp(Random.Range(mid - reach, mid + reach + 1), 0, maxStart);
+        for (int i = 0; i < gapSize; i++) open[Mathf.Min(slots - 1, start + i)] = true;
+        return open;
+    }
+
+    // Builds one column bottom to top, skipping open slots. lean = sideways shift from bottom to top,
+    // bow = sideways bulge in the middle, slide = up/down travel of the whole column (with its period).
+    void WallColumn(float x, float bottom, float step, bool[] open, float lean, float bow, float slide, float slidePeriod)
+    {
+        int slots = open.Length;
+        float phase = Random.value * Mathf.PI * 2f;
         for (int i = 0; i < slots; i++)
         {
-            if (i >= gapStart && i < gapStart + gapSize) continue;
-            float y = bottom + i * step;
-            Trash(new Vector2(x + Random.Range(-0.08f, 0.08f), y + Random.Range(-0.06f, 0.06f)));
+            if (open[i]) continue;
+            float t = slots > 1 ? i / (float)(slots - 1) : 0.5f;
+            float px = x + lean * (t - 0.5f) + bow * Mathf.Sin(t * Mathf.PI) + Random.Range(-0.08f, 0.08f);
+            float y = bottom + i * step + Random.Range(-0.06f, 0.06f);
+            GameObject piece = Trash(new Vector2(px, y));
+            if (piece == null || slide <= 0f) continue;
+            Trashdrift drift = piece.GetComponent<Trashdrift>();
+            if (drift != null) drift.enabled = false;
+            TrashSlide s = piece.AddComponent<TrashSlide>();
+            s.amplitude = slide;
+            s.period = slidePeriod;
+            s.phase = phase;   // the whole column moves together
         }
     }
 
@@ -352,18 +528,22 @@ public class ChaseLevel : MonoBehaviour
 
     // ------------------------------------------------------------------ nets
 
+    enum NetKind { Any, Hanging, Low }
+
     // A net with one gap: hanging from the surface (gap below) or drifting low (gap above).
-    void Net(float x, bool forceLow = false)
+    // Harder later: smaller gaps, and some low nets drift up and down so the gap opens and closes.
+    void Net(float x, NetKind kind = NetKind.Any)
     {
         float floor = FloorY(x) + (seabedHazards ? seabedHeight : 0.2f);
         float water = surfaceY - floor;
-        bool hanging = !forceLow && Random.value < 0.55f;
+        float gap = GapNow;
+        bool hanging = kind == NetKind.Hanging || (kind == NetKind.Any && Random.value < 0.55f);
         if (hanging)
         {
             Sprite sprite = NetTrap.LoadSprite("net_panel");
-            float maxH = water - netGap;
+            float maxH = water - gap;
             if (maxH < 0.8f) return;
-            float h = Mathf.Min(maxH, Random.Range(1.5f, 2.3f));
+            float h = Mathf.Min(maxH, Random.Range(1.5f, Mathf.Lerp(2.3f, 2.8f, NetDifficulty)));
             float scale = h / Mathf.Max(0.01f, sprite.bounds.size.y);
             float top = surfaceY + 0.12f;
             NetTrap net = NewNet(sprite, new Vector3(x, top - h * 0.5f, 0f), scale, NetTrap.Shape.Box);
@@ -373,13 +553,44 @@ public class ChaseLevel : MonoBehaviour
         else
         {
             Sprite sprite = NetTrap.LoadSprite("net");
-            float maxH = water - netGap;
+            bool moving = Random.value < Ramp(movingNetChance);
+            float amp = moving ? movingNetAmplitude : 0f;
+            float maxH = water - gap - amp * 2f;   // room above it even at the top of its drift
+            if (maxH < 0.8f) { moving = false; amp = 0f; maxH = water - gap; }
             if (maxH < 0.8f) return;
-            float h = Mathf.Min(maxH, Random.Range(1.3f, 1.9f));
+            float h = Mathf.Min(maxH, Random.Range(1.3f, Mathf.Lerp(1.9f, 2.4f, NetDifficulty)));
             float scale = h / Mathf.Max(0.01f, sprite.bounds.size.y);
-            NetTrap net = NewNet(sprite, new Vector3(x, floor + h * 0.5f - 0.1f, 0f), scale, NetTrap.Shape.Diamond);
+            // A drifting net's lowest point still touches the floor; at its highest a gap opens under it.
+            NetTrap net = NewNet(sprite, new Vector3(x, floor + h * 0.5f - 0.1f + amp, 0f), scale, NetTrap.Shape.Diamond);
             net.sway = 5f;
+            if (moving)
+            {
+                NetDrift drift = net.gameObject.AddComponent<NetDrift>();
+                drift.amplitude = amp;
+                drift.period = Random.Range(movingNetPeriod.x, movingNetPeriod.y);
+            }
         }
+    }
+
+    // The tutorial's lesson net: a hanging net from the surface all the way down into the floor, so there
+    // is no gap to swim through. Dash through it, or get caught and struggle free.
+    NetTrap WallNet(float x)
+    {
+        Sprite sprite = NetTrap.LoadSprite("net_panel");
+        float top = surfaceY + 0.12f;
+        float bottom = FloorY(x) - 0.25f;
+        float h = Mathf.Max(1f, top - bottom);
+        float scale = h / Mathf.Max(0.01f, sprite.bounds.size.y);
+        NetTrap net = NewNet(sprite, new Vector3(x, top - h * 0.5f, 0f), scale, NetTrap.Shape.Box);
+        net.sway = 1.5f;
+        // Thinner than it is tall-scaled (playtest: too wide): squeeze only its width.
+        float thin = Mathf.Clamp(lessonNetWidth, 0.1f, 1f);
+        Vector3 ls = net.transform.localScale;
+        net.transform.localScale = new Vector3(ls.x * thin, ls.y, ls.z);
+        net.AddFloats(2, sprite.bounds.extents.y * 0.97f);
+        foreach (Transform f in net.GetComponentsInChildren<Transform>())
+            if (f.name == "Float") f.localScale = new Vector3(f.localScale.x / thin, f.localScale.y, f.localScale.z);   // floats keep their shape
+        return net;
     }
 
     // Removes nets already built near x (the shelter coral spawns where a net may already be waiting).
@@ -401,8 +612,9 @@ public class ChaseLevel : MonoBehaviour
     NetTrap NewNet(Sprite sprite, Vector3 at, float scale, NetTrap.Shape shape)
     {
         NetTrap net = NetTrap.Create(sprite, at, scale, shape, netSortingLayer, netSortingOrder, spriteMaterial, itemRoot);
-        net.pressesToEscape = netPressesToEscape;
+        net.pressesToEscape = PressesNow;
         net.holdPull = 8f;   // strong enough to hold the fish against the scroll
+        netsBuilt++;
         net.tearOnDash = false;
         spawned.Add(net.transform);
         return net;
@@ -410,34 +622,65 @@ public class ChaseLevel : MonoBehaviour
 
     // Something on the floor that hurts or snags: a pile of trash (taught earlier) or,
     // once nets are introduced, a ghost net caught on the seabed.
-    void Seabed(float x, bool netAbove)
+    void Seabed(float x, bool netAbove, bool allowTall = true)
     {
         if (nets && netsAllowed && !netAbove && Random.value < seabedNetChance)
         {
-            SeabedNet(x);
+            SeabedNets(x, allowTall);
             return;
         }
         SeabedTrash(x);
     }
 
-    // A ghost net caught on the seabed.
-    void SeabedNet(float x)
+    // One ground net, or (more often later) a row of 2-3 with uneven gaps, sometimes with seaweed
+    // floating just above as bait.
+    void SeabedNets(float x, bool allowTall = true)
     {
+        int count = Random.value < Ramp(groundClusterChance) ? Random.Range(2, 4) : 1;
+        float at = x, highest = 0f, first = x;
+        for (int i = 0; i < count; i++)
         {
-            Sprite sprite = NetTrap.LoadSprite("net_seabed");
-            float w = Random.Range(1.4f, 2.0f);
-            float scale = w / Mathf.Max(0.01f, sprite.bounds.size.x);
-            float h = sprite.bounds.size.y * scale;
-            // Half sunk into the sand, drawn behind the ground so it looks buried.
-            NetTrap net = NetTrap.Create(sprite, new Vector3(x, FloorY(x) + seabedHeight - h * 0.5f, 0f), scale,
-                                         NetTrap.Shape.Box, groundSortingLayer, groundSortingOrder - 1, spriteMaterial, itemRoot);
-            net.pressesToEscape = netPressesToEscape;
-            net.holdPull = 8f;
-            net.sway = 1f;
-            net.bob = 0.01f;
-            net.halfSize = new Vector2(sprite.bounds.extents.x * 0.85f, sprite.bounds.extents.y * 0.8f);
-            spawned.Add(net.transform);
+            float w = SeabedNet(at, allowTall, out float rise);
+            highest = Mathf.Max(highest, rise);
+            if (i < count - 1) at += w * 0.5f + Random.Range(groundClusterGap.x, groundClusterGap.y) + Random.Range(groundNetWidth.x, groundNetWidth.y) * 0.5f;
         }
+        if (Random.value < Ramp(baitChance))
+        {
+            float bx = (first + at) * 0.5f;
+            float by = FloorY(bx) + highest + Random.Range(0.45f, 0.8f);
+            if (by < surfaceY - 0.6f) FoodAt(new Vector2(bx, by));
+        }
+    }
+
+    // A ghost net caught on the seabed: random width, how far it sticks up, and stretch, all growing
+    // with net difficulty. Returns its width; rise = how far it sticks up out of the sand.
+    float SeabedNet(float x, bool allowTall = true) => SeabedNet(x, allowTall, out _);
+    float SeabedNet(float x, bool allowTall, out float rise)
+    {
+        Sprite sprite = NetTrap.LoadSprite("net_seabed");
+        float k = NetDifficulty;
+        float w = Random.Range(groundNetWidth.x, Mathf.Lerp(Mathf.Lerp(groundNetWidth.x, groundNetWidth.y, 0.6f), groundNetWidth.y, k));
+        float scale = w / Mathf.Max(0.01f, sprite.bounds.size.x);
+        Vector2 riseRange = Vector2.Lerp(groundNetRiseEarly, groundNetRiseLate, k);
+        rise = Random.Range(riseRange.x, riseRange.y);
+        if (!allowTall) rise = Mathf.Min(rise, seabedHeight);
+        float baseH = sprite.bounds.size.y * scale;
+        // Taller than the art (up to Max Stretch), and always tall enough to stay buried in the sand.
+        float stretch = Random.Range(0.85f, Mathf.Lerp(1.1f, groundNetMaxStretch, k));
+        stretch = Mathf.Max(stretch, (rise + 0.25f) / Mathf.Max(0.01f, baseH));
+        float h = baseH * stretch;
+        // Half sunk into the sand, drawn behind the ground so it looks buried.
+        NetTrap net = NetTrap.Create(sprite, new Vector3(x, FloorY(x) + rise - h * 0.5f, 0f), scale,
+                                     NetTrap.Shape.Box, groundSortingLayer, groundSortingOrder - 1, spriteMaterial, itemRoot);
+        net.transform.localScale = new Vector3(Random.value < 0.5f ? -scale : scale, scale * stretch, 1f);   // flipped for variety
+        net.pressesToEscape = PressesNow;
+        net.holdPull = 8f;
+        net.sway = Random.Range(0.6f, 1.6f);
+        net.bob = 0.01f;
+        net.halfSize = new Vector2(sprite.bounds.extents.x * 0.85f, sprite.bounds.extents.y * 0.8f);
+        spawned.Add(net.transform);
+        netsBuilt++;
+        return w;
     }
 
     // A little pile of trash resting on the floor.
@@ -481,6 +724,16 @@ public class ChaseLevel : MonoBehaviour
         if (floating) y = Random.Range(low, high);                // drifting in open water
         GameObject go = Instantiate(prefab, new Vector3(x, y, 0f), prefab.transform.rotation, itemRoot);
         if (floating) FloatingFood.Make(go);
+        spawned.Add(go.transform);
+    }
+
+    // Floating seaweed at an exact spot (bait above a ground net).
+    void FoodAt(Vector2 at)
+    {
+        GameObject prefab = Pick(foodPrefabs);
+        if (prefab == null || !FloatingFood.Available) return;
+        GameObject go = Instantiate(prefab, new Vector3(at.x, at.y, 0f), prefab.transform.rotation, itemRoot);
+        FloatingFood.Make(go);
         spawned.Add(go.transform);
     }
 
@@ -571,5 +824,49 @@ public class ChaseLevel : MonoBehaviour
                 spawned.RemoveAt(i);
             }
         }
+    }
+}
+
+// Moves a fishing net slowly up and down (from where it was placed upward and back), so its gap
+// opens and closes. Holds still while it has the fish.
+public class NetDrift : MonoBehaviour
+{
+    public float amplitude = 0.5f;
+    public float period = 5f;
+    NetTrap net;
+    float baseY, phase, offset;
+
+    void Start()
+    {
+        net = GetComponent<NetTrap>();
+        baseY = transform.position.y - amplitude;   // placed at its middle height
+        phase = Random.value * Mathf.PI * 2f;
+    }
+
+    void Update()
+    {
+        if (net == null || net.IsHolding || net.IsTorn) return;
+        offset += Time.deltaTime;
+        float y = baseY + amplitude * (1f + Mathf.Sin(offset / Mathf.Max(0.5f, period) * Mathf.PI * 2f + phase));
+        Vector3 p = transform.position;
+        transform.position = new Vector3(p.x, y, p.z);
+    }
+}
+
+// Slides a piece of a trash wall up and down; every piece in the column shares the phase, so the gap moves.
+public class TrashSlide : MonoBehaviour
+{
+    public float amplitude = 0.5f, period = 3.5f, phase;
+    float baseY;
+    bool started;
+
+    void Start() { baseY = transform.position.y; started = true; }
+
+    void Update()
+    {
+        if (!started) return;
+        Vector3 p = transform.position;
+        float y = baseY + amplitude * Mathf.Sin(Time.time / Mathf.Max(0.5f, period) * Mathf.PI * 2f + phase);
+        transform.position = new Vector3(p.x, y, p.z);
     }
 }

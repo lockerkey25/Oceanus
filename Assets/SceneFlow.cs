@@ -118,6 +118,18 @@ public static class SceneFlow
         Load(playIntro ? Intro : FirstLevel);
     }
 
+    // Normal (story) mode from the STAGE SELECT: stage 1 is the usual start (intro + chase); a later
+    // stage loads straight in, as if the player had just arrived from the stage before it.
+    public static void StartStoryAt(string stage)
+    {
+        if (stage == Chase) { StartGame(); return; }
+        ClearEndless();
+        Karma.ResetRun();
+        BirdStage.ResetTutorial();
+        if (stage == Game) TitleCardPending = true;   // the Reef opens with its OCEANUS title card, like after the chase
+        Load(stage);
+    }
+
     // Called when the intro ends: the chase plays its tutorial right after the cutscene.
     public static void LoadFirstLevel()
     {

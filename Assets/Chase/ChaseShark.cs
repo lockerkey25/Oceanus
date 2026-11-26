@@ -78,7 +78,7 @@ public class ChaseShark : MonoBehaviour
     public bool aimAtFish = true;
     [Tooltip("Playtest fix: during the warning the X keeps following the fish, a little behind it (the same lag as the\n" +
              "shark's height), then locks when the strike starts. Off = the X stays where the fish was when the warning began.")]
-    public bool aimTracksFish = false;   // off: the reach must not change once the warning starts (dashing used to stretch the lunge)
+    public bool aimTracksFish = false;   // LOCKED BY BRUCE: keep off. The reach must not change once the warning starts (dashing used to stretch the lunge)
 
     [Header("Exit")]
     public float exitAcceleration = 9f;
@@ -225,6 +225,36 @@ public class ChaseShark : MonoBehaviour
         UpdateLungeLine();
         UpdateDanger();
         CheckBite();
+        TearNets();
+    }
+
+    // ------------------------------------------------------------------ nets
+
+    [Header("Nets")]
+    [Tooltip("The shark rips through any fishing net it swims into (its jaws or its body): the net shatters.")]
+    public bool tearsNets = true;
+
+    // Any net overlapping the shark (the band from the left edge of the screen up to its mouth) shatters.
+    // That includes a net holding the fish: the fish is let go as the shark tears through it.
+    void TearNets()
+    {
+        if (!tearsNets || mode == Mode.Hidden || NetTrap.All.Count == 0) return;
+        Vector2 mouth = MouthWorld;
+        float left = chaseCamera.Left - 2f;
+        float top = mouth.y + bodyHalfHeight, bottom = mouth.y - bodyHalfHeight;
+        for (int i = NetTrap.All.Count - 1; i >= 0; i--)
+        {
+            NetTrap net = NetTrap.All[i];
+            if (net == null || net.IsTorn) continue;
+            Vector2 c = net.transform.position;
+            Vector3 ls = net.transform.lossyScale;
+            Vector2 h = net.HalfSize();
+            h = new Vector2(Mathf.Abs(h.x * ls.x), Mathf.Abs(h.y * ls.y)) * 0.85f;   // the ropes, not the empty corners
+            if (c.x - h.x > mouth.x + 0.1f || c.x + h.x < left) continue;
+            if (c.y - h.y > top || c.y + h.y < bottom) continue;
+            net.Tear(mouth);
+            if (mode != Mode.Exit) Chomp(0.3f);   // a snap as it rips through
+        }
     }
 
     // ------------------------------------------------------------------ lunge line
@@ -254,13 +284,9 @@ public class ChaseShark : MonoBehaviour
         return Mathf.Max(to, cruiseReach + 0.8f);
     }
 
-    // The X marks the fish, not where the jaws stop: a lunge told to stop short (the warm-up fakes,
-    // overshoot below 0) still shows its X on the fish. Only with Aim At Fish on.
-    float MarkerShift()
-    {
-        if (!aimAtFish || float.IsNaN(lunge.overshoot)) return 0f;
-        return lunge.overshoot;
-    }
+    // The X marks where the jaws really stop, for every lunge, the warm-up fakes included (they stop
+    // short of the fish, and so does their X). LOCKED BY BRUCE: don't move the warm-up X onto the fish.
+    float MarkerShift() => 0f;
 
     // Where the bite will land, drawn as pixel art: a row of chunky square dashes from the mouth and a
     // pixel X at the end, both with a dark outline, snapped to one art-pixel grid. It blinks in steps
