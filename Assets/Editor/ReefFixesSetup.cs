@@ -6,7 +6,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-// Adds the menu item "Oceanus > Setup (already done) > Apply Playtest Fixes (Reef)". One click, then it saves:
+// Adds the menu item "Oceanus > Scene Setup (already done) > Apply Playtest Fixes (Reef)". One click, then it saves:
 //  1. Old Seafloor cleanup: removes/disables any legacy Seafloor or foreground floor object
 //     without touching the Deep Reef Maze or your sky assets.
 //  2. Microplastics: the old black dots become see-through white circles (new art in the
@@ -29,7 +29,7 @@ public static class ReefFixesSetup
 
     static readonly Color MicroplasticColor = new Color(1f, 1f, 1f, 0.14f);
 
-    [MenuItem("Oceanus/Setup (already done)/Apply Playtest Fixes (Reef)", false, 309)]
+    [MenuItem("Oceanus/Scene Setup (already done)/Apply Playtest Fixes (Reef)", false, 609)]
     public static void Apply()
     {
         if (EditorApplication.isPlaying)

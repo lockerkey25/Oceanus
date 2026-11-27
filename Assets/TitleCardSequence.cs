@@ -13,7 +13,7 @@ using UnityEngine.UI;
 //      on the fish. The bars open, the HUD slides back and the player gets control.
 // Nothing here is saved in the scene: the sequence builds itself when the Reef loads
 // (see Hook), and only after the chase (SceneFlow.TitleCardPending) or when the dev
-// toggle "Oceanus > Dev > Play Title Card When Reef Starts" is on.
+// toggle "Oceanus > Test Shortcuts > Reef Title Card Every Time" is on.
 // Everything is a public field below so it is easy to tune.
 public class TitleCardSequence : MonoBehaviour
 {

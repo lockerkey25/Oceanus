@@ -24,7 +24,7 @@ public class ChaseLevel : MonoBehaviour
     public enum Content { None, Easy, Full }
     enum Pattern { Scatter, TrashWall, TrashRain, FoodTrail, Breather, Net }
 
-    [Header("Links (filled in by Oceanus > Setup (already done) > Create Shark Chase Level)")]
+    [Header("Links (filled in by Oceanus > Scene Setup (already done) > Create Shark Chase Level)")]
     public ChaseCamera chaseCamera;
     [Tooltip("Material for the ground tiles and decor. Empty = Unity's default sprite material.")]
     public Material spriteMaterial;

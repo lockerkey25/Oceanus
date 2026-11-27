@@ -32,7 +32,7 @@ public class ChaseShark : MonoBehaviour
 
     enum Phase { Telegraph, Surge, Hold, Retreat }
 
-    [Header("Links (filled in by Oceanus > Setup (already done) > Create Shark Chase Level)")]
+    [Header("Links (filled in by Oceanus > Scene Setup (already done) > Create Shark Chase Level)")]
     public ChaseCamera chaseCamera;
     public PlayerMovement_chase player;  // CHANGED: the chase scene's player script
     public ChaseLevel level;

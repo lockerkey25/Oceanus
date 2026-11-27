@@ -4,13 +4,13 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 
-// Oceanus > Prototype: the depth/atmosphere kit and the canister main menu. All reversible:
+// Oceanus > Visual Effects (switches) and Oceanus > Scene Setup (already done) > Visual FX (adding/removing): the depth/atmosphere kit and the canister main menu. All reversible:
 //   Depth FX On (all scenes)   : checkmark, project-wide switch (saved in Resources/OceanusVisualSettings).
 //   Canister Main Menu On      : checkmark; when on, the game uses the MainMenuCanister scene as its menu.
 //   Add / Remove Depth FX ...  : put or take the single "Depth FX (prototype)" object in scenes.
 //   Build Canister Menu Scene  : makes Assets/Scenes/MainMenuCanister.unity from a COPY of MainMenu
 //                                (the original MainMenu scene is not changed).
-// Oceanus > Tools > Normal Maps: Generate makes <sprite>_n.png next to each selected sprite texture and
+// Oceanus > Art Tools > Normal Maps: Generate makes <sprite>_n.png next to each selected sprite texture and
 //   links it as the sprite's _NormalMap; Remove unlinks it and moves the generated file to the trash.
 public static class PrototypeSetup
 {
@@ -23,8 +23,8 @@ public static class PrototypeSetup
     // Overfishing (bird stage) is left out: it's mostly above water.
 
     // ------------------------------------------------------------------ switches
-    const string DepthToggle = "Oceanus/Prototype/Depth FX On (all scenes)";
-    const string CanisterToggle = "Oceanus/Prototype/Canister Main Menu On";
+    const string DepthToggle = "Oceanus/Visual Effects/Depth FX On (all scenes)";
+    const string CanisterToggle = "Oceanus/Visual Effects/Canister Main Menu On";
 
     static VisualSettings Settings()
     {
@@ -39,7 +39,7 @@ public static class PrototypeSetup
         return vs;
     }
 
-    [MenuItem(DepthToggle, false, 40)]
+    [MenuItem(DepthToggle, false, 400)]
     static void ToggleDepth()
     {
         VisualSettings vs = Settings();
@@ -51,7 +51,7 @@ public static class PrototypeSetup
     [MenuItem(DepthToggle, true)]
     static bool ToggleDepthCheck() { Menu.SetChecked(DepthToggle, VisualSettings.DepthFXOn); return true; }
 
-    [MenuItem(CanisterToggle, false, 41)]
+    [MenuItem(CanisterToggle, false, 401)]
     static void ToggleCanister()
     {
         VisualSettings vs = Settings();
@@ -59,7 +59,7 @@ public static class PrototypeSetup
         vs.canisterMenu = !vs.canisterMenu;
         EditorUtility.SetDirty(vs); AssetDatabase.SaveAssets();
         if (vs.canisterMenu && AssetDatabase.LoadAssetAtPath<SceneAsset>(CanisterPath) == null)
-            Dialog("Canister menu switched on, but its scene doesn't exist yet. Run Oceanus > Prototype > Build Canister Menu Scene.");
+            Dialog("Canister menu switched on, but its scene doesn't exist yet. Run Oceanus > Scene Setup (already done) > Build Canister Menu Scene.");
         else
             Debug.Log("Oceanus: main menu is now the " + (vs.canisterMenu ? "CANISTER prototype" : "ORIGINAL menu") + ".");
     }
@@ -67,13 +67,13 @@ public static class PrototypeSetup
     static bool ToggleCanisterCheck() { Menu.SetChecked(CanisterToggle, VisualSettings.CanisterMenuOn); return true; }
 
     // ------------------------------------------------------------------ Depth FX
-    [MenuItem("Oceanus/Prototype/Add Depth FX To Open Scene", false, 60)]
+    [MenuItem("Oceanus/Scene Setup (already done)/Visual FX/Add Depth FX To Open Scene", false, 660)]
     static void AddDepthFXOpen() { AddDepthFX(EditorSceneManager.GetActiveScene().path); Save("Depth FX added to the open scene."); }
 
-    [MenuItem("Oceanus/Prototype/Add Depth FX To All Scenes", false, 61)]
+    [MenuItem("Oceanus/Scene Setup (already done)/Visual FX/Add Depth FX To All Scenes", false, 661)]
     static void AddDepthFXAll() => ForEachScene(DepthScenes, AddDepthFX, "Depth FX added to: ");
 
-    [MenuItem("Oceanus/Prototype/Remove Depth FX From All Scenes", false, 62)]
+    [MenuItem("Oceanus/Scene Setup (already done)/Visual FX/Remove Depth FX From All Scenes", false, 662)]
     static void RemoveDepthFXAll() => ForEachScene(DepthScenes, path =>
     {
         foreach (DepthFX fx in Object.FindObjectsByType<DepthFX>(FindObjectsInactive.Include, FindObjectsSortMode.None))
@@ -170,11 +170,11 @@ public static class PrototypeSetup
     }
 
     // ------------------------------------------------------------------ Water FX
-    const string WaterToggle = "Oceanus/Prototype/Water FX On (all scenes)";
+    const string WaterToggle = "Oceanus/Visual Effects/Water FX On (all scenes)";
     const string WaterName = "Water FX (prototype)";
     const string RendererPath = "Assets/Settings/Renderer2D.asset";
 
-    [MenuItem(WaterToggle, false, 42)]
+    [MenuItem(WaterToggle, false, 402)]
     static void ToggleWater()
     {
         VisualSettings vs = Settings();
@@ -186,7 +186,7 @@ public static class PrototypeSetup
     [MenuItem(WaterToggle, true)]
     static bool ToggleWaterCheck() { Menu.SetChecked(WaterToggle, VisualSettings.WaterFXOn); return true; }
 
-    [MenuItem("Oceanus/Prototype/Add Water FX To All Scenes", false, 63)]
+    [MenuItem("Oceanus/Scene Setup (already done)/Visual FX/Add Water FX To All Scenes", false, 663)]
     static void AddWaterAll()
     {
         bool refr = SetRefractionTexture(true);
@@ -204,7 +204,7 @@ public static class PrototypeSetup
         }, "Water FX added to: ");
     }
 
-    [MenuItem("Oceanus/Prototype/Remove Water FX From All Scenes", false, 64)]
+    [MenuItem("Oceanus/Scene Setup (already done)/Visual FX/Remove Water FX From All Scenes", false, 664)]
     static void RemoveWaterAll()
     {
         ForEachScene(DepthScenes, path =>
@@ -234,7 +234,7 @@ public static class PrototypeSetup
     }
 
     // ------------------------------------------------------------------ Canister menu scene
-    [MenuItem("Oceanus/Prototype/Build Canister Menu Scene", false, 80)]
+    [MenuItem("Oceanus/Scene Setup (already done)/Build Canister Menu Scene", false, 680)]
     static void BuildCanisterScene()
     {
         if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
@@ -289,7 +289,7 @@ public static class PrototypeSetup
         vs.canisterMenu = true;
         EditorUtility.SetDirty(vs); AssetDatabase.SaveAssets();
         Dialog("Built Assets/Scenes/MainMenuCanister.unity and switched the main menu to it.\n\n" +
-               "Press Play here, or from the MainMenu scene (it hops over). Untick Oceanus > Prototype > Canister Main Menu On to go back to the original menu.");
+               "Press Play here, or from the MainMenu scene (it hops over). Untick Oceanus > Visual Effects > Canister Main Menu On to go back to the original menu.");
     }
 
     // Part of the old aquarium menu: anything drawn with sprites, the water, the spawners and the
@@ -307,7 +307,7 @@ public static class PrototypeSetup
     // (rule of thirds: can on the left third, title on the upper-right third), boxed highlight with the
     // > pointer and fish, aquarium of the game's own fish and trash, normal maps for them, and the shark
     // chase's dark silhouette scatter layers switched off (not deleted).
-    [MenuItem("Oceanus/Prototype/Apply Canister Menu Look", false, 81)]
+    [MenuItem("Oceanus/Scene Setup (already done)/Apply Canister Menu Look", false, 681)]
     static void ApplyCanisterLook()
     {
         if (EditorApplication.isCompiling || EditorApplication.isUpdating)
@@ -402,7 +402,7 @@ public static class PrototypeSetup
     }
 
     // ------------------------------------------------------------------ Normal maps
-    [MenuItem("Oceanus/Tools/Normal Maps/Generate For Selected Sprites", false, 30)]
+    [MenuItem("Oceanus/Art Tools/Normal Maps/Generate For Selected Sprites", false, 450)]
     static void GenerateNormals()
     {
         int done = GenerateFor(SelectedTexturePaths(), 3);
@@ -412,7 +412,7 @@ public static class PrototypeSetup
     }
 
     // Player fish: every sprite on it and in its animations (open scene).
-    [MenuItem("Oceanus/Tools/Normal Maps/Generate For Player Fish (open scene)", false, 32)]
+    [MenuItem("Oceanus/Art Tools/Normal Maps/Generate For Player Fish (open scene)", false, 452)]
     static void GenerateForPlayer()
     {
         var paths = PlayerSpritePaths();
@@ -474,7 +474,7 @@ public static class PrototypeSetup
         return done;
     }
 
-    [MenuItem("Oceanus/Tools/Normal Maps/Remove From Selected Sprites", false, 31)]
+    [MenuItem("Oceanus/Art Tools/Normal Maps/Remove From Selected Sprites", false, 451)]
     static void RemoveNormals()
     {
         int done = 0;

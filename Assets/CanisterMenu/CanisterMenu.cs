@@ -18,7 +18,7 @@ using UnityEngine.UI;
 //           a few patches of bare tin left, pits, a few barnacles and algae near the bottom. The rust
 //           is painted on the cylinder, so it turns with the can.
 //
-// Lives in its own scene (MainMenuCanister, built by Oceanus > Prototype > Build Canister Menu Scene).
+// Lives in its own scene (MainMenuCanister, built by Oceanus > Scene Setup (already done) > Build Canister Menu Scene).
 // It hides that scene's copy of the old title + buttons and drives the existing MenuSelector, so the
 // START / ENDLESS / CATALOG / OPTIONS logic in MainMenu is reused unchanged.
 [DefaultExecutionOrder(-100)]   // Awake sets up Depth FX's menu lighting before Depth FX builds itself
@@ -96,7 +96,7 @@ public class CanisterMenu : MonoBehaviour
     public int optionFontSize = 30;
     public int titleFontSize = 110;
 
-    [Header("Look (Oceanus > Prototype > Apply Canister Menu Look sets these)")]
+    [Header("Look (Oceanus > Scene Setup (already done) > Apply Canister Menu Look sets these)")]
     [Tooltip("Grey metal, before rust.")]
     public Color metalColor = new Color(0.60f, 0.62f, 0.64f);
     [Tooltip("Saturated outline round the can, the title and the highlight box (the butterfly fish's outline, 2022BD).")]

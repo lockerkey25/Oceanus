@@ -15,7 +15,7 @@ using UnityEngine.SceneManagement;
 //                 The camera stops so the fish can reach it.
 //   7. Cutscene : the fish hides in the coral, the shark snaps at it and gives up,
 //                 then the next scene (the Reef) loads. Placeholder for now.
-// Retrying skips 1-4 (the tutorial plays once per session). Oceanus > Dev > Skip Chase
+// Retrying skips 1-4 (the tutorial plays once per session). Oceanus > Test Shortcuts > Skip Chase Tutorial
 // Tutorial skips it in the editor too.
 // While scrolling, the fish is carried along with the camera (minus a small drift back
 // toward the shark), so letting go means slowly falling into its reach.
@@ -40,7 +40,7 @@ public class ChaseDirector : MonoBehaviour
 
     enum Stage { Intro, Tutorial, Endless, Shelter, Cutscene, Over }
 
-    [Header("Links (filled in by Oceanus > Setup (already done) > Create Shark Chase Level)")]
+    [Header("Links (filled in by Oceanus > Scene Setup (already done) > Create Shark Chase Level)")]
     public ChaseCamera chaseCamera;
     public ChaseShark shark;
     public ChaseLevel level;
@@ -225,7 +225,7 @@ public class ChaseDirector : MonoBehaviour
     {
         if (chaseCamera == null || shark == null || level == null || player == null)
         {
-            Debug.LogError("ChaseDirector: missing links. Run Oceanus > Setup (already done) > Create Shark Chase Level again.");
+            Debug.LogError("ChaseDirector: missing links. Run Oceanus > Scene Setup (already done) > Create Shark Chase Level again.");
             yield break;
         }
 

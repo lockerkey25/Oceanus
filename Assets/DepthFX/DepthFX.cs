@@ -6,8 +6,8 @@ using UnityEngine.Rendering.Universal;
 // PROTOTYPE depth + atmosphere kit for 2D underwater scenes. Everything is built at runtime
 // from code (no art needed yet), under this object, so it's fully reversible:
 //   - untick this component (or a feature below) to turn it off,
-//   - or run Oceanus > Prototype > Remove Depth FX From Open Scene to delete it.
-// Added by Oceanus > Prototype > Add Depth FX To Open Scene. Nothing else in the scene is changed,
+//   - or run Oceanus > Scene Setup (already done) > Visual FX > Remove Depth FX From Open Scene to delete it.
+// Added by Oceanus > Scene Setup (already done) > Visual FX > Add Depth FX To Open Scene. Nothing else in the scene is changed,
 // except the Global Light 2D's intensity while playing (restored when this is disabled).
 //
 // Features:
@@ -18,7 +18,7 @@ using UnityEngine.Rendering.Universal;
 //   Depth tint       : the whole screen gets darker/bluer the deeper the camera goes.
 //   Marine snow      : drifting specks at two depths.
 //   Diver light      : a Light2D on the player that matters more the deeper you go (uses normal maps
-//                      on sprites that have them, see Oceanus > Tools > Generate Normal Maps).
+//                      on sprites that have them, see Oceanus > Art Tools > Normal Maps).
 [DisallowMultipleComponent]
 public class DepthFX : MonoBehaviour
 {
@@ -191,7 +191,7 @@ public class DepthFX : MonoBehaviour
 
     void OnEnable()
     {
-        if (!VisualSettings.DepthFXOn) return;   // switched off project-wide (Oceanus > Prototype)
+        if (!VisualSettings.DepthFXOn) return;   // switched off project-wide (Oceanus > Visual Effects)
         cam = Camera.main;
         if (WaterSurface.Active != null) surfaceY = WaterSurface.Active.restY;
         Build();

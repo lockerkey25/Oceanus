@@ -1,7 +1,7 @@
 using UnityEngine;
 
 // Project-wide switches for the visual prototypes, saved as Assets/Resources/OceanusVisualSettings.asset
-// so they also apply in builds. Flip them from Oceanus > Prototype (checkmarks), or select the asset.
+// so they also apply in builds. Flip them from Oceanus > Visual Effects (checkmarks), or select the asset.
 //   depthFX      : parallax / god rays / caustics / depth tint / marine snow / diver light in every scene
 //   canisterMenu : use the submerged canister main menu scene instead of the original main menu
 //   waterFX      : foam / light scattering / refraction on the water surface + splash particles

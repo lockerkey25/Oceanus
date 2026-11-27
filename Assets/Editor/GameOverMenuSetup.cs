@@ -4,7 +4,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.UI;
 
-// Adds the menu item "Oceanus > Setup (already done) > Create Game Over Menu". One click builds the game
+// Adds the menu item "Oceanus > Scene Setup (already done) > Create Game Over Menu". One click builds the game
 // over screen (hidden until the fish dies), links it to the fish, and saves the scene.
 // Layout, on a 1920x1080 reference screen:
 //   dark blue dim over the whole game
@@ -38,7 +38,7 @@ public static class GameOverMenuSetup
     const float ArrowInset = 30f;             // ">" distance from the button's left edge
     static readonly Vector2 CursorSize = new Vector2(72f, 72f);
 
-    [MenuItem("Oceanus/Setup (already done)/Create Game Over Menu", false, 303)]
+    [MenuItem("Oceanus/Scene Setup (already done)/Create Game Over Menu", false, 603)]
     public static void Create()
     {
         if (EditorApplication.isPlaying)

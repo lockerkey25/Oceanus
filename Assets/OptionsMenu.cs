@@ -12,7 +12,7 @@ using UnityEngine.UI;
 //   Mouse                  : hover a row to select it, click a toggle to flip it,
 //                            click or drag a slider track to set it, click Back
 // All changes go straight to the AudioManager, which saves them. Raise Closed to react
-// to Back. Built and wired by "Oceanus > Setup (already done) > Set Up Audio".
+// to Back. Built and wired by "Oceanus > Scene Setup (already done) > Set Up Audio".
 public class OptionsMenu : MonoBehaviour
 {
     public enum RowKind { MusicToggle, SfxToggle, MusicVolume, SfxVolume, Back }
@@ -35,7 +35,7 @@ public class OptionsMenu : MonoBehaviour
         public RectTransform sliderHandle;  // the handle itself
     }
 
-    [Tooltip("Rows top to bottom. Built by Oceanus > Setup (already done) > Set Up Audio.")]
+    [Tooltip("Rows top to bottom. Built by Oceanus > Scene Setup (already done) > Set Up Audio.")]
     public Row[] rows;
 
     [Tooltip("Shown/hidden as the panel opens and closes.")]

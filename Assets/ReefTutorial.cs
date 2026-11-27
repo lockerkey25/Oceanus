@@ -11,7 +11,7 @@ using UnityEngine.UI;
 //   Predators     : bigger fish that eat you (anything with the Pred script)
 //   Microplastics : the small see-through circles (trash using the Microplastic Sprite)
 // Each card shows once per play session; "try again" doesn't repeat them.
-// Builds its own card UI at runtime. Added by "Oceanus > Setup (already done) > Apply Playtest Fixes (Reef)".
+// Builds its own card UI at runtime. Added by "Oceanus > Scene Setup (already done) > Apply Playtest Fixes (Reef)".
 public class ReefTutorial : MonoBehaviour
 {
     [Header("Links")]

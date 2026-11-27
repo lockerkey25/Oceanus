@@ -10,7 +10,7 @@ public static class SpriteBorderSync
 {
     private const byte AlphaThreshold = 5;
 
-    [MenuItem("Oceanus/Tools/Rerun All Sprite Borders & Colliders", false, 11)]
+    [MenuItem("Oceanus/Art Tools/Rerun All Sprite Borders & Colliders", false, 431)]
     public static void RerunAllSpriteBorders()
     {
         if (EditorApplication.isPlaying)

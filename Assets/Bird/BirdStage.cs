@@ -163,7 +163,10 @@ public class BirdStage : MonoBehaviour
         BuildUi();
         // These two look for the bird's FishHealth, so they come last.
         new GameObject("Pause Menu").AddComponent<PauseMenu>();
-        new GameObject("Hunger Indicator").AddComponent<HungerIndicator>();
+        HungerIndicator hunger = new GameObject("Hunger Indicator").AddComponent<HungerIndicator>();
+        // No HUNGRY card here: hunger was taught in the earlier stages, and the bird's own FISH card covers
+        // feeding (it popped up on top of the first bird card, and paused the slow-motion dive lesson).
+        hunger.showTutorialCard = false;
         BuildStageAudio();
         // Story: the same Game Over menu as the other stages (endless keeps its score panel below).
         // It doesn't open for the success ending (dying once the sea is all oil).
@@ -618,7 +621,8 @@ public class BirdStage : MonoBehaviour
     {
         if (bird == null) return;
         if (bird.IsHolding) everHeld = true;
-        bool show = !everHeld && bird.IsUnderwater && !bird.IsDead;
+        bool cardUp = cardRect != null && cardRect.gameObject.activeSelf;   // the HOLD SPACE card already says it
+        bool show = !everHeld && bird.IsUnderwater && !bird.IsDead && !cardUp;
         if (holdHint == null)
         {
             if (!show) return;
@@ -731,10 +735,13 @@ public class BirdStage : MonoBehaviour
         HideCard();
         while (bird != null && !bird.IsUnderwater && !bird.IsDead) yield return null;
         if (bird == null || bird.IsDead) yield break;
-        // Slow motion while it's explained, so the first dive can be held.
+        // Slow motion while it's explained, so the first dive can be held. The bird waits at the bottom of
+        // the swoop until SPACE is held (a released first press used to let it pop straight back up).
         Time.timeScale = 0.35f;
+        bird.waitAtBottom = true;
         ShowCard("HOLD SPACE", "Keep holding SPACE to stay underwater.\nThe bar under the bird is your BREATH.");
-        for (float t = 0f; t < 2.5f && bird.IsUnderwater && !bird.IsHolding; t += Time.unscaledDeltaTime) yield return null;
+        for (float t = 0f; t < 8f && bird.IsUnderwater && !bird.IsHolding && !bird.IsDead; t += Time.unscaledDeltaTime) yield return null;
+        bird.waitAtBottom = false;
         Time.timeScale = 1f;
         yield return WaitReal(1.6f);
         ShowCard("DIVES", "Each swoop uses one DIVE pip (top left). They refill while you fly.");
@@ -743,7 +750,7 @@ public class BirdStage : MonoBehaviour
         for (float t = 0f; t < 30f && fishEaten == 0 && !bird.IsDead; t += Time.deltaTime) yield return null;
         if (fishEaten > 0 && !bird.IsDead)
         {
-            ShowCard("FISH", "Fish keep you fed. Catch them before the oil takes the sea.");
+            ShowCard("FISH", "Fish keep you fed (the bar under your HP).\nCatch them before the oil takes the sea.");
             yield return WaitReal(3.5f);
             HideCard();
         }
@@ -756,7 +763,11 @@ public class BirdStage : MonoBehaviour
         }
     }
 
-    void OnDisable() { if (Time.timeScale > 0f && Time.timeScale < 1f) Time.timeScale = 1f; }
+    void OnDisable()
+    {
+        if (Time.timeScale > 0f && Time.timeScale < 1f) Time.timeScale = 1f;
+        if (bird != null) bird.waitAtBottom = false;
+    }
 
     // ------------------------------------------------------------------ running
     float ComputeCoverage()

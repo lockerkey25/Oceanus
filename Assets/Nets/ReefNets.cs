@@ -2,7 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
-// Fishing nets in the Coral Reef (added to the scene by Oceanus > Nets > Add Nets To Reef).
+// Fishing nets in the Coral Reef (added to the scene by Oceanus > Scene Setup (already done) > Nets > Add Nets To Reef).
 //   - Drifting ghost nets catch the fish: mash SPACE to break free, or dash through.
 //   - Some hold trapped fish. Rip the net (dash through it, or break free from inside) to
 //     free them: +1 karma each (see Karma.cs).

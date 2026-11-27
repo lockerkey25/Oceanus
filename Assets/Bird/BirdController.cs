@@ -61,6 +61,7 @@ public class BirdController : MonoBehaviour, IDashCooldown
     public float Stamina01 => Mathf.Clamp01(stamina / staminaMax);
     public float Breath01 => Mathf.Clamp01(breath / Mathf.Max(0.01f, breathMax));
     public bool IsHolding => holding;
+    [System.NonSerialized] public bool waitAtBottom;   // tutorial: stay at the bottom of the swoop until SPACE is held
     public int DivesFull => Mathf.FloorToInt(stamina / Mathf.Max(0.01f, diveCost) + 1e-3f);   // ready swoops
     public float NextDive01 => (stamina % Mathf.Max(0.01f, diveCost)) / Mathf.Max(0.01f, diveCost);   // the pip refilling
     public float DashCooldownFraction => 1f - Stamina01;       // IDashCooldown: 1 = just used, 0 = ready
@@ -174,9 +175,13 @@ public class BirdController : MonoBehaviour, IDashCooldown
         else if (diving)
         {
             // Hold Space at the bottom of the swoop to stay underwater while there's breath.
+            // Holding works from the bottom of the swoop for as long as the bird is still underwater, so
+            // letting go on the way down and pressing again still catches it (it stays at that depth).
             bool holdKey = inputEnabled && kb != null && kb.spaceKey.isPressed && !paused;
-            holding = holdKey && diveT >= 0.5f && diveT < 0.55f && crossedDown && breath > 0f;
-            if (holding) { breath = Mathf.Max(0f, breath - dt); diveT = 0.5f; }
+            bool stillUnder = crossedDown && !crossedUp && lastY < surfaceY;
+            holding = holdKey && diveT >= 0.5f && stillUnder && breath > 0f;
+            if (holding) breath = Mathf.Max(0f, breath - dt);
+            else if (waitAtBottom && diveT >= 0.5f && stillUnder && breath > 0f) diveT = 0.5f;   // tutorial: wait for the hold
             else diveT += dt / diveTime;
             float u = Mathf.Clamp01(diveT);
             float depth = (flyHeight - diveBottomY) * (1f - 0.25f * Oiled01);          // oil makes the swoop shallower
@@ -198,7 +203,7 @@ public class BirdController : MonoBehaviour, IDashCooldown
                 crossedUp = true;
                 WaterCrossed?.Invoke(new Vector2(worldX, surfaceY), false, oilyEntry);
             }
-            if (holding) y += Mathf.Sin(Time.time * 5f) * 0.05f;                      // treading water
+            if (holding || (waitAtBottom && diveT == 0.5f)) y += Mathf.Sin(Time.time * 5f) * 0.05f;   // treading water
             if (u >= 1f) { diving = false; holding = false; y = flyHeight; }
         }
         else

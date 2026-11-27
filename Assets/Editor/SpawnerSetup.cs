@@ -4,7 +4,7 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 
-// Adds the menu item "Oceanus > Setup (already done) > Set Up Food and Trash Spawners". One click:
+// Adds the menu item "Oceanus > Scene Setup (already done) > Set Up Food and Trash Spawners". One click:
 //  1. Turns each different-looking Food and Trash object in the scene into a prefab
 //     (saved in Assets/Prefabs/Spawnable), so the spawners have something to copy.
 //  2. Creates a "Food Spawner" (grows food on the seafloor, only when fewer than 3)
@@ -24,7 +24,7 @@ public static class SpawnerSetup
     const float MicroplasticInterval = 0.5f;
     const string MicroplasticPrefabPath = "Assets/Prefabs/Spawnable/Trash_Placeholder1.prefab";
 
-    [MenuItem("Oceanus/Setup (already done)/Set Up Food and Trash Spawners", false, 305)]
+    [MenuItem("Oceanus/Scene Setup (already done)/Set Up Food and Trash Spawners", false, 605)]
     public static void Setup()
     {
         if (EditorApplication.isPlaying)

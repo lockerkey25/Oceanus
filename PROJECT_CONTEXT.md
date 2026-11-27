@@ -90,7 +90,7 @@ These were asked for directly by the user, sometimes more than once after they w
 - **Chase to Reef:** the chase ending swims the fish right, fades the title theme in, covers the screen with `BubbleWipe`, sets `SceneFlow.TitleCardPending = true`, loads `Reef`. `TitleCardSequence` then plays the OCEANUS title card (sky, camera rolls down into the water, fish dropped at `dropX`), then control returns.
 - **Reef ending:** `NetFinale` (story only): after the fish has swum `distanceToNet` (140 units) a net drops, the fish is hauled away, "TO BE CONTINUED", `Progress.Complete("Reef")`, back to main menu. This is a placeholder for stage 3.
 - **Endless modes:** `SceneFlow.StartEndless(region)`. Shark Chase endless works. Reef endless unlocks when the Reef is completed (the net finale marks it). Unlock rule: finish the story stage. `Progress.cs` stores completions and bests in PlayerPrefs.
-- **Dev menu (editor only, `Oceanus > Dev`):** skip intro, skip shark chase, skip chase tutorial, play from main menu, test open scene only (Cmd+Opt+P), reset first play, unlock all regions + catalog, reset progress, **Play Title Card When Reef Starts**. These use `EditorPrefs`, never affect builds.
+- **Editor menus (editor only, never in builds; all in `Assets/Editor/OceanusDevToggles.cs` except setup):** `Oceanus > Play` (From Main Menu on/off, Open Scene Only Cmd+Opt+P, Shark Chase / Coral Reef / Bird Stage launch that stage once); `Oceanus > Test Shortcuts` (Skip Intro Cutscene, Skip Chase Tutorial, Reef Title Card Every Time, Reef Net Comes Quickly, Bird Stage Starts Near The End, Unlock Everything, Turn All Off; EditorPrefs); `Oceanus > Save Data` (**Reset To First Run** = wipe PlayerPrefs + all shortcuts off + play from menu, optionally plays; Reset Story Progress Only; Show Saved Data); `Oceanus > Visual Effects` (project switches); `Oceanus > Art Tools`; `Oceanus > Scene Setup (already done)` (one-time scene builders). A stage launched straight from Play never changes the CONTINUE save (`SceneFlow` ignores the scene Play started in). Removed: Skip Shark Chase (use Play > Coral Reef), Reset First Play (the intro always plays), Show/Reset Karma.
 
 ---
 
@@ -293,7 +293,7 @@ Last result: **0 errors** (about 85 C# files). It does not compile shaders, run 
 - Story: at coverage >= 0.97 fish stop; when the bird starves, a placeholder line, `Progress.Complete("Overfishing")`, then scene "Oceanus" if it exists, else the main menu. Earlier death: TRY AGAIN / MENU panel.
 - `NetFinale` ends with a placeholder line and a bubble wipe into this stage.
 - `HungerIndicator` and `PauseMenu` are created by `BirdStage` itself (not by their sceneLoaded hooks), so the bird exists first.
-- Dev: `Oceanus > Dev > Start Bird Stage`, `Bird Stage Starts Near The End`, `Reef Net Comes Quickly`.
+- Testing: `Oceanus > Play > Bird Stage`; `Oceanus > Test Shortcuts > Bird Stage Starts Near The End`, `Reef Net Comes Quickly`.
 
 ---
 

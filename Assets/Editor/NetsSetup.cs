@@ -5,9 +5,9 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 
 // Menu items for the fishing nets.
-//   Oceanus > Nets > Add Nets To Reef        adds a "Reef Nets" object (ReefNets) to the Reef and saves.
-//   Oceanus > Nets > Remove Nets From Reef   deletes it again and saves.
-//   Oceanus > Nets > Show Karma / Reset Karma
+//   Oceanus > Scene Setup (already done) > Nets > Add Nets To Reef        adds a "Reef Nets" object (ReefNets) to the Reef and saves.
+//   Oceanus > Scene Setup (already done) > Nets > Remove Nets From Reef   deletes it again and saves.
+//   Oceanus > Scene Setup (already done) > Nets > Show Karma / Reset Karma
 // The shark chase needs no setup: its nets and seabed hazards are made by ChaseLevel at run
 // time (toggles "Nets" and "Seabed Hazards" on the ChaseLevel, "Net Start Seconds" on the ChaseDirector).
 public static class NetsSetup
@@ -15,7 +15,7 @@ public static class NetsSetup
     const string ObjectName = "Reef Nets";
     static string ReefPath => $"Assets/Scenes/{SceneFlow.Game}.unity";
 
-    [MenuItem("Oceanus/Nets/Add Nets To Reef", false, 70)]
+    [MenuItem("Oceanus/Scene Setup (already done)/Nets/Add Nets To Reef", false, 670)]
     public static void AddToReef()
     {
         Scene reef = OpenReef();
@@ -39,7 +39,7 @@ public static class NetsSetup
         Debug.Log("Reef Nets added to the Reef and saved. Press Play: nets are scattered in open water, some with trapped fish.");
     }
 
-    [MenuItem("Oceanus/Nets/Remove Nets From Reef", false, 71)]
+    [MenuItem("Oceanus/Scene Setup (already done)/Nets/Remove Nets From Reef", false, 671)]
     public static void RemoveFromReef()
     {
         Scene reef = OpenReef();
@@ -54,19 +54,6 @@ public static class NetsSetup
         EditorSceneManager.MarkSceneDirty(reef);
         EditorSceneManager.SaveScene(reef);
         Debug.Log("Reef Nets removed from the Reef and saved.");
-    }
-
-    [MenuItem("Oceanus/Nets/Show Karma", false, 90)]
-    public static void ShowKarma()
-    {
-        Debug.Log($"Karma: {Karma.Value} (fish freed: {Karma.CountOf("Freed fish")})");
-    }
-
-    [MenuItem("Oceanus/Nets/Reset Karma", false, 91)]
-    public static void ResetKarma()
-    {
-        Karma.ResetRun();
-        Debug.Log("Karma reset to 0.");
     }
 
     static Scene OpenReef()

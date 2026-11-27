@@ -2,48 +2,60 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 
-// Testing switches under "Oceanus > Dev". They only affect the editor, never a built game.
-//   Skip Intro Cutscene   : START GAME always goes straight to the first level
-//   Play From Main Menu   : pressing Play starts at the main menu, whatever scene is open
-//   Skip Shark Chase      : the first level is the Reef instead of the chase
-//   Skip Chase Tutorial   : the chase starts right away, no shark reveal or tutorial pauses
-//   Reset First Play      : the intro and the chase tutorial play again
+// Everything for testing, under the Oceanus menu. Editor only: a built game never sees any of it.
+//
+//   Oceanus > Play
+//       From Main Menu (on/off)   pressing Play starts at the main menu, whatever scene is open
+//       Open Scene Only  Cmd+Alt+P plays just the open scene, this once
+//       Shark Chase / Coral Reef / Bird Stage   open that stage and play it, this once
+//   Oceanus > Test Shortcuts      on/off switches that bend the game for testing (all off = the real game)
+//       Skip Intro Cutscene, Skip Chase Tutorial, Reef Title Card Every Time, Reef Net Comes Quickly,
+//       Bird Stage Starts Near The End, Unlock Everything (stages + catalog), Turn All Off
+//   Oceanus > Save Data
+//       Reset To First Run        wipes this computer's save and turns every shortcut off: the next Play is
+//                                 exactly a new player's first run (intro, tutorials, START GAME, no unlocks)
+//       Reset Story Progress Only stages, CONTINUE, catalog, karma and bests (keeps audio and menu settings)
+//       Show Saved Data           prints what's saved to the Console
+//
+// Stage launches from Play don't change the CONTINUE stage (SceneFlow ignores the scene Play started in),
+// so testing a stage doesn't move a tester's story save.
 [InitializeOnLoad]
 public static class OceanusDevToggles
 {
-    const string SkipIntroMenu = "Oceanus/Dev/Skip Intro Cutscene";
-    const string PlayFromMenuMenu = "Oceanus/Dev/Play From Main Menu";
     const string PlayFromMenuKey = "Oceanus.Dev.PlayFromMenu";
     const string MainMenuPath = "Assets/Scenes/MainMenu.unity";
+    const string ChasePath = "Assets/Scenes/SharkChase.unity";
+    const string ReefPath = "Assets/Scenes/Reef.unity";
+    const string BirdPath = "Assets/Scenes/Overfishing.unity";
+
+    // Old switches that were removed from the menu. Cleared once, so one left on can't keep bending the game.
+    static readonly string[] RetiredKeys = { "Oceanus.Dev.SkipChase" };
 
     static OceanusDevToggles()
     {
-        // Play-mode start scene isn't remembered between editor sessions, so reapply it.
+        foreach (string k in RetiredKeys) if (EditorPrefs.HasKey(k)) EditorPrefs.DeleteKey(k);
+        // The play-mode start scene isn't remembered between editor sessions, so reapply it. Also put it back
+        // after every play session, so a one-off stage launch never leaves Play stuck on that stage.
         EditorApplication.delayCall += ApplyPlayFromMenu;
+        EditorApplication.playModeStateChanged -= OnPlayModeChanged;
+        EditorApplication.playModeStateChanged += OnPlayModeChanged;
     }
 
-    [MenuItem(SkipIntroMenu, false, 120)]
-    static void ToggleSkipIntro()
+    static void OnPlayModeChanged(PlayModeStateChange change)
     {
-        bool on = !EditorPrefs.GetBool(SceneFlow.DevSkipIntroKey, false);
-        EditorPrefs.SetBool(SceneFlow.DevSkipIntroKey, on);
-        Debug.Log(on ? "Dev: intro cutscene will be skipped." : "Dev: intro cutscene plays on first play again.");
+        if (change == PlayModeStateChange.EnteredEditMode) ApplyPlayFromMenu();
     }
 
-    [MenuItem(SkipIntroMenu, true)]
-    static bool ToggleSkipIntroCheck()
-    {
-        Menu.SetChecked(SkipIntroMenu, EditorPrefs.GetBool(SceneFlow.DevSkipIntroKey, false));
-        return true;
-    }
+    // ================================================================== Play
+    const string PlayFromMenuMenu = "Oceanus/Play/From Main Menu";
 
-    [MenuItem(PlayFromMenuMenu, false, 121)]
+    [MenuItem(PlayFromMenuMenu, false, 100)]
     static void TogglePlayFromMenu()
     {
         bool on = !EditorPrefs.GetBool(PlayFromMenuKey, true);
         EditorPrefs.SetBool(PlayFromMenuKey, on);
         ApplyPlayFromMenu();
-        Debug.Log(on ? "Dev: Play now starts at the main menu." : "Dev: Play starts in the open scene.");
+        Debug.Log(on ? "Play now starts at the main menu." : "Play starts in the open scene.");
     }
 
     [MenuItem(PlayFromMenuMenu, true)]
@@ -53,133 +65,151 @@ public static class OceanusDevToggles
         return true;
     }
 
-    const string SkipChaseMenu = "Oceanus/Dev/Skip Shark Chase (start in Reef)";
-    const string SkipChaseTutorialMenu = "Oceanus/Dev/Skip Chase Tutorial";
-
-    [MenuItem(SkipChaseMenu, false, 122)]
-    static void ToggleSkipChase()
-    {
-        bool on = !EditorPrefs.GetBool(SceneFlow.DevSkipChaseKey, false);
-        EditorPrefs.SetBool(SceneFlow.DevSkipChaseKey, on);
-        Debug.Log(on ? "Dev: START GAME / the intro now go straight to the Reef." : "Dev: the shark chase is the first level again.");
-    }
-
-    [MenuItem(SkipChaseMenu, true)]
-    static bool ToggleSkipChaseCheck()
-    {
-        Menu.SetChecked(SkipChaseMenu, EditorPrefs.GetBool(SceneFlow.DevSkipChaseKey, false));
-        return true;
-    }
-
-    [MenuItem(SkipChaseTutorialMenu, false, 123)]
-    static void ToggleSkipChaseTutorial()
-    {
-        bool on = !EditorPrefs.GetBool(SceneFlow.DevSkipChaseTutorialKey, false);
-        EditorPrefs.SetBool(SceneFlow.DevSkipChaseTutorialKey, on);
-        Debug.Log(on ? "Dev: the chase starts right away (no shark reveal, no tutorial pauses)."
-                     : "Dev: the chase plays its shark reveal and tutorial again.");
-    }
-
-    [MenuItem(SkipChaseTutorialMenu, true)]
-    static bool ToggleSkipChaseTutorialCheck()
-    {
-        Menu.SetChecked(SkipChaseTutorialMenu, EditorPrefs.GetBool(SceneFlow.DevSkipChaseTutorialKey, false));
-        return true;
-    }
-
-    [MenuItem("Oceanus/Dev/Reset First Play (show intro again)", false, 160)]
-    static void ResetFirstPlay()
-    {
-        SceneFlow.ResetIntroSeen();
-        ChaseDirector.ResetTutorial();
-        Debug.Log("Dev: first play reset. The intro and the chase tutorial play again.");
-    }
-
-    // Plays only the scene that's open right now (skipping the main menu), just this once.
-    // Shortcut: Cmd+Alt+P. The normal Play button still starts at the main menu.
-    [MenuItem("Oceanus/Dev/Test Open Scene Only %&p", false, 100)]
-    static void TestOpenScene()
+    [MenuItem("Oceanus/Play/Open Scene Only %&p", false, 101)]
+    static void PlayOpenScene()
     {
         if (EditorApplication.isPlaying) { EditorApplication.isPlaying = false; return; }
         if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
-        EditorSceneManager.playModeStartScene = null;
-        EditorApplication.playModeStateChanged -= RestoreAfterTest;
-        EditorApplication.playModeStateChanged += RestoreAfterTest;
-        EditorApplication.isPlaying = true;
+        PlayOpenSceneOnce();
     }
 
-    // Plays the scene that is open right now, just this once (used by the stage test shortcuts).
+    [MenuItem("Oceanus/Play/Shark Chase", false, 112)] static void PlayChase() => PlayStage(ChasePath);
+    [MenuItem("Oceanus/Play/Coral Reef", false, 113)] static void PlayReef() => PlayStage(ReefPath);
+    [MenuItem("Oceanus/Play/Bird Stage", false, 114)]
+    static void PlayBird()
+    {
+        if (!System.IO.File.Exists(BirdPath)) BirdStageSetup.Create();
+        PlayStage(BirdPath);
+    }
+
+    static void PlayStage(string path)
+    {
+        if (EditorApplication.isPlaying) { EditorApplication.isPlaying = false; return; }
+        if (!System.IO.File.Exists(path)) { Debug.LogWarning("No scene at " + path); return; }
+        if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+        EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
+        PlayOpenSceneOnce();
+    }
+
+    // Plays the scene that is open right now, just this once (Play goes back to the main menu afterwards).
     public static void PlayOpenSceneOnce()
     {
         EditorSceneManager.playModeStartScene = null;
-        EditorApplication.playModeStateChanged -= RestoreAfterTest;
-        EditorApplication.playModeStateChanged += RestoreAfterTest;
         EditorApplication.isPlaying = true;
-    }
-
-    static void RestoreAfterTest(PlayModeStateChange change)
-    {
-        if (change != PlayModeStateChange.EnteredEditMode) return;
-        EditorApplication.playModeStateChanged -= RestoreAfterTest;
-        ApplyPlayFromMenu();
     }
 
     static void ApplyPlayFromMenu()
     {
+        if (EditorApplication.isPlayingOrWillChangePlaymode) return;
         bool on = EditorPrefs.GetBool(PlayFromMenuKey, true);
         SceneAsset menu = AssetDatabase.LoadAssetAtPath<SceneAsset>(MainMenuPath);
         EditorSceneManager.playModeStartScene = on ? menu : null;
-        if (on && menu == null)
-            Debug.LogWarning("Dev: 'Play From Main Menu' is on, but there's no MainMenu scene yet. " +
-                             "Run Oceanus > Setup (already done) > Create Main Menu + Intro.");
+        if (on && menu == null) Debug.LogWarning("'Play > From Main Menu' is on, but there's no " + MainMenuPath + ".");
     }
 
-    // ---- Progress & Catalog ----
-    const string UnlockAllMenu = "Oceanus/Dev/Unlock All Regions + Catalog";
-
-    [MenuItem(UnlockAllMenu, false, 161)]
-    static void ToggleUnlockAll()
+    // ================================================================== Test Shortcuts
+    // name in the menu, EditorPrefs key, what it does (for the Console)
+    static readonly (string menu, string key, string on, string off)[] Shortcuts =
     {
-        bool on = !EditorPrefs.GetBool(Progress.DevUnlockAllKey, false);
-        EditorPrefs.SetBool(Progress.DevUnlockAllKey, on);
-        Debug.Log(on ? "Dev: every Endless stage and Catalog page shows as unlocked."
-                     : "Dev: Endless stages and the Catalog use your real progress again.");
+        ("Oceanus/Test Shortcuts/Skip Intro Cutscene", SceneFlow.DevSkipIntroKey,
+            "START GAME goes straight to the shark chase.", "START GAME plays the intro again."),
+        ("Oceanus/Test Shortcuts/Skip Chase Tutorial", SceneFlow.DevSkipChaseTutorialKey,
+            "The chase starts right away (no shark reveal, no tutorial).", "The chase plays its reveal and tutorial again."),
+        ("Oceanus/Test Shortcuts/Reef Title Card Every Time", SceneFlow.DevForceTitleCardKey,
+            "The OCEANUS title card plays every time the Reef loads.", "The title card only plays after the chase."),
+        ("Oceanus/Test Shortcuts/Reef Net Comes Quickly", SceneFlow.DevQuickNetKey,
+            "The Reef's final net drops after a few metres.", "The Reef's final net comes at the normal distance."),
+        ("Oceanus/Test Shortcuts/Bird Stage Starts Near The End", SceneFlow.DevBirdNearEndKey,
+            "The bird stage starts with the sea mostly oiled.", "The bird stage starts clean."),
+        ("Oceanus/Test Shortcuts/Unlock Everything (stages + catalog)", Progress.DevUnlockAllKey,
+            "Every stage and catalog page shows as unlocked.", "Stages and the catalog use the real save again."),
+    };
+
+    static void Toggle(int i)
+    {
+        var s = Shortcuts[i];
+        bool on = !EditorPrefs.GetBool(s.key, false);
+        EditorPrefs.SetBool(s.key, on);
+        Debug.Log("Test shortcut: " + (on ? s.on : s.off));
     }
 
-    [MenuItem(UnlockAllMenu, true)]
-    static bool ToggleUnlockAllCheck()
+    static bool Check(int i)
     {
-        Menu.SetChecked(UnlockAllMenu, EditorPrefs.GetBool(Progress.DevUnlockAllKey, false));
+        Menu.SetChecked(Shortcuts[i].menu, EditorPrefs.GetBool(Shortcuts[i].key, false));
         return true;
     }
 
-    [MenuItem("Oceanus/Dev/Reset Progress (catalog, unlocks, bests)", false, 162)]
-    static void ResetProgress()
+    // (MenuItem paths have to be constants, so each switch gets its own pair.)
+    [MenuItem("Oceanus/Test Shortcuts/Skip Intro Cutscene", false, 200)] static void T0() => Toggle(0);
+    [MenuItem("Oceanus/Test Shortcuts/Skip Intro Cutscene", true)] static bool C0() => Check(0);
+    [MenuItem("Oceanus/Test Shortcuts/Skip Chase Tutorial", false, 201)] static void T1() => Toggle(1);
+    [MenuItem("Oceanus/Test Shortcuts/Skip Chase Tutorial", true)] static bool C1() => Check(1);
+    [MenuItem("Oceanus/Test Shortcuts/Reef Title Card Every Time", false, 202)] static void T2() => Toggle(2);
+    [MenuItem("Oceanus/Test Shortcuts/Reef Title Card Every Time", true)] static bool C2() => Check(2);
+    [MenuItem("Oceanus/Test Shortcuts/Reef Net Comes Quickly", false, 203)] static void T3() => Toggle(3);
+    [MenuItem("Oceanus/Test Shortcuts/Reef Net Comes Quickly", true)] static bool C3() => Check(3);
+    [MenuItem("Oceanus/Test Shortcuts/Bird Stage Starts Near The End", false, 204)] static void T4() => Toggle(4);
+    [MenuItem("Oceanus/Test Shortcuts/Bird Stage Starts Near The End", true)] static bool C4() => Check(4);
+    [MenuItem("Oceanus/Test Shortcuts/Unlock Everything (stages + catalog)", false, 205)] static void T5() => Toggle(5);
+    [MenuItem("Oceanus/Test Shortcuts/Unlock Everything (stages + catalog)", true)] static bool C5() => Check(5);
+
+    [MenuItem("Oceanus/Test Shortcuts/Turn All Off", false, 220)]
+    public static void TurnAllShortcutsOff()
     {
-        if (!EditorUtility.DisplayDialog("Reset Progress",
-                "Forget every Catalog discovery, stage completion and Endless best on this computer?", "Reset", "Cancel"))
+        foreach (var s in Shortcuts) EditorPrefs.SetBool(s.key, false);
+        Debug.Log("Test shortcuts: all off. The game plays as it would for a player.");
+    }
+
+    // ================================================================== Save Data
+    [MenuItem("Oceanus/Save Data/Reset To First Run (new player)", false, 300)]
+    static void ResetToFirstRun()
+    {
+        if (EditorApplication.isPlaying) { Debug.LogWarning("Stop Play first."); return; }
+        int choice = EditorUtility.DisplayDialogComplex("Reset To First Run",
+            "Make the next Play exactly a new player's first run?\n\n" +
+            "- Deletes this computer's whole save: stages, CONTINUE, catalog, karma, Endless bests, audio and menu settings\n" +
+            "- Turns every Test Shortcut off\n" +
+            "- Play starts at the main menu (START GAME, intro, every tutorial)",
+            "Reset and Play", "Cancel", "Reset only");
+        if (choice == 1) return;
+
+        PlayerPrefs.DeleteAll();
+        PlayerPrefs.Save();
+        TurnAllShortcutsOff();
+        EditorPrefs.SetBool(PlayFromMenuKey, true);
+        ApplyPlayFromMenu();
+        Debug.Log("Save data: reset to a first run. Next Play = a brand new player.");
+        if (choice == 0) EditorApplication.isPlaying = true;
+    }
+
+    [MenuItem("Oceanus/Save Data/Reset Story Progress Only", false, 301)]
+    static void ResetStoryProgress()
+    {
+        if (!EditorUtility.DisplayDialog("Reset Story Progress",
+                "Forget stage completions, the CONTINUE stage, catalog discoveries, karma and Endless bests?\n" +
+                "(Audio and menu settings are kept.)", "Reset", "Cancel"))
             return;
         Catalog.ResetAll();
         ReefCoralGuide.ResetAll();
-        Progress.ResetAll(SceneFlow.Chase, SceneFlow.Game, "Overfishing", "Oceanus");
-        Debug.Log("Dev: Catalog, stage completions and Endless bests were reset.");
+        Progress.ResetAll(SceneFlow.Chase, SceneFlow.Game, SceneFlow.Bird, "Oceanus");
+        SceneFlow.ClearContinue();
+        Karma.ResetRun();
+        Debug.Log("Save data: story progress reset.");
     }
 
-    const string TitleCardMenu = "Oceanus/Dev/Play Title Card When Reef Starts";
-
-    [MenuItem(TitleCardMenu, false, 124)]
-    static void ToggleTitleCard()
+    [MenuItem("Oceanus/Save Data/Show Saved Data", false, 312)]
+    static void ShowSavedData()
     {
-        bool on = !EditorPrefs.GetBool(SceneFlow.DevForceTitleCardKey, false);
-        EditorPrefs.SetBool(SceneFlow.DevForceTitleCardKey, on);
-        Debug.Log(on ? "Dev: the OCEANUS title card plays every time the Reef loads."
-                     : "Dev: the title card only plays after finishing the shark chase.");
-    }
-
-    [MenuItem(TitleCardMenu, true)]
-    static bool ToggleTitleCardCheck()
-    {
-        Menu.SetChecked(TitleCardMenu, EditorPrefs.GetBool(SceneFlow.DevForceTitleCardKey, false));
-        return true;
+        var sb = new System.Text.StringBuilder("Saved data on this computer:\n");
+        sb.Append("  Menu shows: ").Append(SceneFlow.HasStoryProgress ? "CONTINUE -> " + SceneFlow.ContinueStage : "START GAME (first run)").Append('\n');
+        foreach (string stage in SceneFlow.StoryStages)
+            sb.Append("  ").Append(stage).Append(": ").Append(Progress.IsCompletedSaved(stage) ? "completed" : "not completed")
+              .Append(", Endless best ").Append(Progress.BestDistance(stage)).Append(" m\n");
+        sb.Append("  Catalog: ").Append(Catalog.DiscoveredCount).Append(" discovered\n");
+        sb.Append("  Karma: ").Append(Karma.Value).Append(" (fish freed: ").Append(Karma.CountOf("Freed fish")).Append(")\n");
+        int onCount = 0;
+        foreach (var s in Shortcuts) if (EditorPrefs.GetBool(s.key, false)) { onCount++; sb.Append("  Test shortcut ON: ").Append(s.menu.Substring(s.menu.LastIndexOf('/') + 1)).Append('\n'); }
+        if (onCount == 0) sb.Append("  Test shortcuts: all off\n");
+        Debug.Log(sb.ToString());
     }
 }

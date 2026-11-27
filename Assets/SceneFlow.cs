@@ -4,8 +4,8 @@ using UnityEngine.SceneManagement;
 // One place for moving between scenes:
 //   Main Menu -> Intro -> Shark Chase (first level) -> Reef (later)
 //   Game Over "try again" -> same scene, "return" -> Main Menu
-// The intro is remembered with PlayerPrefs, so it only plays once per player.
-// In the editor it can be skipped with Oceanus > Dev > Skip Intro Cutscene.
+// START GAME always plays the intro (in the editor: Oceanus > Test Shortcuts > Skip Intro Cutscene skips it).
+// The story stage last played is saved for the main menu's CONTINUE.
 public static class SceneFlow
 {
     public const string MainMenu = "MainMenu";
@@ -28,12 +28,11 @@ public static class SceneFlow
 
     const string IntroSeenKey = "Oceanus.IntroSeen";
     public const string DevSkipIntroKey = "Oceanus.Dev.SkipIntro";                  // EditorPrefs, editor only
-    public const string DevSkipChaseKey = "Oceanus.Dev.SkipChase";                  // EditorPrefs, editor only
     public const string DevSkipChaseTutorialKey = "Oceanus.Dev.SkipChaseTutorial";  // EditorPrefs, editor only
 
-    // Where the game starts after the intro: the shark chase, unless it's missing or
-    // skipped with Oceanus > Dev > Skip Shark Chase (then the Reef).
-    public static string FirstLevel => !DevSkipChase && CanLoad(Chase) ? Chase : Game;
+    // Where the game starts after the intro: the shark chase (the Reef if the chase scene is missing).
+    // (The old "Skip Shark Chase" switch is gone: use Oceanus > Play > Coral Reef, or the stage select.)
+    public static string FirstLevel => CanLoad(Chase) ? Chase : Game;
 
     // ---- Endless mode ----
     // Set when a stage is started from ENDLESS in the main menu. The chase reads it to
@@ -67,7 +66,6 @@ public static class SceneFlow
     public const string DevBirdNearEndKey = "Oceanus.Dev.BirdNearEnd";
     public static bool DevQuickNet => EditorPref(DevQuickNetKey);
     public static bool DevBirdNearEnd => EditorPref(DevBirdNearEndKey);
-    public static bool DevSkipChase => EditorPref(DevSkipChaseKey);
     public static bool DevSkipChaseTutorial => EditorPref(DevSkipChaseTutorialKey);
 
     static bool EditorPref(string key)
@@ -107,7 +105,7 @@ public static class SceneFlow
     }
 
     // "Start game": always plays the intro, every time. (The editor-only dev toggle
-    // Oceanus > Dev > Skip Intro Cutscene can still bypass it while testing.)
+    // Oceanus > Test Shortcuts > Skip Intro Cutscene can still bypass it while testing.)
     public static void StartGame()
     {
         ClearEndless();
@@ -136,15 +134,23 @@ public static class SceneFlow
     const string CurrentStageKey = "Oceanus.Progress.CurrentStage";
     public static readonly string[] StoryStages = { Chase, Game, Bird };
 
+    static bool startScenePassed;   // the scene Play started in (editor stage tests) never moves the save
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void HookStageSave()
     {
+        startScenePassed = false;
         SceneManager.sceneLoaded -= SaveStage;
         SceneManager.sceneLoaded += SaveStage;
     }
 
     static void SaveStage(Scene scene, LoadSceneMode mode)
     {
+        // A built game always starts at the main menu, so this only skips editor launches straight into a
+        // stage (Oceanus > Play > Bird Stage etc.): testing a stage used to make CONTINUE go there.
+        bool first = !startScenePassed;
+        startScenePassed = true;
+        if (first) return;
         if (Endless || System.Array.IndexOf(StoryStages, scene.name) < 0) return;
         PlayerPrefs.SetString(CurrentStageKey, scene.name);
         PlayerPrefs.Save();
@@ -168,6 +174,8 @@ public static class SceneFlow
 
     public static void ContinueStory() => StartStoryAt(ContinueStage);
 
+    public static void ClearContinue() { PlayerPrefs.DeleteKey(CurrentStageKey); PlayerPrefs.Save(); }
+
     // Called when the intro ends: the chase plays its tutorial right after the cutscene.
     public static void LoadFirstLevel()
     {
@@ -185,7 +193,7 @@ public static class SceneFlow
         Time.timeScale = 1f;
         if (!CanLoad(scene))
         {
-            Debug.LogError($"SceneFlow: '{scene}' isn't in Build Settings. Run Oceanus > Setup (already done) > Create Main Menu + Intro.");
+            Debug.LogError($"SceneFlow: '{scene}' isn't in Build Settings. Run Oceanus > Scene Setup (already done) > Create Main Menu + Intro.");
             return;
         }
         SceneManager.LoadScene(scene);

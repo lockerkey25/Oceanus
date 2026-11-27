@@ -20,7 +20,7 @@ public class CatalogEntry
 }
 
 // All Catalog pages, as an asset the whole team can edit in the Inspector (text, icons, order).
-// Created at Assets/Resources/CatalogDatabase.asset by "Oceanus > Setup (already done) > Set Up Catalog + Endless Mode".
+// Created at Assets/Resources/CatalogDatabase.asset by "Oceanus > Scene Setup (already done) > Set Up Catalog + Endless Mode".
 // If that asset is missing, the built-in defaults below are used (text only, no icons).
 [CreateAssetMenu(fileName = "CatalogDatabase", menuName = "Oceanus/Catalog Database")]
 public class CatalogDatabase : ScriptableObject

@@ -64,7 +64,7 @@ public static class Catalog
     // Saved as discovered (ignores the editor "unlock all" switch).
     public static bool IsSaved(string id) => PlayerPrefs.GetInt(Prefix + id, 0) == 1;
 
-    // Discovered, or unlocked by Oceanus > Dev > Unlock All.
+    // Discovered, or unlocked by Oceanus > Test Shortcuts > Unlock Everything.
     public static bool IsDiscovered(string id) => Progress.DevUnlockAll || IsSaved(id);
 
     public static int DiscoveredCount

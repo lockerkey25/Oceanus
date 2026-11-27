@@ -3,7 +3,7 @@ using UnityEngine;
 
 // PROTOTYPE water effects on top of WaterSurface (whose pixel-art body is now a still image masked by
 // the wave). Built at runtime under this object, so it's fully reversible: untick it, switch it off
-// project-wide with Oceanus > Prototype > Water FX On, or remove it with Oceanus > Prototype >
+// project-wide with Oceanus > Visual Effects > Water FX On, or remove it with Oceanus > Scene Setup (already done) > Visual FX >
 // Remove Water FX From All Scenes.
 //   Surface strip : foam on the wave line (thicker where it's churned or steep), light scattering just
 //                   under the surface, and refraction of what's behind (if enabled in the 2D renderer).

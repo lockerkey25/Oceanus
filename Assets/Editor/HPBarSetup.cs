@@ -5,7 +5,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.UI;
 
-// Adds the menu item "Oceanus > Setup (already done) > Create HP Bar". One click builds a working HP bar:
+// Adds the menu item "Oceanus > Scene Setup (already done) > Create HP Bar". One click builds a working HP bar:
 // a screen-space UI Canvas, an HP Bar image in the top-left corner, the 6 sliced
 // hp sprites assigned in order, and the fish with FishHealth linked up.
 // Everything it does can be undone with Ctrl/Cmd+Z.
@@ -15,7 +15,7 @@ public static class HPBarSetup
     const string CanvasName = "HUD Canvas";
     const float BarScale = 2f;  // bar size on a 1920x1080 screen = sprite pixels x this
 
-    [MenuItem("Oceanus/Setup (already done)/Create HP Bar", false, 304)]
+    [MenuItem("Oceanus/Scene Setup (already done)/Create HP Bar", false, 604)]
     public static void CreateHPBar()
     {
         // Anything created during Play mode is thrown away when you press Stop,
@@ -24,7 +24,7 @@ public static class HPBarSetup
         {
             EditorUtility.DisplayDialog("Create HP Bar",
                 "The game is running. Anything added now disappears when you press Stop.\n\n" +
-                "Press Stop first, then run Oceanus > Setup (already done) > Create HP Bar again.", "OK");
+                "Press Stop first, then run Oceanus > Scene Setup (already done) > Create HP Bar again.", "OK");
             return;
         }
 
