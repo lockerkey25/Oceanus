@@ -261,7 +261,7 @@ public class IntroCutscene : MonoBehaviour
         Canvas canvas = line != null ? line.canvas : FindAnyObjectByType<Canvas>();
         if (canvas == null) return;
 
-        Image border = UIKit.Image("Skip Button", canvas.transform, Color.black);
+        Image border = UIKit.Image("Skip Button", canvas.transform, UIKit.Ink);
         skipRect = border.rectTransform;
         skipRect.anchorMin = skipRect.anchorMax = skipRect.pivot = new Vector2(1f, 0f);
         skipRect.sizeDelta = new Vector2(220f, 64f);

@@ -50,12 +50,14 @@ public class EndlessMenu : MonoBehaviour
             storyDescription = "Fly over the sea as the oil spreads.",
             lockedHint = "Finish the Overfishing story to unlock this stage." },
         new Region { id = "Oceanus", name = "OCEANUS",
-            description = "", lockedHint = "" },
+            description = "", storyDescription = "Meet the goddess of the sea.",
+            lockedHint = "Reach Oceanus in the story." },
     };
 
     // "STAGE 2 - CORAL REEF" for a stage's scene name (the main menu's CONTINUE caption).
     public static string StageCaption(string id)
     {
+        if (id == SceneFlow.Whale) return "THE WHALE";   // a story scene, not a box on the stage map
         for (int i = 0; i < Regions.Length; i++)
             if (Regions[i].id == id) return "STAGE " + (i + 1) + " - " + Regions[i].name;
         return id != null ? id.ToUpperInvariant() : "";

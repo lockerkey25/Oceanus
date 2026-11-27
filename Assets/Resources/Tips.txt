@@ -1,0 +1,116 @@
+# OCEANUS - Game Over tips
+#
+# One tip shows under the Game Over buttons. Edit freely:
+#   [name]   a condition (the game picks one; don't rename these)
+#   - text   a tip for it. Add as many as you like: repeat deaths show the next one.
+#   #        a note, ignored by the game
+# Keep each tip short (about 60 characters).
+#
+# How a condition is picked: the most specific one that applies to the death.
+# Order: caught in a net / bubble first, then what dealt the last hit, then the stage's "any".
+
+
+# ================= STAGE 1: SHARK CHASE =================
+
+# SHOWN WHEN: you died while a net was holding you, or within 3 seconds of getting out.
+[chase.net]
+- Dash into a net and you pass straight through it.
+- Caught? Mash SPACE to break free.
+
+# SHOWN WHEN: the last hit was swimming into the shark's body or shut mouth.
+[chase.touch]
+- Never touch the shark. Even a shut mouth ends the run.
+- Keep your distance between lunges.
+
+# SHOWN WHEN: the last hit was the shark's open-jaw bite.
+[chase.bite]
+- The X marks where the jaws will stop. Get off it.
+- Wait for the X, then dash out of the way.
+- Press SPACE twice quickly to dash twice.
+
+# SHOWN WHEN: the last hit was trash (including microplastics).
+[chase.trash]
+- Trash hurts. Swim around it, even when the shark is close.
+
+# SHOWN WHEN: you starved.
+[chase.hunger]
+- Grab seaweed on the way. Food keeps you alive.
+
+# SHOWN WHEN: none of the above.
+[chase.any]
+- Watch for the X before every lunge.
+
+
+# ================= STAGE 2: CORAL REEF =================
+
+# SHOWN WHEN: you died while a net was holding you, or within 3 seconds of getting out.
+[reef.net]
+- Dash into a net and you pass straight through it.
+- Break nets to free trapped fish. It counts for you.
+
+# SHOWN WHEN: the last hit was a predator's bite.
+[reef.predator]
+- Predators can't follow you into hiding corals.
+- A hiding coral fades and breaks. Move before it goes.
+
+# SHOWN WHEN: the last hit was trash.
+[reef.trash]
+- Look before you dash. Trash drifts into your path.
+
+# SHOWN WHEN: the last hit was microplastic (the faint dots).
+[reef.micro]
+- Faint dots are microplastics. They hurt like trash.
+
+# SHOWN WHEN: the last hit was a spiky coral. (Spiky corals are switched off right now.)
+[reef.coral]
+- Red glow means sharp coral. Swim over it.
+
+# SHOWN WHEN: you starved.
+[reef.hunger]
+- Swimming burns food faster. Rest when you can.
+- Eat seaweed before the bar runs low.
+
+# SHOWN WHEN: none of the above.
+[reef.any]
+- Eat often and keep a hiding coral in mind.
+
+
+# ================= STAGE 3: OVERFISHING (BIRD) =================
+
+# SHOWN WHEN: you starved while more than 40% covered in oil.
+[bird.oiled]
+- Oil makes you low and slow. Dive in clean water to wash.
+- Aim your dives between the oil slicks.
+
+# SHOWN WHEN: you starved without much oil on you.
+[bird.hunger]
+- Only fish feed you. Dive whenever you see one.
+- You have three dives. They refill while you fly.
+
+# SHOWN WHEN: none of the above.
+[bird.any]
+- Press SPACE to dive. Time it to meet the fish.
+
+
+# ================= STAGE 5: OCEANUS =================
+
+# SHOWN WHEN: you died while trapped in a bubble.
+[boss.bubble]
+- In a bubble? Mash SPACE. Or dash into it first.
+
+# SHOWN WHEN: the last hit was a lionfish.
+[boss.lionfish]
+- You can't be hurt while dashing. Dash through lionfish.
+
+# SHOWN WHEN: the last hit was the charging shark.
+[boss.shark]
+- The flashing line shows the shark's path. Leave it.
+
+# SHOWN WHEN: the last hit was a sweeping strand of hair.
+[boss.hair]
+- Watch where the glow starts. Dash through the strand.
+- Free knots in an order that keeps sweeps apart.
+
+# SHOWN WHEN: none of the above.
+[boss.any]
+- Outer knots come first. SPACE lets go of a knot.

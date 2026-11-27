@@ -1,0 +1,267 @@
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+// After the bird dies: the whale. The scene "Whale" is nearly empty (camera + light); this builds it
+// when it loads. A huge bowhead fills the screen and talks to the player through the dialogue box
+// (Resources/Dialogue/whale.txt). Choices marked ++ add karma. Afterwards the Oceanus phase loads,
+// where the total karma picks one of the two endings (StoryEndings).
+public class WhaleStage : MonoBehaviour
+{
+    [Header("Look")]
+    [Tooltip("How much of the screen the whale fills, at most (width, height).")]
+    public Vector2 whaleFill = new Vector2(0.84f, 0.92f);
+    public Color waterTop = new Color(0.20f, 0.40f, 0.58f, 1f);
+    public Color waterBottom = new Color(0.07f, 0.16f, 0.30f, 1f);
+
+    const string KarmaReason = "Dialogue";
+
+    Camera cam;
+    Transform whale, water;
+    Vector3 whaleHome;
+    DialogueUI dialogue;
+    Image black;
+    float shake, shakeLeft;
+    readonly Dictionary<string, string> names = new Dictionary<string, string>();
+
+    struct Bubble { public Transform t; public float speed, rise, phase; }
+    readonly List<Bubble> bubbles = new List<Bubble>();
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void Hook()
+    {
+        SceneManager.sceneLoaded -= OnSceneLoaded;
+        SceneManager.sceneLoaded += OnSceneLoaded;
+    }
+
+    static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        if (scene.name != SceneFlow.Whale) return;
+        new GameObject("Whale Stage").AddComponent<WhaleStage>();
+    }
+
+    void Awake()
+    {
+        Time.timeScale = 1f;
+        names["MC"] = "YOU";
+        cam = Camera.main != null ? Camera.main : new GameObject("Main Camera") { tag = "MainCamera" }.AddComponent<Camera>();
+        cam.orthographic = true;
+        cam.orthographicSize = 5f;
+        cam.clearFlags = CameraClearFlags.SolidColor;
+        cam.backgroundColor = waterBottom;
+        cam.transform.position = new Vector3(0f, 0f, -10f);
+
+        BuildWater();
+        BuildWhale();
+        BuildEffects();
+        dialogue = DialogueUI.Create(transform);
+        new GameObject("Pause Menu").AddComponent<PauseMenu>();
+
+        Canvas fade = UIKit.NewCanvas("Whale Fade", 550, transform);
+        black = UIKit.Image("Black", fade.transform, Color.black);
+        UIKit.Stretch(black.rectTransform);
+
+        AudioManager.PlayAmbience();
+        // Replaying this stage doesn't stack the karma earned here last time.
+        Karma.Forget(KarmaReason);
+        if (BubbleWipe.Exists) StartCoroutine(BubbleWipe.Get().Reveal(0.9f));
+        StartCoroutine(Run());
+    }
+
+    // ------------------------------------------------------------------ scene
+    void BuildWater()
+    {
+        const int h = 64;
+        Texture2D t = new Texture2D(2, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+        for (int y = 0; y < h; y++)
+        {
+            Color c = Color.Lerp(waterBottom, waterTop, y / (float)(h - 1));
+            t.SetPixel(0, y, c); t.SetPixel(1, y, c);
+        }
+        t.Apply();
+        SpriteRenderer r = new GameObject("Water").AddComponent<SpriteRenderer>();
+        r.sprite = Sprite.Create(t, new Rect(0, 0, 2, h), new Vector2(0.5f, 0.5f), 1f);
+        r.sortingLayerName = "bg";
+        r.sortingOrder = -50;
+        water = r.transform;
+
+        Sprite dot = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f), 4f);
+        float halfH = cam.orthographicSize, halfW = halfH * cam.aspect;
+        for (int i = 0; i < 70; i++)
+        {
+            SpriteRenderer b = new GameObject("Drift").AddComponent<SpriteRenderer>();
+            b.sprite = dot;
+            bool front = i % 4 == 0;
+            b.sortingLayerName = front ? "Default" : "bg";
+            b.sortingOrder = front ? 20 : -40;
+            b.color = new Color(0.8f, 0.92f, 1f, Random.Range(0.12f, front ? 0.45f : 0.28f));
+            float size = Random.value < 0.85f ? 0.05f : 0.1f;
+            b.transform.localScale = new Vector3(size, size, 1f);
+            b.transform.position = new Vector3(Random.Range(-halfW, halfW), Random.Range(-halfH, halfH), 0f);
+            bubbles.Add(new Bubble { t = b.transform, speed = Random.Range(0.3f, front ? 1.4f : 0.7f), rise = Random.Range(0.02f, 0.2f), phase = Random.value * 6.28f });
+        }
+    }
+
+    void BuildWhale()
+    {
+        Texture2D art = Resources.Load<Texture2D>("Whale/whale");
+        if (art == null) { Debug.LogError("WhaleStage: Resources/Whale/whale.png is missing."); return; }
+        art.filterMode = FilterMode.Point;
+        SpriteRenderer r = LitSprites.Apply(new GameObject("Whale").AddComponent<SpriteRenderer>());
+        r.sprite = Sprite.Create(art, new Rect(0, 0, art.width, art.height), new Vector2(0f, 1f), 100f, 0, SpriteMeshType.FullRect);   // pivot: top left
+        r.sortingLayerName = "Default";
+        r.sortingOrder = 5;
+        whale = r.transform;
+    }
+
+    void BuildEffects()
+    {
+        if (!VisualSettings.DepthFXOn) return;
+        GameObject g = new GameObject("Depth FX (whale)");
+        g.SetActive(false);
+        DepthFX d = g.AddComponent<DepthFX>();
+        d.raysShader = Shader.Find("Oceanus/DepthFX/GodRays");
+        d.causticsShader = Shader.Find("Oceanus/DepthFX/Caustics");
+        d.surfacePlane = false; d.parallaxRidges = false; d.foregroundKelp = false; d.marineSnow = false; d.layeredTerrain = false;
+        d.diverLight = false; d.raysLightFish = false; d.spotLight = false; d.rayShadows = false; d.depthTint = false;
+        d.surfaceY = 7f; d.floorY = -12f;
+        d.godRays = true; d.raysFan = false; d.raysIntensity = 0.12f; d.raysDepthFade = 0f;
+        d.caustics = true; d.causticsIntensity = 0.07f;
+        g.SetActive(true);
+    }
+
+    void LateUpdate()
+    {
+        float dt = Time.deltaTime;
+        float halfH = cam.orthographicSize, halfW = halfH * cam.aspect;
+        if (water != null)
+        {
+            Vector2 size = water.GetComponent<SpriteRenderer>().sprite.bounds.size;
+            water.localScale = new Vector3((halfW * 2f + 1f) / size.x, (halfH * 2f + 1f) / size.y, 1f);
+        }
+        if (whale != null)
+        {
+            // Anchored past the left edge (the body runs off screen), drifting slowly as it swims.
+            Vector2 size = whale.GetComponent<SpriteRenderer>().sprite.bounds.size;
+            float s = Mathf.Min(halfW * 2f * whaleFill.x / size.x, halfH * 2f * whaleFill.y / size.y);
+            whale.localScale = new Vector3(s, s, 1f);
+            float t = Time.time;
+            whale.position = new Vector3(-halfW - 0.35f + Mathf.Sin(t * 0.31f) * 0.22f, halfH - 0.25f + Mathf.Sin(t * 0.55f) * 0.18f, 0f);
+            whale.rotation = Quaternion.Euler(0f, 0f, Mathf.Sin(t * 0.42f) * 0.5f);
+        }
+        for (int i = 0; i < bubbles.Count; i++)
+        {
+            Bubble b = bubbles[i];
+            Vector3 p = b.t.position;
+            p.x -= b.speed * dt;
+            p.y += (b.rise + Mathf.Sin(Time.time * 1.3f + b.phase) * 0.08f) * dt;
+            if (p.x < -halfW - 0.2f || p.y > halfH + 0.2f) p = new Vector3(halfW + 0.2f, Random.Range(-halfH, halfH), 0f);
+            b.t.position = p;
+        }
+        // Screen shake: the whale is the ground.
+        Vector2 jolt = Vector2.zero;
+        if (shakeLeft > 0f)
+        {
+            shakeLeft -= dt;
+            jolt = Random.insideUnitCircle * 0.16f * Mathf.Clamp01(shakeLeft / Mathf.Max(0.1f, shake));
+        }
+        if (dt > 0f) cam.transform.position = new Vector3(jolt.x, jolt.y, -10f);
+    }
+
+    // How far through the conversation, 0 to 1 (for the journey card).
+    public float StoryProgress { get; private set; }
+
+    // ------------------------------------------------------------------ the conversation
+    IEnumerator Run()
+    {
+        yield return Fade(1f, 0f, 1.6f);
+        DialogueScript script = DialogueScript.Load("whale");
+        if (script == null) yield break;
+        int at = 0, guard = 0;
+        while (at < script.steps.Count && guard++ < 2000)
+        {
+            StoryProgress = Mathf.Max(StoryProgress, at / (float)script.steps.Count);
+            DialogueScript.Step step = script.steps[at++];
+            switch (step.kind)
+            {
+                case DialogueScript.Kind.Line:
+                    yield return dialogue.Say(NameFor(step.speaker), step.text);
+                    break;
+                case DialogueScript.Kind.Jump:
+                    at = script.IndexOf(step.text);
+                    break;
+                case DialogueScript.Kind.Choices:
+                    var labels = new List<string>();
+                    foreach (DialogueScript.Option o in step.options) labels.Add(o.text);
+                    int pick = 0;
+                    yield return dialogue.Choose(labels, i => pick = i);
+                    DialogueScript.Option chosen = step.options[pick];
+                    if (chosen.karma)
+                    {
+                        Karma.Add(1, KarmaReason);
+                        dialogue.Popup("+1 " + StoryEndings.karmaName);
+                        AudioManager.Sfx("achievement", 0.45f, 0f);
+                    }
+                    if (!string.IsNullOrEmpty(chosen.target)) at = script.IndexOf(chosen.target);
+                    break;
+                default:
+                    if (step.speaker == "ending") { at = script.steps.Count; break; }
+                    Command(step.speaker, step.text);
+                    break;
+            }
+        }
+        yield return Ending();
+    }
+
+    string NameFor(string speaker)
+    {
+        if (speaker == "Narrator") return null;
+        return names.TryGetValue(speaker, out string shown) ? shown : speaker;
+    }
+
+    void Command(string name, string argument)
+    {
+        switch (name)
+        {
+            case "name":
+                string[] pair = argument.Split('=');
+                if (pair.Length == 2) names[pair[0].Trim()] = pair[1].Trim();
+                break;
+            case "shake":
+                if (!float.TryParse(argument, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float seconds)) seconds = 1f;
+                shake = shakeLeft = seconds;
+                break;
+            case "sound":
+                AudioManager.Sfx(argument, 0.9f, 0.02f);
+                break;
+            default:
+                Debug.LogWarning("Dialogue: unknown command @" + name);
+                break;
+        }
+    }
+
+    // The conversation is over: on to Oceanus (the endings play there).
+    IEnumerator Ending()
+    {
+        dialogue.Hide();
+        PauseMenu.Block(true);
+        Progress.Complete(SceneFlow.Whale);
+        yield return Fade(0f, 1f, 1.8f);
+        PauseMenu.Block(false);
+        if (SceneFlow.CanLoad(SceneFlow.Oceanus)) SceneManager.LoadScene(SceneFlow.Oceanus);   // the screen is black
+        else yield return StoryEndings.Play(transform);
+    }
+
+    IEnumerator Fade(float from, float to, float seconds)
+    {
+        for (float t = 0f; t < seconds; t += Time.unscaledDeltaTime)
+        {
+            black.color = new Color(0f, 0f, 0f, Mathf.Lerp(from, to, t / seconds));
+            black.raycastTarget = false;
+            yield return null;
+        }
+        black.color = new Color(0f, 0f, 0f, to);
+    }
+}

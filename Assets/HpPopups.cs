@@ -17,7 +17,7 @@ public class HpPopups : MonoBehaviour
     [Tooltip("Number and cause text for healing.")]
     public Color healColor = new Color(0.35f, 0.95f, 0.35f, 1f);
     [Tooltip("Dark edge round the text so it reads over water and rock.")]
-    public Color outlineColor = new Color(0f, 0f, 0f, 0.9f);
+    public Color outlineColor = new Color(32f / 255f, 34f / 255f, 189f / 255f, 0.95f);
     [Tooltip("Size of the number, in reference pixels (1080 tall screen).")]
     public int numberSize = 24;
     public int causeSize = 14;

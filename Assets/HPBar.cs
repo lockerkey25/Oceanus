@@ -61,6 +61,13 @@ public class HPBar : MonoBehaviour
         if (health == null) health = FindAnyObjectByType<FishHealth>();
 
         if (smoothFill) SetupSmoothFill();
+        if (TideGauge.Enabled)
+        {
+            // The redrawn gauge covers this bar; the old sprites stay assigned but hidden.
+            TideGauge.Create((RectTransform)transform, () => health != null ? health.Fraction : 0f);
+            image.enabled = false;
+            if (fillImage != null) fillImage.enabled = false;
+        }
     }
 
     void OnEnable()

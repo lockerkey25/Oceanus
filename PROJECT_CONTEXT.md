@@ -327,3 +327,32 @@ Kept by both assistants. One line per change: date, what changed, where. Anythin
 - 2026-11-25 Shark chase tutorial: first net is a full-height wall net (`ChaseLevel.WallNet`, `LessonNet`); getting caught in it (not dashing through) slows time to 0.3 and zooms in until the fish breaks free (`ChaseDirector.OnFirstNetCaught`, `FirstNetSlowMo`).
 - 2026-11-25 Tutorial wall net 60% thinner (`ChaseLevel.lessonNetWidth` 0.4, width only; floats keep their shape).
 - 2026-11-25 Reef coral decay timers 30% shorter: grey after 17.5-28 s (was 25-40), break 10.5-17.5 s later (was 15-25) (`ShelterDecay` defaults, `EcosystemKeeper` templates, `Editor/ReefFixesSetup`, all 6 corals in `Reef.unity`).
+
+## Whale scene (after the bird)
+- Scene `Whale` (camera + light only); `Assets/Story/WhaleStage.cs` builds it. Flow: bird story ending -> Whale -> Oceanus -> ending A/B by karma -> main menu.
+- Dialogue text, choices, karma (`++`) and branches live in `Assets/Resources/Dialogue/whale.txt` (format at the top of the file). Lines marked `[placeholder: ...]` still need writing.
+- Box art: `Resources/Dialogue/` (drawn at 1/5 size). Whale art: `Resources/Whale/whale.png`.
+- Ending (`Assets/Story/StoryEndings.cs`): total `Karma.Value` >= `goodEndingKarma` (6; fish freed from nets count too) = ending A. Saved in PlayerPrefs `Oceanus.Ending`. CONTINUE keeps karma; stage select / START GAME reset it.
+- Test: `Oceanus > Play > Whale (dialogue)`.
+
+## Oceanus phase (after the whale)
+- Scene `Oceanus` (camera + light only); `Assets/Story/OceanusStage.cs` builds it: she emerges from the dark, two frames alternate, SPACE goes to the ending.
+- Art: `Resources/Oceanus/oceanus_0/1.png` (+ `_n` normal maps), exported from the user's `Untitled_Artwork.psd` (the two top groups; hidden background left out). The normal maps were generated per PSD layer from the drawn lines.
+- The teammate's `bossfightph1` scene and `Assets/boss` are untouched.
+- Test: `Oceanus > Play > Oceanus (goddess)`.
+- Puppet: `Assets/Story/OceanusRig.cs` deforms layers `rig_back/mid/face/front(_n)` (face_glare = narrowed eyes). `OceanusStage.liveRig` off = the two flat frames.
+- **Polish pass (Nov 2026).** All switchable; originals of recoloured/edited art are in `Tools/originals/`.
+  - Game Over tips: text and conditions in `Resources/Tips.txt`, picked by `GameTips`. The Game Over screen stays **black** (asked for).
+  - Health: `TideGauge` (porthole heart + water tube; `TideGauge.Enabled` off = old sprites). Hunger shows as bubbles.
+  - Markers: `JourneyHud` card (distance to the canister, 12,000 m down to 0 at Oceanus, plus stage blocks); the **bird stage uses the floating `CanisterGoal` pointer instead** (asked for). Reef sub-goals: `ReefQuests` + `Resources/Quests.txt`.
+  - Blue outlines: `Tools/blue_outlines.py` (`--restore` undoes), `UIKit.Ink`, `BlueInk` for scene UI. Completed reef corals: `Tools/fix_reef_corals.py` (`--restore`).
+  - Bird sea: layered perspective surface (`BirdStage.perspectiveSea`), one oil sheet that covers the whole sea near the end (`OilSurface`), litter/glints/boats (`SeaSurfaceLife`).
+  - Oceanus: joined hair locks move together; the freed-knot sweep swings her real lock. Phase 2 art (profile, 2 frames x 4 layers, oil barrel) is in `Resources/Oceanus/phase2/`, not used yet.
+- Rope hair (`OceanusRig.ropeHair`, on): middle and front hair are 19 locks in `Resources/Oceanus/strands/`, each on a spring-joint rope with a skinned mesh (`Assets/Story/HairRopes.cs`). `rig.Tug` whips a lock. Recut after changing the layer art: `python3 Tools/oceanus_cut_strands.py` (lock centre lines are listed in it).
+- Bending a sprite mesh: use `SpriteMesh.Bend` (positions **and** the resting UVs). Setting positions alone leaves the picture still and only moves its outline. `OverrideGeometry` only works inside the game loop (Start/Update, not Awake on the first scene).
+- **Phase 1 (built):** `Assets/Story/Boss/` - `OceanusPhase1` (5 hair strands, 12 trash knots, outer first, E starts a WASD quick time event, freed strand sweeps the screen, HUD, how-to card), `TurtleController` (WASD, SPACE dash with invulnerability, shield 50 then FishHealth 100, shared Game Over menu), `OceanusHazards` (bubbles: mash SPACE; lionfish; shark charge with warning; hair sweeps). Art in `Resources/Oceanus/` (turtle from `Assets/boss/turtle.png` plus blue outline; lionfish from the whale PSD). `OceanusStage.fight` off skips it.
+- **Phase 2 (not built):** dash into her heart to free the canister while dodging trash from her hair; hits push back and drop more trash. A placeholder card stands in, then the ending.
+
+## Colour rule
+- Shadows are never grey or black: `Assets/ShadowTint.cs` + `Resources/Shaders/OceanusShadowTint.shader` lift darks to blue-violet over every scene and menu.
+

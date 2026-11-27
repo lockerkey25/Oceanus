@@ -102,7 +102,7 @@ public class MainMenu : MonoBehaviour
         t.rectTransform.sizeDelta = new Vector2(420f, 30f);
         t.rectTransform.anchoredPosition = new Vector2(18f, 0f);
         Outline o = t.gameObject.AddComponent<Outline>();
-        o.effectColor = new Color(0.02f, 0.07f, 0.16f, 1f);
+        o.effectColor = UIKit.Ink;
         o.effectDistance = new Vector2(2f, -2f);
     }
 

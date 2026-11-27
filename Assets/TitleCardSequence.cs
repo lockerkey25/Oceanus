@@ -241,7 +241,7 @@ public class TitleCardSequence : MonoBehaviour
             Text t = UIKit.Text("Letter " + title[i], titleRoot, title[i].ToString(), titleSize, titleColor);
             t.font = font;
             Outline outline = t.gameObject.AddComponent<Outline>();
-            outline.effectColor = new Color(0.02f, 0.07f, 0.16f, 1f);
+            outline.effectColor = UIKit.Ink;
             outline.effectDistance = new Vector2(6f, -6f);
             Shadow sh = t.gameObject.AddComponent<Shadow>();
             sh.effectColor = new Color(0f, 0f, 0f, 0.55f);
@@ -259,7 +259,7 @@ public class TitleCardSequence : MonoBehaviour
         flash = UIKit.Image("Flash", frame, new Color(1f, 1f, 1f, 0f));
         UIKit.Stretch(flash.rectTransform);
 
-        Image border = UIKit.Image("Skip Button", canvas.transform, Color.black);
+        Image border = UIKit.Image("Skip Button", canvas.transform, UIKit.Ink);
         skipRect = border.rectTransform;
         skipRect.anchorMin = skipRect.anchorMax = skipRect.pivot = new Vector2(1f, 0f);
         skipRect.sizeDelta = new Vector2(220f, 64f);

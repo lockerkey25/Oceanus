@@ -674,7 +674,7 @@ public class DepthFX : MonoBehaviour
     static Texture2D MakeTerrainTexture(int w, int h, int seed, int layer, int layers)
     {
         System.Random rng = new System.Random(seed);
-        Color outline = new Color(0.055f, 0.133f, 0.212f), body = new Color(0.137f, 0.365f, 0.447f);
+        Color outline = UIKit.Ink, body = new Color(0.137f, 0.365f, 0.447f);
         Color dark = new Color(0.110f, 0.263f, 0.325f), lit = new Color(0.196f, 0.424f, 0.506f), rim = new Color(0.62f, 0.89f, 0.99f);
         float near = layers > 1 ? layer / (float)(layers - 1) : 1f;                 // 0 far .. 1 near
         // height profile: rolling base + pillars (all periodic, so it tiles)

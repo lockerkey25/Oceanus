@@ -33,6 +33,10 @@ public class NetFinale : MonoBehaviour
     [Tooltip("...or this many presses, whichever comes first.")]
     public int struggleMaxPresses = 12;
 
+    // How close the net is, 0 to 1 (swum far enough, or reached the right end), for the journey card.
+    public float StageProgress { get; private set; }
+    float startX = float.NaN;
+
     private PlayerMovement player;
     private Vector2 last;
     private bool haveLast;
@@ -83,6 +87,9 @@ public class NetFinale : MonoBehaviour
         last = p;
         haveLast = true;
         bool atRightEdge = rightEdgeTrigger > 0f && p.x >= rightEdge - rightEdgeTrigger;   // reached the end of the map
+        if (float.IsNaN(startX)) startX = p.x;
+        float along = float.IsInfinity(rightEdge) ? 0f : Mathf.InverseLerp(startX, rightEdge - rightEdgeTrigger, p.x);
+        StageProgress = Mathf.Max(StageProgress, Mathf.Clamp01(Mathf.Max(travelled / Mathf.Max(1f, distanceToNet), along)));
         if (travelled >= distanceToNet || atRightEdge) StartCoroutine(Sequence());
     }
 

@@ -23,5 +23,11 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/Overfishing.unity
     guid: 2b46c5f21a7624f789d8220f5bf44a9c
+  - enabled: 1
+    path: Assets/Scenes/Whale.unity
+    guid: 0cb89c3fb3cf41559344fe0ee0d4b97a
+  - enabled: 1
+    path: Assets/Scenes/Oceanus.unity
+    guid: 7fb96eaba3e74337bae083f57c150fd2
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 2bcd2660ca9b64942af0de543d8d7100, type: 3}

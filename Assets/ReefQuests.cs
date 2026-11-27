@@ -1,0 +1,166 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+// The Coral Reef's sub-goals (Resources/Quests.txt), one at a time: a single mint diamond marks where
+// the current one is, over the spot when it is on screen and at the screen edge, with a pointer, when it
+// is not. Doing it ticks it off and brings up the next. They guide; they don't block the stage.
+public class ReefQuests : MonoBehaviour
+{
+    static readonly Color Mint = new Color(0.55f, 0.97f, 0.86f, 1f);
+
+    struct Goal { public string what, arg, words; }
+    readonly List<Goal> goals = new List<Goal>();
+    int at;
+    bool between;
+    PlayerMovement fish;
+    ReefCoralGuide guide;
+    Camera cam;
+    RectTransform canvas, marker, diamond, pointer;
+    CanvasGroup group;
+    Text words;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void Hook()
+    {
+        SceneManager.sceneLoaded -= OnSceneLoaded;
+        SceneManager.sceneLoaded += OnSceneLoaded;
+    }
+
+    static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        if (scene.name != SceneFlow.Game || SceneFlow.Endless) return;
+        new GameObject("Reef Quests").AddComponent<ReefQuests>();
+    }
+
+    void OnEnable() => ReefCoralGuide.CardRead += OnRead;
+    void OnDisable() => ReefCoralGuide.CardRead -= OnRead;
+
+    void Start()
+    {
+        TextAsset file = Resources.Load<TextAsset>("Quests");
+        if (file != null)
+            foreach (string raw in file.text.Split('\n'))
+            {
+                string line = raw.Trim();
+                int bar = line.IndexOf('|');
+                if (line.StartsWith("#") || bar < 0) continue;
+                string[] c = line.Substring(0, bar).Trim().Split(':');
+                goals.Add(new Goal { what = c[0], arg = c.Length > 1 ? c[1] : "", words = line.Substring(bar + 1).Trim() });
+            }
+        fish = FindAnyObjectByType<PlayerMovement>();
+        cam = Camera.main;
+        if (goals.Count == 0 || fish == null || cam == null) { Destroy(gameObject); return; }
+        Build();
+    }
+
+    void Build()
+    {
+        Canvas c = UIKit.NewCanvas("Quest Marker", 121, transform);      // just above the coral bubbles
+        c.pixelPerfect = false;
+        canvas = (RectTransform)c.transform;
+        marker = UIKit.Rect("Marker", canvas);
+        marker.anchorMin = marker.anchorMax = new Vector2(0.5f, 0.5f);
+        marker.sizeDelta = Vector2.zero;
+        group = marker.gameObject.AddComponent<CanvasGroup>();
+        group.alpha = 0f;
+        Image edge = UIKit.Image("Diamond", marker, UIKit.Ink);
+        diamond = edge.rectTransform;
+        diamond.sizeDelta = new Vector2(34f, 34f);
+        diamond.localRotation = Quaternion.Euler(0f, 0f, 45f);
+        Image face = UIKit.Image("Face", diamond, Mint);
+        UIKit.Stretch(face.rectTransform, 5f);
+        Image arrow = UIKit.Image("Pointer", marker, Mint);
+        pointer = arrow.rectTransform;
+        pointer.sizeDelta = new Vector2(10f, 22f);
+        words = UIKit.Text("Words", marker, "", 18, Color.white);
+        UIKit.Center(words.rectTransform, new Vector2(520f, 30f), new Vector2(0f, 44f));
+        Outline o = words.gameObject.AddComponent<Outline>();
+        o.effectColor = UIKit.Ink;
+        o.effectDistance = new Vector2(2f, -2f);
+    }
+
+    void OnRead(string kind)
+    {
+        if (!between && at < goals.Count && goals[at].what == "read" && (goals[at].arg == "any" || goals[at].arg == kind))
+            StartCoroutine(Done());
+    }
+
+    IEnumerator Done()
+    {
+        between = true;
+        words.text = "DONE!";
+        AudioManager.Sfx("achievement", 0.4f, 0f);
+        for (float t = 0f; t < 1.4f; t += Time.unscaledDeltaTime)
+        {
+            diamond.localScale = Vector3.one * (1f + Mathf.Sin(Mathf.Clamp01(t * 3f) * Mathf.PI) * 0.7f);
+            yield return null;
+        }
+        diamond.localScale = Vector3.one;
+        group.alpha = 0f;
+        at++;
+        between = false;
+    }
+
+    // Where the current goal is. False if there's nowhere to point.
+    bool Where(Goal g, out Vector2 spot, out float lift)
+    {
+        Vector2 from = fish.transform.position;
+        spot = from;
+        lift = 0.6f;
+        if (g.what == "reach")
+        {
+            string[] n = g.arg.Split(',');
+            if (n.Length < 2 || !float.TryParse(n[0], NumberStyles.Float, CultureInfo.InvariantCulture, out float x) ||
+                !float.TryParse(n[1], NumberStyles.Float, CultureInfo.InvariantCulture, out float y)) return false;
+            spot = new Vector2(x, y);
+            return true;
+        }
+        if (guide == null) guide = FindAnyObjectByType<ReefCoralGuide>();
+        if (guide == null) return false;
+        if (!guide.Nearest(g.what == "hide" ? "seafan" : g.arg, from, out spot, out Vector2 size)) return false;
+        lift = size.y * 0.5f + 1.15f;                       // above the coral's F bubble
+        return true;
+    }
+
+    void Update()
+    {
+        if (group == null || at >= goals.Count) { if (group != null) group.alpha = 0f; return; }
+        bool playing = fish.inputEnabled && !fish.IsDead && Time.timeScale > 0f;
+        group.alpha = Mathf.MoveTowards(group.alpha, playing ? 1f : 0f, 4f * Time.unscaledDeltaTime);
+        if (!playing) return;
+        Goal g = goals[at];
+        if (!Where(g, out Vector2 spot, out float lift)) { if (!between) at++; return; }
+        Vector2 here = fish.transform.position;
+        if (!between)
+        {
+            words.text = g.words;
+            if ((g.what == "hide" && ShelterZones.Contains(here)) || (g.what == "reach" && Vector2.Distance(here, spot) < 4f))
+                StartCoroutine(Done());
+        }
+
+        Vector3 screen = cam.WorldToScreenPoint(new Vector3(spot.x, spot.y + lift, 0f));
+        float k = Screen.height / 1080f;
+        float left = 190f * k, right = Screen.width - 190f * k, bottom = 120f * k, top = Screen.height - 300f * k;   // clear of the gauge
+        bool onScreen = screen.x > left && screen.x < right && screen.y > bottom && screen.y < top;
+        Vector2 middle = new Vector2(Screen.width, Screen.height) * 0.5f;
+        Vector2 pos = screen, aim = Vector2.down;
+        if (!onScreen)
+        {
+            Vector2 dir = (Vector2)screen - middle;
+            float tx = Mathf.Abs(dir.x) > 0.001f ? ((dir.x > 0f ? right : left) - middle.x) / dir.x : float.MaxValue;
+            float ty = Mathf.Abs(dir.y) > 0.001f ? ((dir.y > 0f ? top : bottom) - middle.y) / dir.y : float.MaxValue;
+            pos = middle + dir * Mathf.Min(1f, Mathf.Min(tx, ty));
+            aim = dir.normalized;
+        }
+        RectTransformUtility.ScreenPointToLocalPointInRectangle(canvas, pos, null, out Vector2 local);
+        marker.anchoredPosition = Vector2.Lerp(marker.anchoredPosition, local, 1f - Mathf.Exp(-14f * Time.unscaledDeltaTime));
+        words.rectTransform.anchoredPosition = new Vector2(0f, aim.y > 0.3f ? -44f : 44f);     // under it when it points up
+        float bob = Mathf.Sin(Time.unscaledTime * 4f) * 4f;
+        pointer.anchoredPosition = aim * (40f + bob);
+        pointer.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(aim.y, aim.x) * Mathf.Rad2Deg - 90f);
+    }
+}

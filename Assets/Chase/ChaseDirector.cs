@@ -176,6 +176,24 @@ public class ChaseDirector : MonoBehaviour
     private Stage stage = Stage.Intro;
     private float speedTarget;
     private float endlessTime;
+    float tutorialTime;
+
+    // How far through the stage the player is, 0 to 1, for the journey card (the tutorial counts as the first part).
+    public float StoryProgress
+    {
+        get
+        {
+            float lesson = tutorialTime > 0f ? 0.45f : 0f;
+            switch (stage)
+            {
+                case Stage.Intro: return 0f;
+                case Stage.Tutorial: return 0.45f * (1f - Mathf.Exp(-tutorialTime / 40f));
+                case Stage.Endless: return lesson + (0.92f - lesson) * Mathf.Clamp01(endlessTime / Mathf.Max(1f, shelterTime));
+                case Stage.Shelter: return 0.94f;
+                default: return 1f;
+            }
+        }
+    }
     private float lungeTimer;
     [Tooltip("Show the distance counter (meant for the endless mode later, off for the tutorial chase).")]
     public bool showDistanceCounter = false;
@@ -292,6 +310,7 @@ public class ChaseDirector : MonoBehaviour
         if (chaseCamera == null || player == null) return;
         float dt = Time.deltaTime;
 
+        if (stage == Stage.Tutorial) tutorialTime += dt;
         if (stage == Stage.Endless)
         {
             endlessTime += dt;
@@ -1002,6 +1021,7 @@ public class ChaseDirector : MonoBehaviour
         ui.FlashHurt();
         float damage = health != null ? health.Max * touchDamageFraction : 0f;
         if (touchCappedAtBite) damage = Mathf.Min(damage, biteDamage);
+        GameTips.TouchedShark();
         if (health != null) health.Damage(damage, "Shark bite");
     }
 

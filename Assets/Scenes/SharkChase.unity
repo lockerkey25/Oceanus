@@ -3870,7 +3870,7 @@ MonoBehaviour:
   lungeGap: 0.14
   biteEnabled: 1
   recoilSeconds: 2.2
-  markerPixel: 0.03
+  markerPixel: 0.026
   dashPixels: 4
   gapPixels: 3
 --- !u!212 &1648717948

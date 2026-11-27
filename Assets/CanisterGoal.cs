@@ -54,6 +54,11 @@ public class CanisterGoal : MonoBehaviour
     private PlayerMovement reefPlayer;
     private PlayerMovement_chase chasePlayer;
     private Transform playerT;
+    [Header("Bird stage")]
+    [Tooltip("How far up the right edge the marker sits (0 = bottom, 1 = top).")]
+    [Range(0f, 1f)] public float birdPinnedHeight = 0.74f;
+    private bool birdStage;
+    private BirdController bird;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void Hook()
@@ -64,8 +69,11 @@ public class CanisterGoal : MonoBehaviour
 
     static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
-        if (scene.name != SceneFlow.Game && scene.name != SceneFlow.Chase) return;
         if (SceneFlow.Endless) return;   // Endless mode has no canister to find: no marker, no distance
+        // With the journey card on, the other stages show the canister on the card; the bird stage keeps this
+        // floating marker. Card off: the marker in the fish stages, as it used to be.
+        if (JourneyHud.Enabled) { if (scene.name != SceneFlow.Bird) return; }
+        else if (scene.name != SceneFlow.Game && scene.name != SceneFlow.Chase) return;
         new GameObject("Quest Marker").AddComponent<CanisterGoal>();
     }
 
@@ -76,7 +84,8 @@ public class CanisterGoal : MonoBehaviour
         reefPlayer = FindAnyObjectByType<PlayerMovement>();
         chasePlayer = FindAnyObjectByType<PlayerMovement_chase>();
         playerT = reefPlayer != null ? reefPlayer.transform : chasePlayer != null ? chasePlayer.transform : null;
-        if (cam == null || sprite == null || playerT == null) { Destroy(gameObject); return; }
+        birdStage = SceneManager.GetActiveScene().name == SceneFlow.Bird;
+        if (sprite == null || (!birdStage && (cam == null || playerT == null))) { Destroy(gameObject); return; }
         Build();
     }
 
@@ -115,7 +124,7 @@ public class CanisterGoal : MonoBehaviour
         distanceText = UIKit.Text("Distance", marker, "", 22, Color.white);
         UIKit.Center(distanceText.rectTransform, new Vector2(200f, 24f), new Vector2(0f, -markerSize * 0.5f - 16f));
         Shadow sh = distanceText.gameObject.AddComponent<Shadow>();
-        sh.effectColor = Color.black;
+        sh.effectColor = UIKit.Ink;
         sh.effectDistance = new Vector2(2f, -2f);
         distanceText.gameObject.SetActive(showDistance);
     }
@@ -124,18 +133,27 @@ public class CanisterGoal : MonoBehaviour
     {
         if (reefPlayer != null) return reefPlayer.inputEnabled && !reefPlayer.IsDead;
         if (chasePlayer != null) return chasePlayer.inputEnabled && !chasePlayer.IsDead;
+        if (birdStage) return bird != null && !bird.IsDead && Time.timeScale > 0f;
         return true;
     }
 
     Vector2 GoalPosition()
     {
         if (reefPlayer != null) return reefGoal;
+        if (birdStage) return (Vector2)cam.transform.position + chaseGoalOffset;     // far ahead and below
         return (Vector2)playerT.position + chaseGoalOffset;     // the chase has no fixed place to point at
     }
 
     void Update()
     {
         if (group == null) return;
+        if (birdStage && (bird == null || cam == null))
+        {   // the bird and camera are built by the stage as it starts
+            bird = FindAnyObjectByType<BirdController>();
+            cam = Camera.main;
+            if (bird == null || cam == null) return;
+            playerT = bird.transform;
+        }
         float now = Time.unscaledTime;
         group.alpha = Mathf.MoveTowards(group.alpha, HasControl() ? 1f : 0f, 4f * Time.unscaledDeltaTime);
         if (group.alpha <= 0.001f) return;
@@ -176,6 +194,11 @@ public class CanisterGoal : MonoBehaviour
             }
         }
 
+        if (birdStage)
+        {   // parked on the right edge, in the sky: clear of the progress track above and the sea below
+            pos = new Vector2(right - 40f * k, Screen.height * birdPinnedHeight);   // room for the distance under it
+            aim = (target - pos).normalized;
+        }
         RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, pos, null, out Vector2 local);
         marker.anchoredPosition = Vector2.Lerp(marker.anchoredPosition, local, 1f - Mathf.Exp(-14f * Time.unscaledDeltaTime));
 
@@ -191,9 +214,10 @@ public class CanisterGoal : MonoBehaviour
 
         if (showDistance)
         {
-            bool chase = reefPlayer == null;
+            bool chase = reefPlayer == null && !birdStage;
             distanceText.enabled = !chase;                      // a fixed offset has no meaningful distance
-            if (!chase) distanceText.text = Mathf.RoundToInt(Vector2.Distance(playerT.position, goal) * reefMetresPerUnit) + " m";
+            if (birdStage) distanceText.text = JourneyHud.Metres + " m";          // the journey's own distance
+            else if (!chase) distanceText.text = Mathf.RoundToInt(Vector2.Distance(playerT.position, goal) * reefMetresPerUnit) + " m";
         }
     }
 

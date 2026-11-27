@@ -127,7 +127,7 @@ public class ReefTutorial : MonoBehaviour
         RectTransform cr = (RectTransform)c.transform;
         Text t = UIKit.Text("Hint", c.transform, "NET  -  dash through, or spam SPACE if caught", 16, new Color(1f, 0.92f, 0.7f, 1f));
         t.rectTransform.sizeDelta = new Vector2(900f, 30f);
-        Outline o = t.gameObject.AddComponent<Outline>(); o.effectColor = new Color(0.02f, 0.07f, 0.16f, 1f); o.effectDistance = new Vector2(2f, -2f);
+        Outline o = t.gameObject.AddComponent<Outline>(); o.effectColor = UIKit.Ink; o.effectDistance = new Vector2(2f, -2f);
         for (float time = 0f; time < 5f && net != null; time += Time.deltaTime)
         {
             if (cam == null) cam = Camera.main;
@@ -208,7 +208,7 @@ public class ReefTutorial : MonoBehaviour
         bool high = averageY > cam.transform.position.y;
         cardRect.anchoredPosition = new Vector2(0f, high ? -280f : 280f);
         cardFace.color = new Color(cardFace.color.r, cardFace.color.g, cardFace.color.b, cardOpacity);
-        cardBorder.color = new Color(0f, 0f, 0f, cardOpacity);
+        cardBorder.color = new Color(UIKit.Ink.r, UIKit.Ink.g, UIKit.Ink.b, cardOpacity);
         float shownAt = Time.unscaledTime;
         AudioManager.Sfx("card_show", 0.7f, 0.02f);
         yield return Fade(a => { cardGroup.alpha = a; cardRect.localScale = Vector3.one * Mathf.Lerp(0.9f, 1f, a); }, 0f, 1f, 0.2f);

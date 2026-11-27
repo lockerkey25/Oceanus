@@ -25,6 +25,8 @@ public static class SceneFlow
     public const string Chase = "SharkChase";  // first level: the shark chase + tutorial
     public const string Game = "Reef";
     public const string Bird = "Overfishing";  // stage 3: bird, overfishing + oil
+    public const string Whale = "Whale";       // after the bird: the whale conversation
+    public const string Oceanus = "Oceanus";   // stage 4: the goddess, then the endings
 
     const string IntroSeenKey = "Oceanus.IntroSeen";
     public const string DevSkipIntroKey = "Oceanus.Dev.SkipIntro";                  // EditorPrefs, editor only
@@ -132,7 +134,7 @@ public static class SceneFlow
     // The story stage the player was last in is saved whenever one loads (not in Endless), so the main
     // menu's CONTINUE goes back there.
     const string CurrentStageKey = "Oceanus.Progress.CurrentStage";
-    public static readonly string[] StoryStages = { Chase, Game, Bird };
+    public static readonly string[] StoryStages = { Chase, Game, Bird, Whale, Oceanus };
 
     static bool startScenePassed;   // the scene Play started in (editor stage tests) never moves the save
 
@@ -185,7 +187,16 @@ public static class SceneFlow
         }
     }
 
-    public static void ContinueStory() => StartStoryAt(ContinueStage);
+    // CONTINUE keeps the karma earned so far (the endings depend on it); picking a stage starts fresh.
+    public static void ContinueStory()
+    {
+        string stage = ContinueStage;
+        if (stage == Chase) { StartGame(); return; }
+        ClearEndless();
+        BirdStage.ResetTutorial();
+        if (stage == Game) TitleCardPending = true;
+        Load(stage);
+    }
 
     public static void ClearContinue() { PlayerPrefs.DeleteKey(CurrentStageKey); PlayerPrefs.Save(); }
 

@@ -7,8 +7,8 @@ using UnityEngine;
 //   Lunge  : warning first (mouth opens, it pulls back, the edge of the screen flashes),
 //            then it commits to a height and surges forward, snaps, and drifts back.
 //   Exit   : after a catch it swims on and leaves the screen.
-// The open mouth bites (Bit: the ChaseDirector takes Bite Damage). Touching the rest of the shark,
-// or the mouth while it is shut, is a collision (Touched: the ChaseDirector takes all the fish's HP).
+// The open mouth bites, and touching the snout counts the same (Bit: the ChaseDirector takes Bite
+// Damage). Touching the body further back is a collision (Touched: all the fish's HP).
 // A lunge's reach is fixed the moment it starts winding up, so dashing during the warning can't
 // make it reach further (except the guided lunges that track the fish: the dash lesson, the ending).
 // Select the shark in the Scene view to see the bite area (red) and body height (orange).
@@ -55,6 +55,8 @@ public class ChaseShark : MonoBehaviour
     public float biteRadius = 0.4f;
     [Tooltip("Half the body height near the head, in world units. Being behind the mouth within this is fatal too.")]
     public float bodyHalfHeight = 0.5f;
+    [Tooltip("How far back from the mouth the snout reaches (world units). Touching it costs a bite, not all HP.")]
+    public float snoutLength = 1.1f;
 
     [Header("Cruise")]
     [Tooltip("How far the mouth sits in from the left edge of the screen.")]
@@ -322,7 +324,7 @@ public class ChaseShark : MonoBehaviour
     // while the shark winds up (faster as the strike nears) and is gone as the strike hits.
     [Header("Lunge marker (pixel art)")]
     [Tooltip("Size of one art pixel of the marker, in world units. Bigger = chunkier.")]
-    public float markerPixel = 0.03f;
+    public float markerPixel = 0.026f;
     [Tooltip("Length of one dash and the gap between dashes, in art pixels.")]
     public int dashPixels = 4;
     public int gapPixels = 3;
@@ -392,8 +394,8 @@ public class ChaseShark : MonoBehaviour
         Color32 edge = new Color32((byte)(fill.r * 0.22f), (byte)(fill.g * 0.22f), (byte)(fill.b * 0.3f), 255);
         float ppu = 1f / Mathf.Max(0.02f, markerPixel);
 
-        // Dash: a solid block (dashPixels x 2) inside a one-pixel dark outline.
-        int dw = Mathf.Max(1, dashPixels) + 2, dh = 4;
+        // Dash: a thin block (dashPixels x 1) inside a one-pixel dark outline.
+        int dw = Mathf.Max(1, dashPixels) + 2, dh = 3;
         Texture2D dt = NewPixelTexture(dw, dh);
         Color32[] dp = new Color32[dw * dh];
         for (int y = 0; y < dh; y++)
@@ -404,11 +406,14 @@ public class ChaseShark : MonoBehaviour
         dashSprite = Sprite.Create(dt, new Rect(0, 0, dw, dh), new Vector2(0.5f, 0.5f), ppu);
 
         // X: two crossing diagonals two pixels thick, in a one-pixel dark outline.
-        const int n = 11;
+        const int n = 12;
         bool[] on = new bool[n * n];
         for (int y = 0; y < n; y++)
             for (int x = 0; x < n; x++)
-                on[y * n + x] = Mathf.Abs(x - y) <= 1 || Mathf.Abs(x + y - (n - 1)) <= 1;
+            {
+                int down = x - y, up = x + y - (n - 1);
+                on[y * n + x] = (x > 0 && x < n - 1 && y > 0 && y < n - 1) && (down == 0 || down == 1 || up == 0 || up == -1);
+            }
         Color32[] cp = new Color32[n * n];
         for (int y = 0; y < n; y++)
             for (int x = 0; x < n; x++)
@@ -627,7 +632,11 @@ public class ChaseShark : MonoBehaviour
                           Mathf.Abs(fish.y - mouth.y) < bodyHalfHeight + r * 0.5f;
             if (!inMouth && !onBody) return;
             Chomp(1f);
-            Touched?.Invoke();
+            // The snout (the nose and the front of the head, even with the mouth shut) only counts as a
+            // bite; further back along the body is a Touched collision.
+            bool onSnout = inMouth || fish.x > mouth.x - snoutLength;
+            if (onSnout) Bit?.Invoke();
+            else Touched?.Invoke();
         }
         if (player.IsDead) Exit();   // it swims off with its meal
         else Recoil();               // a surviving fish keeps the shark in the chase

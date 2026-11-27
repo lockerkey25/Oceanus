@@ -59,7 +59,7 @@ public class TrappedFish : MonoBehaviour
             for (int x = 0; x < w; x++)
             {
                 char c = rows[h - 1 - y][x];
-                t.SetPixel(x, y, c == '#' ? new Color(0.055f, 0.133f, 0.212f) : c == 'W' ? Color.white : c == 'R' ? new Color(0.9f, 0.2f, 0.2f) : new Color(0, 0, 0, 0));
+                t.SetPixel(x, y, c == '#' ? UIKit.Ink : c == 'W' ? Color.white : c == 'R' ? new Color(0.9f, 0.2f, 0.2f) : new Color(0, 0, 0, 0));
             }
         t.Apply();
         helpSprite = Sprite.Create(t, new Rect(0, 0, w, h), new Vector2(0.5f, 0f), 32f);

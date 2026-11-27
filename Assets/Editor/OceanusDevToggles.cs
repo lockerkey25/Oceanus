@@ -27,6 +27,8 @@ public static class OceanusDevToggles
     const string ChasePath = "Assets/Scenes/SharkChase.unity";
     const string ReefPath = "Assets/Scenes/Reef.unity";
     const string BirdPath = "Assets/Scenes/Overfishing.unity";
+    const string WhalePath = "Assets/Scenes/Whale.unity";
+    const string OceanusPath = "Assets/Scenes/Oceanus.unity";
 
     // Old switches that were removed from the menu. Cleared once, so one left on can't keep bending the game.
     static readonly string[] RetiredKeys = { "Oceanus.Dev.SkipChase" };
@@ -81,6 +83,9 @@ public static class OceanusDevToggles
         if (!System.IO.File.Exists(BirdPath)) BirdStageSetup.Create();
         PlayStage(BirdPath);
     }
+
+    [MenuItem("Oceanus/Play/Whale (dialogue)", false, 115)] static void PlayWhale() => PlayStage(WhalePath);
+    [MenuItem("Oceanus/Play/Oceanus (goddess)", false, 116)] static void PlayOceanus() => PlayStage(OceanusPath);
 
     static void PlayStage(string path)
     {
@@ -191,7 +196,7 @@ public static class OceanusDevToggles
             return;
         Catalog.ResetAll();
         ReefCoralGuide.ResetAll();
-        Progress.ResetAll(SceneFlow.Chase, SceneFlow.Game, SceneFlow.Bird, "Oceanus");
+        Progress.ResetAll(SceneFlow.Chase, SceneFlow.Game, SceneFlow.Bird, SceneFlow.Whale, "Oceanus");
         SceneFlow.ClearContinue();
         Karma.ResetRun();
         Debug.Log("Save data: story progress reset.");

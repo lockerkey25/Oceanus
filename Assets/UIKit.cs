@@ -6,6 +6,8 @@ using UnityEngine.UI;
 public static class UIKit
 {
     public static readonly Color Navy = new Color(0.03f, 0.09f, 0.19f, 0.94f);
+    // Outlines: the main character's blue (#2022BD), used wherever a frame or text had a black one.
+    public static readonly Color Ink = new Color(32f / 255f, 34f / 255f, 189f / 255f, 1f);
     public static readonly Color Blue = new Color(0.2f, 0.5f, 0.82f, 1f);
     public static readonly Color LightBlue = new Color(0.8f, 0.92f, 1f, 1f);
 
@@ -93,7 +95,7 @@ public static class UIKit
     public static Image Box(string name, Transform parent, Vector2 size, Vector2 position, Color face,
                             float border, out Image borderImage)
     {
-        borderImage = Image(name, parent, Color.black);
+        borderImage = Image(name, parent, Ink);
         Center(borderImage.rectTransform, size, position);
         Image faceImage = Image("Face", borderImage.rectTransform, face);
         Stretch(faceImage.rectTransform, border);

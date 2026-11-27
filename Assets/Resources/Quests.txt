@@ -1,0 +1,13 @@
+# Coral Reef sub-goals, shown one at a time from top to bottom. Edit freely.
+#   condition | words under the marker
+# Conditions:
+#   read:any       open any coral's card with F
+#   read:brain     open that kind's card (staghorn, red, pillar, tube, brain, seafan)
+#   hide           swim into a hiding coral
+#   reach:x,y      swim to that spot on the map
+read:any    | Read a coral (F)
+hide        | Hide in a coral
+read:pillar | Find a pillar coral
+read:tube   | Find a tube sponge
+read:brain  | Find a brain coral
+reach:52,-16 | Swim to the open sea

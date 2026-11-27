@@ -87,12 +87,24 @@ public class GameOverMenu : MonoBehaviour
 
     void OnEnable()
     {
-        if (health != null) health.OnDied += HandleDied;
+        if (health == null) return;
+        health.OnDied += HandleDied;
+        health.OnHpChangedBy += NoteCause;
     }
 
     void OnDisable()
     {
-        if (health != null) health.OnDied -= HandleDied;
+        if (health == null) return;
+        health.OnDied -= HandleDied;
+        health.OnHpChangedBy -= NoteCause;
+    }
+
+    // What dealt the last hit, and the tip that goes with how it ended (GameTips, Resources/Tips.txt).
+    string lastCause, tipCondition;
+
+    void NoteCause(float change, string cause)
+    {
+        if (change < 0f) lastCause = cause;
     }
 
     // Optional: a stage can say a death shouldn't open this menu (the bird stage's success ending).
@@ -102,6 +114,7 @@ public class GameOverMenu : MonoBehaviour
     {
         if (dying || open) return;
         if (openWhen != null && !openWhen()) return;
+        tipCondition = GameTips.Condition(health, lastCause);     // now, while a net or bubble still holds
         StartCoroutine(DeathSequence());
     }
 
@@ -222,6 +235,7 @@ public class GameOverMenu : MonoBehaviour
         }
 
         if (menuRoot != null) menuRoot.SetActive(true);
+        if (menuRoot != null) GameTips.Show(menuRoot.transform, GameTips.Next(tipCondition));
         if (fade != null) fade.alpha = 0f;
         if (Mouse.current != null) lastMouse = Mouse.current.position.ReadValue();
 

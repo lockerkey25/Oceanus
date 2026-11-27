@@ -337,7 +337,7 @@ public class CanisterMenu : MonoBehaviour
                 if (b.title)
                 {
                     Outline o = t.gameObject.AddComponent<Outline>();
-                    o.effectColor = new Color(0.03f, 0.09f, 0.19f, 0.9f); o.effectDistance = new Vector2(3f, -3f);
+                    o.effectColor = UIKit.Ink; o.effectDistance = new Vector2(3f, -3f);
                 }
                 Glyph g = new Glyph { t = t, angle = mid, offset = (mid - centre) / toAngle };
                 if (!b.title)
@@ -532,7 +532,7 @@ public class CanisterMenu : MonoBehaviour
         rt.sizeDelta = new Vector2(bigTitleSize * 5f, bigTitleSize * 1.4f);
         // Same look as the original main menu title: white, heavy dark outline, soft drop shadow.
         Outline o = bigTitle.gameObject.AddComponent<Outline>();
-        o.effectColor = new Color(0.02f, 0.07f, 0.16f, 1f); o.effectDistance = new Vector2(6f, -6f);
+        o.effectColor = UIKit.Ink; o.effectDistance = new Vector2(6f, -6f);
         Shadow sh = bigTitle.gameObject.AddComponent<Shadow>();
         sh.effectColor = new Color(0f, 0f, 0f, 0.55f); sh.effectDistance = new Vector2(0f, -14f);
     }
@@ -554,7 +554,7 @@ public class CanisterMenu : MonoBehaviour
         rt.sizeDelta = new Vector2(900f, 40f);
         rt.anchoredPosition = new Vector2(0f, -bigTitleSize * 0.62f);
         Outline o = continueCaption.gameObject.AddComponent<Outline>();
-        o.effectColor = new Color(0.02f, 0.07f, 0.16f, 1f); o.effectDistance = new Vector2(3f, -3f);
+        o.effectColor = UIKit.Ink; o.effectDistance = new Vector2(3f, -3f);
     }
 
     void UpdateContinueCaption(float dt)

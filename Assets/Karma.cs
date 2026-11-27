@@ -47,6 +47,17 @@ public static class Karma
         Changed?.Invoke(amount, reason);
     }
 
+    // Takes back everything added for this reason (one point each), e.g. before replaying a conversation.
+    public static void Forget(string reason)
+    {
+        int count = CountOf(reason);
+        if (count == 0) return;
+        PlayerPrefs.SetInt(Key, Value - count);
+        PlayerPrefs.DeleteKey(CountPrefix + reason);
+        PlayerPrefs.Save();
+        Changed?.Invoke(-count, reason);
+    }
+
     // A fresh story: karma back to 0.
     public static void ResetRun()
     {

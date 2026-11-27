@@ -52,6 +52,12 @@ public class BirdStage : MonoBehaviour
     [Tooltip("However oiled, the bird never flies lower than this far above the water line.")]
     public float minAboveWater = 0.8f;
     public float horizonY = -1f;
+    [Tooltip("The sea drawn in perspective, as in the fish stages: it recedes to a horizon that shifts as the camera moves, " +
+             "with oil, litter and boats lying on it. Off = the old flat band of oil.")]
+    public bool perspectiveSea = true;
+    [Tooltip("Where the horizon sits between eye level (0) and the wave line (1). Smaller = more sea.")]
+    [Range(0.04f, 0.4f)] public float seaHorizon = 0.1f;
+    bool SeaInPerspective => perspectiveSea && VisualSettings.DepthFXOn;
     [Tooltip("How far below the wave line the darker far water takes to fade away (world units).")]
     public float farBandFade = 1.4f;
     [Header("Fish")]
@@ -269,7 +275,13 @@ public class BirdStage : MonoBehaviour
         dr.sortingOrder = -35;
         // The sea surface seen at an angle, with the oil on it.
         oil = new GameObject("Oil Surface").AddComponent<OilSurface>();
-        oil.Build(cam, horizonY);
+        if (SeaInPerspective)
+        {
+            farBand.gameObject.SetActive(false);                        // the perspective sea replaces the flat band
+            oil.BuildInPerspective(cam, water.restY, seaHorizon);
+            new GameObject("Sea Life").AddComponent<SeaSurfaceLife>().Build(cam, water.restY, seaHorizon, oil);
+        }
+        else oil.Build(cam, horizonY);
     }
     Transform farBand;
 
@@ -312,7 +324,9 @@ public class BirdStage : MonoBehaviour
             d.causticsShader = Shader.Find("Oceanus/DepthFX/Caustics");
             d.tintShader = Shader.Find("Oceanus/DepthFX/DepthTint");
             d.particleShader = Shader.Find("Oceanus/DepthFX/SoftParticle");
-            d.surfacePlane = false;          // the perspective sea (OilSurface) is this stage's surface
+            d.surfacePlane = perspectiveSea;      // the same layered sea surface as the fish stages
+            d.planeOrder = -38;
+            d.planeHorizon = seaHorizon;
             d.parallaxRidges = false; d.foregroundKelp = false; d.marineSnow = false; d.layeredTerrain = false;
             d.diverLight = false; d.raysLightFish = false; d.spotLight = false; d.rayShadows = false;
             d.godRays = true; d.raysFan = false; d.raysIntensity = 0.1f; d.raysDepthFade = 0.2f;   // subtle here
@@ -410,12 +424,15 @@ public class BirdStage : MonoBehaviour
     // (flapping, darker the more oiled it is). The right end (faded out) is the full-oil point:
     // reach it and the stage is done; starve before it and it's game over. Fish icons under the track
     // fade as the oil passes them: the sea running out of fish.
+    // How far through the stage, 0 to 1 (for the journey card), and whether this is the story run.
+    public float StoryProgress => Mathf.Clamp01(coverageNow / Mathf.Max(0.01f, successCoverage));
+
     RawImage progressWave;
     readonly System.Collections.Generic.List<Image> progressFish = new System.Collections.Generic.List<Image>();
 
     void BuildStageProgress(Transform parent)
     {
-        Color navy = new Color(0.055f, 0.133f, 0.212f, 1f);
+        Color navy = UIKit.Ink;
         RectTransform root = UIKit.Rect("Stage Progress", parent);
         root.anchorMin = root.anchorMax = root.pivot = new Vector2(0.5f, 1f);
         root.anchoredPosition = new Vector2(0f, -60f);
@@ -495,7 +512,7 @@ public class BirdStage : MonoBehaviour
         progressBird.pivot = new Vector2(0.5f, 0.2f);   // perched on the track
         progressBird.sizeDelta = new Vector2(progressBirdSize, progressBirdSize);
         Shadow sh = progressBirdImg.gameObject.AddComponent<Shadow>();
-        sh.effectColor = new Color(0.02f, 0.07f, 0.16f, 0.8f); sh.effectDistance = new Vector2(2f, -2f);
+        sh.effectColor = UIKit.Ink; sh.effectDistance = new Vector2(2f, -2f);
     }
 
     // A tileable wave line for the track.
@@ -545,7 +562,7 @@ public class BirdStage : MonoBehaviour
         t.rectTransform.anchorMin = t.rectTransform.anchorMax = t.rectTransform.pivot = new Vector2(0f, 1f);
         t.rectTransform.anchoredPosition = new Vector2(0f, -row * 40f);
         t.rectTransform.sizeDelta = new Vector2(150f, 26f);
-        Outline o = t.gameObject.AddComponent<Outline>(); o.effectColor = new Color(0.02f, 0.07f, 0.16f, 1f); o.effectDistance = new Vector2(2f, -2f);
+        Outline o = t.gameObject.AddComponent<Outline>(); o.effectColor = UIKit.Ink; o.effectDistance = new Vector2(2f, -2f);
     }
 
     Image MeterBar(RectTransform panel, string label, int row, Color fill, out Image back)
@@ -649,7 +666,7 @@ public class BirdStage : MonoBehaviour
             Canvas c = UIKit.NewCanvas("Hold Hint", 95, transform);
             holdHint = UIKit.Text("Hint", c.transform, "hold SPACE", 18, Color.white);
             holdHint.rectTransform.sizeDelta = new Vector2(300f, 30f);
-            Outline o = holdHint.gameObject.AddComponent<Outline>(); o.effectColor = new Color(0.02f, 0.07f, 0.16f, 1f); o.effectDistance = new Vector2(2f, -2f);
+            Outline o = holdHint.gameObject.AddComponent<Outline>(); o.effectColor = UIKit.Ink; o.effectDistance = new Vector2(2f, -2f);
         }
         holdHintAlpha = Mathf.MoveTowards(holdHintAlpha, show ? 1f : 0f, dt * 5f);
         holdHint.color = new Color(1f, 1f, 1f, holdHintAlpha * (0.75f + 0.25f * Mathf.Sin(Time.time * 8f)));
@@ -815,12 +832,18 @@ public class BirdStage : MonoBehaviour
         Vector2 s = Random.insideUnitCircle * shake;
         cam.transform.position = new Vector3(camX + s.x, camY + s.y, -10f);
         cam.orthographicSize = 5f - punch;
-        if (sky != null) sky.y = skyBaseY + camY * 0.7f;      // the sky is far away, so it shifts less
+        if (sky != null)
+        {
+            // The sky stands on the horizon; in perspective that moves with the eye.
+            if (SeaInPerspective) sky.y = skyBaseY - horizonY + Mathf.Lerp(camY, water.restY, seaHorizon);
+            else sky.y = skyBaseY + camY * 0.7f;              // the sky is far away, so it shifts less
+        }
         if (depthQuad != null)
         {
             float halfW = cam.orthographicSize * cam.aspect;
             const float h = 9f;
-            depthQuad.position = new Vector3(camX, horizonY - h * 0.5f, 0f);
+            float seaTop = SeaInPerspective && water != null ? water.restY : horizonY;
+            depthQuad.position = new Vector3(camX, seaTop - h * 0.5f, 0f);
             depthQuad.localScale = new Vector3((halfW * 2f + 4f) / 2f, h / 128f, 1f);
         }
         // The sea fills with oil.
@@ -1094,6 +1117,13 @@ public class BirdStage : MonoBehaviour
             yield return null;
         }
         Destroy(title.gameObject); Destroy(word.gameObject);
+        if (SceneFlow.CanLoad(SceneFlow.Whale))
+        {
+            Progress.Complete(SceneFlow.Bird);   // unlocks Overfishing ENDLESS
+            Time.timeScale = 1f;
+            SceneManager.LoadScene(SceneFlow.Whale);   // the screen is black; the whale scene fades in
+            yield break;
+        }
         Text tbc = UIKit.Text("TBC", c.transform, tbcText, 72, Color.white);
         tbc.font = UIKit.TitleFont();
         UIKit.Center(tbc.rectTransform, new Vector2(1600f, 140f), Vector2.zero);
@@ -1134,7 +1164,7 @@ public class BirdStage : MonoBehaviour
             Text over = UIKit.Text("Game Over", c.transform, "GAME OVER", 110, Color.white);
             over.font = UIKit.TitleFont();
             UIKit.Center(over.rectTransform, new Vector2(1400f, 150f), new Vector2(0f, 230f));
-            Outline oo = over.gameObject.AddComponent<Outline>(); oo.effectColor = new Color(0.02f, 0.07f, 0.16f, 1f); oo.effectDistance = new Vector2(6f, -6f);
+            Outline oo = over.gameObject.AddComponent<Outline>(); oo.effectColor = UIKit.Ink; oo.effectDistance = new Vector2(6f, -6f);
         }
         if (!story)
         {

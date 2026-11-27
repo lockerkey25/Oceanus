@@ -171,7 +171,7 @@ public class NetStruggleUI : MonoBehaviour
     {
         Text t = UIKit.Text("Popup", canvas.transform, text, 26, color);
         Outline o = t.gameObject.AddComponent<Outline>();
-        o.effectColor = new Color(0.03f, 0.05f, 0.2f, 1f);
+        o.effectColor = UIKit.Ink;
         o.effectDistance = new Vector2(3f, -3f);
         t.rectTransform.anchorMin = t.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
         t.rectTransform.sizeDelta = new Vector2(400f, 40f);

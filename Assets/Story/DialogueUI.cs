@@ -1,0 +1,233 @@
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.UI;
+
+// The visual-novel dialogue box: a pixel water bubble along the bottom with a name plate, text that
+// types out, a bobbing arrow when it's waiting, and choice bubbles above it.
+//   Space / Enter / click : finish the line, then go on
+//   W S / arrows / mouse  : pick a choice; Space / Enter / click (or 1, 2, 3) to take it
+// Art: Resources/Dialogue/box, namebox, choice, choice_selected, arrow (drawn at 1/5 size).
+public class DialogueUI : MonoBehaviour
+{
+    public float charsPerSecond = 45f;
+    public Color textColor = new Color(0.05f, 0.08f, 0.32f, 1f);
+
+    const float Px = 5f;                       // screen pixels (at 1920x1080) per art pixel
+    Canvas canvas;
+    RectTransform root, namePlate, arrow, choiceRoot;
+    Text nameText, body, popup;
+    float pausedAt = -10f;
+
+    class Choice { public RectTransform rt; public RawImage face; public Text label; }
+    readonly List<Choice> choices = new List<Choice>();
+    Texture2D choiceTex, choiceSelectedTex;
+
+    public static DialogueUI Create(Transform parent)
+    {
+        DialogueUI ui = new GameObject("Dialogue").AddComponent<DialogueUI>();
+        ui.transform.SetParent(parent, false);
+        ui.Build();
+        return ui;
+    }
+
+    static Texture2D Art(string name)
+    {
+        Texture2D t = Resources.Load<Texture2D>("Dialogue/" + name);
+        if (t != null) t.filterMode = FilterMode.Point;
+        return t;
+    }
+
+    RawImage Picture(string name, Transform parent, Texture2D tex)
+    {
+        RawImage image = UIKit.Rect(name, parent).gameObject.AddComponent<RawImage>();
+        image.texture = tex;
+        image.raycastTarget = false;
+        if (tex != null) image.rectTransform.sizeDelta = new Vector2(tex.width * Px, tex.height * Px);
+        return image;
+    }
+
+    static void Place(RectTransform rt, Vector2 anchor, Vector2 position)
+    {
+        rt.anchorMin = rt.anchorMax = anchor;
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.anchoredPosition = position;
+    }
+
+    void Build()
+    {
+        canvas = UIKit.NewCanvas("Dialogue Canvas", 300, transform);
+        RawImage box = Picture("Box", canvas.transform, Art("box"));
+        root = box.rectTransform;
+        Place(root, new Vector2(0.5f, 0f), new Vector2(0f, 30f + root.sizeDelta.y * 0.5f));
+
+        body = UIKit.Text("Body", root, "", 28, textColor, TextAnchor.UpperLeft, true);
+        body.supportRichText = true;
+        body.lineSpacing = 1.35f;
+        RectTransform b = body.rectTransform;
+        b.anchorMin = Vector2.zero; b.anchorMax = Vector2.one;
+        b.offsetMin = new Vector2(90f, 40f); b.offsetMax = new Vector2(-90f, -85f);
+
+        RawImage plate = Picture("Name Plate", root, Art("namebox"));
+        namePlate = plate.rectTransform;
+        Place(namePlate, new Vector2(0f, 1f), new Vector2(60f + namePlate.sizeDelta.x * 0.5f, -6f));
+        nameText = UIKit.Text("Name", namePlate, "", 30, textColor);
+        UIKit.Stretch(nameText.rectTransform);
+
+        arrow = Picture("Arrow", root, Art("arrow")).rectTransform;
+        Place(arrow, new Vector2(1f, 0f), new Vector2(-80f, 55f));
+        arrow.gameObject.SetActive(false);
+
+        choiceRoot = UIKit.Rect("Choices", canvas.transform);
+        UIKit.Stretch(choiceRoot);
+        choiceTex = Art("choice");
+        choiceSelectedTex = Art("choice_selected");
+
+        popup = UIKit.Text("Karma Popup", canvas.transform, "", 34, new Color(1f, 0.86f, 0.32f, 0f));
+        Outline o = popup.gameObject.AddComponent<Outline>();
+        o.effectColor = UIKit.Ink; o.effectDistance = new Vector2(3f, -3f);
+        Place(popup.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 470f));
+        popup.rectTransform.sizeDelta = new Vector2(900f, 60f);
+
+        root.gameObject.SetActive(false);
+    }
+
+    public void Hide() => root.gameObject.SetActive(false);
+
+    // True while the game is paused, and for a moment after, so the key that closed the pause menu
+    // doesn't also advance the dialogue.
+    bool Paused
+    {
+        get
+        {
+            if (Time.timeScale <= 0f) pausedAt = Time.unscaledTime;
+            return Time.unscaledTime - pausedAt < 0.2f;
+        }
+    }
+
+    static bool Confirm()
+    {
+        Keyboard kb = Keyboard.current;
+        Mouse mouse = Mouse.current;
+        return (kb != null && (kb.spaceKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame)) ||
+               (mouse != null && mouse.leftButton.wasPressedThisFrame);
+    }
+
+    // Shows one box of text and waits for the player. speaker null or empty = no name plate.
+    public IEnumerator Say(string speaker, string text)
+    {
+        root.gameObject.SetActive(true);
+        bool named = !string.IsNullOrEmpty(speaker);
+        namePlate.gameObject.SetActive(named);
+        nameText.text = named ? speaker : "";
+        body.fontStyle = named ? FontStyle.Normal : FontStyle.Italic;
+        arrow.gameObject.SetActive(false);
+
+        // Type it out. The rest is already laid out but invisible, so words don't jump between lines.
+        float shown = 0f;
+        yield return null;   // let the press that ended the last box go by
+        while (shown < text.Length)
+        {
+            if (!Paused)
+            {
+                if (Confirm()) break;
+                shown += charsPerSecond * Time.deltaTime;
+            }
+            int n = Mathf.Min(text.Length, (int)shown);
+            body.text = text.Substring(0, n) + "<color=#00000000>" + text.Substring(n) + "</color>";
+            yield return null;
+        }
+        body.text = text;
+        yield return null;
+
+        arrow.gameObject.SetActive(true);
+        while (Paused || !Confirm())
+        {
+            arrow.anchoredPosition = new Vector2(-80f, 55f + Mathf.Round(Mathf.Sin(Time.unscaledTime * 6f)) * Px);
+            yield return null;
+        }
+        AudioManager.Sfx("ui_select", 0.35f, 0.08f);
+        arrow.gameObject.SetActive(false);
+    }
+
+    // Shows the choices over the box (which keeps the last line) and returns the one picked.
+    public IEnumerator Choose(IList<string> options, System.Action<int> picked)
+    {
+        foreach (Choice c in choices) Destroy(c.rt.gameObject);
+        choices.Clear();
+        float bottom = 30f + root.sizeDelta.y + 95f;
+        for (int i = 0; i < options.Count; i++)
+        {
+            RawImage face = Picture("Choice", choiceRoot, choiceTex);
+            Place(face.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, bottom + (options.Count - 1 - i) * 115f));
+            Text label = UIKit.Text("Label", face.rectTransform, options[i], 22, textColor, TextAnchor.MiddleCenter, true);
+            label.lineSpacing = 1.2f;
+            UIKit.Stretch(label.rectTransform);
+            label.rectTransform.offsetMin = new Vector2(75f, 4f); label.rectTransform.offsetMax = new Vector2(-75f, -4f);
+            choices.Add(new Choice { rt = face.rectTransform, face = face, label = label });
+        }
+
+        int selected = 0;
+        float opened = Time.unscaledTime;
+        Vector2 lastMouse = Mouse.current != null ? Mouse.current.position.ReadValue() : Vector2.zero;
+        int result = -1;
+        while (result < 0)
+        {
+            if (!Paused)
+            {
+                int before = selected;
+                bool ready = Time.unscaledTime - opened > 0.35f;   // mashing Space can't pick by accident
+                Keyboard kb = Keyboard.current;
+                if (kb != null)
+                {
+                    if (kb.wKey.wasPressedThisFrame || kb.upArrowKey.wasPressedThisFrame) selected = (selected + options.Count - 1) % options.Count;
+                    if (kb.sKey.wasPressedThisFrame || kb.downArrowKey.wasPressedThisFrame) selected = (selected + 1) % options.Count;
+                    if (ready && (kb.spaceKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame)) result = selected;
+                    if (ready && kb.digit1Key.wasPressedThisFrame) result = 0;
+                    if (ready && options.Count > 1 && kb.digit2Key.wasPressedThisFrame) result = 1;
+                    if (ready && options.Count > 2 && kb.digit3Key.wasPressedThisFrame) result = 2;
+                }
+                Mouse mouse = Mouse.current;
+                if (mouse != null)
+                {
+                    Vector2 pos = mouse.position.ReadValue();
+                    for (int i = 0; i < choices.Count; i++)
+                    {
+                        if (!RectTransformUtility.RectangleContainsScreenPoint(choices[i].rt, pos, null)) continue;
+                        if ((pos - lastMouse).sqrMagnitude > 0.01f) selected = i;
+                        if (ready && mouse.leftButton.wasPressedThisFrame) { selected = i; result = i; }
+                    }
+                    lastMouse = pos;
+                }
+                if (selected != before) AudioManager.PlayHover();
+            }
+            for (int i = 0; i < choices.Count; i++)
+            {
+                bool on = i == selected;
+                choices[i].face.texture = on ? choiceSelectedTex : choiceTex;
+                choices[i].rt.localScale = Vector3.one * (on ? 1.04f : 1f);
+            }
+            yield return null;
+        }
+        AudioManager.PlaySelect();
+        foreach (Choice c in choices) Destroy(c.rt.gameObject);
+        choices.Clear();
+        picked(result);
+    }
+
+    // "+1 KARMA" rising over the box.
+    public void Popup(string text) => StartCoroutine(PopupRoutine(text));
+
+    IEnumerator PopupRoutine(string text)
+    {
+        popup.text = text;
+        for (float t = 0f; t < 1.6f; t += Time.deltaTime)
+        {
+            popup.rectTransform.anchoredPosition = new Vector2(0f, 470f + 90f * Mathf.Sqrt(t / 1.6f));
+            Color c = popup.color; c.a = 1f - Mathf.Clamp01((t - 1.0f) / 0.6f); popup.color = c;
+            yield return null;
+        }
+        popup.text = "";
+    }
+}

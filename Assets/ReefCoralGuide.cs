@@ -18,6 +18,24 @@ using UnityEngine.UI;
 // Nothing is saved in the scene: this builds itself when the Reef loads.
 public class ReefCoralGuide : MonoBehaviour
 {
+    // Fired when a coral's card is opened, with its kind ("brain", "tube"...). The reef quests listen.
+    public static event Action<string> CardRead;
+
+    // The nearest coral of a kind ("any" = every kind); for a named kind, ones ahead (to the right) come first.
+    public bool Nearest(string kind, Vector2 from, out Vector2 centre, out Vector2 size)
+    {
+        centre = size = Vector2.zero;
+        float best = float.MaxValue;
+        foreach (Spot s in spots)
+        {
+            if (s.fromScene && s.live == null) continue;
+            if (kind != "any" && s.kind.key != kind) continue;
+            float d = Vector2.Distance(from, s.center) + (kind != "any" && s.center.x < from.x - 4f ? 15f : 0f);
+            if (d < best) { best = d; centre = s.center; size = s.size; }
+        }
+        return best < float.MaxValue;
+    }
+
     // ------------------------------------------------------------------ the text
     [Serializable]
     public class Kind
@@ -609,6 +627,7 @@ public class ReefCoralGuide : MonoBehaviour
         bool firstTime = !IsRead(s.kind.key);
         PlayerPrefs.SetInt(PrefKey(s.kind.key), 1);
         PlayerPrefs.Save();
+        CardRead?.Invoke(s.kind.key);
         savedTimeScale = Time.timeScale;
         Time.timeScale = 0f;
         cardOpenedAt = Time.unscaledTime;

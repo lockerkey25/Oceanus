@@ -33,7 +33,7 @@ public class HungerIndicator : MonoBehaviour
     public Color midColor = new Color(1f, 0.93f, 0.55f, 1f);
     public Color lowColor = new Color(1f, 0.58f, 0.52f, 1f);
     public Color backColor = new Color(0.85f, 0.95f, 1f, 0.3f);
-    public Color outlineColor = new Color(0.02f, 0.06f, 0.14f, 1f);
+    public Color outlineColor = new Color(32f / 255f, 34f / 255f, 189f / 255f, 1f);
     [Tooltip("How fast the bar fills back up after eating (bars per second).")]
     public float refillSpeed = 3f;
 
@@ -67,7 +67,7 @@ public class HungerIndicator : MonoBehaviour
     {
         SceneManager.sceneLoaded -= OnSceneLoaded;
         SceneManager.sceneLoaded += OnSceneLoaded;
-        bone = null;
+        bone = bubble = leaf = null;
         taught = false;
     }
 
@@ -113,14 +113,15 @@ public class HungerIndicator : MonoBehaviour
         group = root.gameObject.AddComponent<CanvasGroup>();
         group.alpha = 0f;
 
-        // Black pixel outline, then the pale track, then the blocks.
-        Image border = UIKit.Image("Outline", root, outlineColor);
+        // With the tide gauge: a string of bubbles that pop one by one. Without: outline, track, blocks.
+        bool bubbles = TideGauge.Enabled;
+        Image border = UIKit.Image("Outline", root, bubbles ? Color.clear : outlineColor);
         UIKit.Stretch(border.rectTransform);
-        Image back = UIKit.Image("Track", root, backColor);
-        UIKit.Stretch(back.rectTransform, outline);
+        Image back = UIKit.Image("Track", root, bubbles ? Color.clear : backColor);
+        UIKit.Stretch(back.rectTransform, bubbles ? 0f : outline);
         blockRoot = back.rectTransform;
 
-        int n = Mathf.Max(4, blocks);
+        int n = bubbles ? 12 : Mathf.Max(4, blocks);
         block = new Image[n];
         for (int i = 0; i < n; i++)
         {
@@ -131,6 +132,15 @@ public class HungerIndicator : MonoBehaviour
             r.anchorMax = new Vector2(x1, 1f);
             r.offsetMin = new Vector2(1f, 1f);                 // a 1 px gap between blocks, like pixel art cells
             r.offsetMax = new Vector2(-1f, -1f);
+            if (bubbles)
+            {
+                b.sprite = BubbleSprite();
+                b.preserveAspect = true;
+                r.offsetMin = new Vector2(-1f, -3f);
+                r.offsetMax = new Vector2(1f, 5f);
+                block[i] = b;
+                continue;
+            }
             // A lighter top edge on each block gives it a little pixel-art shading.
             Image shine = UIKit.Image("Shine", r, new Color(1f, 1f, 1f, 0.35f));
             RectTransform sr = shine.rectTransform;
@@ -142,7 +152,7 @@ public class HungerIndicator : MonoBehaviour
 
         // The fish skeleton, to the left of the bar.
         Image icon = UIKit.Image("Skeleton", root, Color.white);
-        icon.sprite = MakeBoneSprite();
+        icon.sprite = bubbles ? LeafSprite() : MakeBoneSprite();
         icon.preserveAspect = true;
         boneImage = icon;
         boneRect = icon.rectTransform;
@@ -153,7 +163,7 @@ public class HungerIndicator : MonoBehaviour
 
         warning = UIKit.Text("Warning", root, "HUNGRY!", 18, lowColor, TextAnchor.MiddleLeft);
         Shadow sh = warning.gameObject.AddComponent<Shadow>();
-        sh.effectColor = Color.black;
+        sh.effectColor = UIKit.Ink;
         sh.effectDistance = new Vector2(2f, -2f);
         RectTransform wr = warning.rectTransform;
         wr.anchorMin = new Vector2(0f, 0f);
@@ -294,6 +304,55 @@ public class HungerIndicator : MonoBehaviour
         AudioManager.Sfx("ui_select", 0.7f, 0.03f);
     }
 
+    // Pixel art for the bubble style: a round bubble (white, so it takes the bar's colour) and a leaf.
+    static Sprite bubble, leaf;
+    static Sprite BubbleSprite() => bubble != null ? bubble : (bubble = Paint(new[]
+    {
+        "...####...",
+        ".##oooo##.",
+        ".#owwooo#.",
+        "#owwoooos#",
+        "#owoooooo#",
+        "#oooooooo#",
+        "#ooooooos#",
+        ".#oooosso#",
+        ".##ssss##.",
+        "...####...",
+    }));
+
+    static Sprite LeafSprite() => leaf != null ? leaf : (leaf = Paint(new[]
+    {
+        "...........##...",
+        ".........##gl#..",
+        "......###glll#..",
+        "....##ggglllg#..",
+        "...#gggllllgg#..",
+        "..#ggllllgggg#..",
+        "..#glllgggggg#..",
+        "..#llgggggg##...",
+        ".#lggggggg#.....",
+        ".#l######.......",
+        "#l#.............",
+        "##..............",
+    }));
+
+    static Sprite Paint(string[] rows)
+    {
+        int w = rows[0].Length, h = rows.Length;
+        Texture2D t = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                char k = rows[y][x];
+                Color c = k == '#' ? UIKit.Ink : k == 'w' ? Color.white : k == 'o' ? new Color(0.88f, 0.9f, 0.92f) :
+                          k == 's' ? new Color(0.66f, 0.7f, 0.8f) : k == 'g' ? new Color(0.28f, 0.66f, 0.42f) :
+                          k == 'l' ? new Color(0.72f, 0.96f, 0.42f) : Color.clear;
+                t.SetPixel(x, h - 1 - y, c);
+            }
+        t.Apply();
+        return Sprite.Create(t, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 100f);
+    }
+
     // Tiny pixel fish skeleton (head, spine, ribs, tail) with a dark pixel outline.
     static Sprite bone;
     static Sprite MakeBoneSprite()
@@ -311,7 +370,7 @@ public class HungerIndicator : MonoBehaviour
                 if ((x - 4) * (x - 4) + (y - cy) * (y - cy) <= 9 && !(x == 4 && y == cy + 1)) set(x, y);
         for (int d = 0; d < 4; d++) { set(24 + d, cy + d); set(24 + d, cy - d); }                      // tail
         Color32[] px = new Color32[w * h];
-        Color32 boneColor = new Color32(235, 242, 255, 255), dark = new Color32(5, 15, 36, 255), clear = new Color32(0, 0, 0, 0);
+        Color32 boneColor = new Color32(235, 242, 255, 255), dark = new Color32(32, 34, 189, 255), clear = new Color32(0, 0, 0, 0);
         for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)
             {

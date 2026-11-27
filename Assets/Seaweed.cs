@@ -1,36 +1,38 @@
 using System.Collections.Generic;
 using Unity.Collections;
 using UnityEngine;
-using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 using UnityEngine.U2D;
 
 // Seaweed sway and the tall ground variant.
-//   - Every piece of food seaweed sways: the bottom stays put and the fronds bend more the higher
-//     they are. The tall clump (Resources/Food/seaweed_tall) bends the furthest.
+//   - Every piece of seaweed sways: the bottom stays put and the fronds bend more the higher they are,
+//     each plant with its own pace, timing, lean and gusts, and the fronds across one plant out of step
+//     with each other, so no two move together. The tall clump (Resources/Food/seaweed_tall) bends the
+//     furthest.
 //   - The tall clump only grows on the ground. It REPLACES some of the ordinary ground seaweed
 //     (GroundSeaweed.TallChance), so the amount of food stays the same.
-// The sway frames are copies of the sprite that share its texture, with only their mesh bent.
+// Each plant has its own copy of the sprite (sharing the texture) whose mesh is bent every frame.
 public class SeaweedSway : MonoBehaviour
 {
     // How far the top moves each way, as a share of the sprite's width.
-    public const float RootedBend = 0.045f, TallBend = 0.13f, FloatingBend = 0.05f;
-    const int Frames = 24, Rows = 16;
+    public const float RootedBend = 0.12f, TallBend = 0.19f, FloatingBend = 0.11f;
+    const int Rows = 14, Cols = 6;
 
     public float bend = RootedBend;
-    [Tooltip("Sway cycles per second.")]
-    public float speed = 0.32f;
-    // What spawners count this as (the sprite it was spawned with), whatever frame is showing.
+    [Tooltip("Sway cycles per second (each plant picks its own around this).")]
+    public float speed = 0.24f;
+    // What spawners count this as (the sprite it was spawned with), whatever shape is showing.
     [System.NonSerialized] public Sprite countsAs;
 
     SpriteRenderer sr;
     Sprite baseSprite;
-    Sprite[] frames;
-    float phase;
-
-    static readonly Dictionary<(Sprite, float), Sprite[]> cache = new Dictionary<(Sprite, float), Sprite[]>();
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetCache() => cache.Clear();
+    readonly Sprite[] buffers = new Sprite[2];
+    Vector2[] grid, uv;
+    Vector3[] moved;
+    int back;
+    // This plant's own movement.
+    float rate, rate2, phase, phase2, lean, seed, amount;
+    bool personal, drawn;
 
     // The sprite to count a renderer as: its own, or the one it had before it started swaying.
     public static Sprite IdentityOf(SpriteRenderer r)
@@ -46,74 +48,121 @@ public class SeaweedSway : MonoBehaviour
         if (r == null || r.sprite == null) return null;
         SeaweedSway s = go.GetComponent<SeaweedSway>();
         if (s == null) s = go.AddComponent<SeaweedSway>();
+        s.Release();
         s.sr = r;
         s.bend = bend;
         s.baseSprite = r.sprite;
         s.countsAs = countsAs != null ? countsAs : r.sprite;
-        s.frames = null;
         return s;
     }
 
     void Start()
     {
-        phase = Random.value;
-        speed *= Random.Range(0.85f, 1.15f);
         if (sr == null) Add(gameObject, bend);
+        Personalise();
     }
 
-    void Update()
+    void Personalise()
+    {
+        if (personal) return;
+        personal = true;
+        rate = speed * Random.Range(0.65f, 1.45f);
+        rate2 = rate * Random.Range(1.7f, 2.6f);
+        phase = Random.value * 6.283f;
+        phase2 = Random.value * 6.283f;
+        lean = Random.Range(0.25f, 0.75f) * (Random.value < 0.5f ? -1f : 1f);
+        seed = Random.value * 100f;
+        amount = Random.Range(0.75f, 1.2f);
+    }
+
+    void LateUpdate()
     {
         if (sr == null || baseSprite == null) return;
-        if (frames == null) frames = FramesFor(baseSprite, bend);
-        float k = Mathf.Repeat(Time.time * speed + phase, 1f);
-        Sprite f = frames[Mathf.Min(Frames - 1, (int)(k * Frames))];
-        if (sr.sprite != f) sr.sprite = f;
+        // Something else gave it a new picture: sway that one.
+        if (sr.sprite != buffers[0] && sr.sprite != buffers[1] && sr.sprite != baseSprite && sr.sprite != null)
+        {
+            Release();
+            baseSprite = sr.sprite;
+        }
+        if (buffers[0] == null && !Make()) return;
+        if (drawn && !sr.isVisible) return;
+        Bend(Time.time);
     }
 
-    static Sprite[] FramesFor(Sprite source, float bend)
+    bool Make()
     {
-        if (cache.TryGetValue((source, bend), out Sprite[] made) && made[0] != null) return made;
-        made = new Sprite[Frames];
-        Rect rect = source.rect;
-        Vector2 pivot = source.pivot;
-        float ppu = source.pixelsPerUnit;
-
-        // A strip of rows from root to tip, so the bend is a curve.
-        Vector2[] grid = new Vector2[(Rows + 1) * 2];
-        ushort[] tris = new ushort[Rows * 6];
+        Rect rect = baseSprite.rect;
+        Vector2 pivot = baseSprite.pivot;
+        // A grid: rows so the bend is a curve, columns so the fronds can move on their own.
+        grid = new Vector2[(Cols + 1) * (Rows + 1)];
         for (int y = 0; y <= Rows; y++)
-        {
-            float py = rect.height * y / Rows;
-            grid[y * 2] = new Vector2(0f, py);
-            grid[y * 2 + 1] = new Vector2(rect.width, py);
-        }
+            for (int x = 0; x <= Cols; x++)
+                grid[y * (Cols + 1) + x] = new Vector2(rect.width * x / Cols, rect.height * y / Rows);
+        var tris = new ushort[Cols * Rows * 6];
         for (int y = 0; y < Rows; y++)
-        {
-            int a = y * 2, t = y * 6;
-            tris[t] = (ushort)a; tris[t + 1] = (ushort)(a + 2); tris[t + 2] = (ushort)(a + 1);
-            tris[t + 3] = (ushort)(a + 1); tris[t + 4] = (ushort)(a + 2); tris[t + 5] = (ushort)(a + 3);
-        }
-
-        for (int i = 0; i < Frames; i++)
-        {
-            Sprite s = Sprite.Create(source.texture, rect, new Vector2(pivot.x / rect.width, pivot.y / rect.height),
-                                     ppu, 0, SpriteMeshType.FullRect);
-            s.name = source.name;
-            s.OverrideGeometry(grid, tris);
-            var moved = new NativeArray<Vector3>(grid.Length, Allocator.Temp);
-            float cycle = i / (float)Frames * Mathf.PI * 2f;
-            for (int v = 0; v < grid.Length; v++)
+            for (int x = 0; x < Cols; x++)
             {
-                float h = grid[v].y / rect.height;                       // 0 root, 1 tip
-                float dx = bend * rect.width * Mathf.Pow(h, 1.5f) * Mathf.Sin(cycle - h * 2.2f);
-                moved[v] = new Vector3((grid[v].x - pivot.x + dx) / ppu, (grid[v].y - pivot.y) / ppu, 0f);
+                int a = y * (Cols + 1) + x, t = (y * Cols + x) * 6;
+                tris[t] = (ushort)a; tris[t + 1] = (ushort)(a + Cols + 1); tris[t + 2] = (ushort)(a + 1);
+                tris[t + 3] = (ushort)(a + 1); tris[t + 4] = (ushort)(a + Cols + 1); tris[t + 5] = (ushort)(a + Cols + 2);
             }
-            s.SetVertexAttribute(VertexAttribute.Position, moved);
-            moved.Dispose();
-            made[i] = s;
+        var extra = new SecondarySpriteTexture[baseSprite.GetSecondaryTextureCount()];
+        if (extra.Length > 0) baseSprite.GetSecondaryTextures(extra);      // keeps its normal map
+        for (int i = 0; i < 2; i++)
+        {
+            buffers[i] = Sprite.Create(baseSprite.texture, rect, new Vector2(pivot.x / rect.width, pivot.y / rect.height),
+                                       baseSprite.pixelsPerUnit, 0, SpriteMeshType.FullRect, Vector4.zero, false, extra);
+            buffers[i].name = baseSprite.name;
+            buffers[i].OverrideGeometry(grid, tris);
         }
-        cache[(source, bend)] = made;
-        return made;
+        uv = buffers[0].uv;
+        moved = new Vector3[grid.Length];
+        drawn = false;
+        return true;
+    }
+
+    void Bend(float t)
+    {
+        Personalise();
+        Rect rect = baseSprite.rect;
+        Vector2 pivot = baseSprite.pivot;
+        float ppu = baseSprite.pixelsPerUnit;
+        // The water comes in gusts, different for every plant.
+        float gust = 0.55f + 0.9f * Mathf.PerlinNoise(seed, t * 0.17f);
+        float reach = bend * rect.width * amount;
+        float a = t * rate * 6.283f + phase, b = t * rate2 * 6.283f + phase2;
+        for (int i = 0; i < grid.Length; i++)
+        {
+            float u = grid[i].x / rect.width, h = grid[i].y / rect.height;       // h: 0 root, 1 tip
+            float give = h * Mathf.Sqrt(h);
+            float dx = reach * give * (gust * (0.72f * Mathf.Sin(a - h * 2.4f + u * 2.8f) +
+                                               0.34f * Mathf.Sin(b - h * 4.6f - u * 4.3f)) + lean * h);
+            float dy = -Mathf.Abs(dx) * 0.16f * h;                               // a bent frond reaches less high
+            moved[i] = new Vector3((grid[i].x - pivot.x + dx) / ppu, (grid[i].y - pivot.y + dy) / ppu, 0f);
+        }
+        var positions = new NativeArray<Vector3>(moved, Allocator.Temp);
+        var restUv = new NativeArray<Vector2>(uv, Allocator.Temp);
+        back = 1 - back;
+        SpriteMesh.Bend(buffers[back], positions, restUv);
+        positions.Dispose();
+        restUv.Dispose();
+        sr.sprite = buffers[back];
+        drawn = true;
+    }
+
+    void Release()
+    {
+        if (sr != null && baseSprite != null && (sr.sprite == buffers[0] || sr.sprite == buffers[1])) sr.sprite = baseSprite;
+        for (int i = 0; i < 2; i++)
+        {
+            if (buffers[i] != null) Destroy(buffers[i]);
+            buffers[i] = null;
+        }
+    }
+
+    void OnDestroy()
+    {
+        foreach (Sprite s in buffers) if (s != null) Destroy(s);
     }
 }
 
@@ -148,12 +197,13 @@ public static class GroundSeaweed
     }
 }
 
-// Starts the sway on any other food seaweed (placed in a scene by hand, floating clumps, the menu's).
+// Starts the sway on any other seaweed: placed in a scene by hand, floating clumps, the menus' decoration.
 // Hand-placed ground seaweed in the Reef can also become the tall clump.
 public class SeaweedKeeper : MonoBehaviour
 {
     float next;
     bool firstPass = true;
+    int looks;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void Hook()
@@ -169,21 +219,36 @@ public class SeaweedKeeper : MonoBehaviour
     void Update()
     {
         if (Time.unscaledTime < next) return;
-        next = Time.unscaledTime + 0.5f;
+        next = Time.unscaledTime + (firstPass ? 0.1f : 0.5f);
+        // The first look takes in everything drawn (decoration too); later ones only the new food.
+        if (firstPass || ++looks % 6 == 0)
+        {
+            bool reefStart = firstPass && SceneManager.GetActiveScene().name == SceneFlow.Game;
+            firstPass = false;
+            foreach (SpriteRenderer sr in FindObjectsByType<SpriteRenderer>())
+                if (IsSeaweed(sr)) Take(sr.GetComponentInParent<FloatBob>() != null ? sr.GetComponentInParent<FloatBob>().gameObject : sr.gameObject, sr, reefStart);
+            return;
+        }
         GameObject[] food;
         try { food = GameObject.FindGameObjectsWithTag("Food"); }
-        catch (UnityException) { enabled = false; return; }
-        bool reefStart = firstPass && SceneManager.GetActiveScene().name == SceneFlow.Game;
-        firstPass = false;
+        catch (UnityException) { return; }
         foreach (GameObject go in food)
         {
-            if (go.GetComponent<SeaweedSway>() != null) continue;
             SpriteRenderer sr = go.GetComponentInChildren<SpriteRenderer>();
-            if (sr == null || sr.sprite == null || !sr.sprite.name.ToLowerInvariant().Contains("seaweed")) continue;
-            if (go.GetComponent<FloatBob>() != null) SeaweedSway.Add(go, SeaweedSway.FloatingBend);
-            else if (reefStart && OnGround(sr)) GroundSeaweed.Place(go);
-            else SeaweedSway.Add(go, SeaweedSway.RootedBend);
+            if (IsSeaweed(sr)) Take(go, sr, false);
         }
+    }
+
+    static bool IsSeaweed(SpriteRenderer sr) =>
+        sr != null && sr.sprite != null && sr.sprite.name.ToLowerInvariant().Contains("seaweed") &&
+        sr.GetComponentInParent<SeaweedSway>() == null;
+
+    static void Take(GameObject go, SpriteRenderer sr, bool reefStart)
+    {
+        if (go.GetComponent<SeaweedSway>() != null) return;
+        if (go.GetComponent<FloatBob>() != null) SeaweedSway.Add(go, SeaweedSway.FloatingBend);
+        else if (reefStart && go.CompareTag("Food") && OnGround(sr)) GroundSeaweed.Place(go);
+        else SeaweedSway.Add(go, SeaweedSway.RootedBend);
     }
 
     static bool OnGround(SpriteRenderer sr)

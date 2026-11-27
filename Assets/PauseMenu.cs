@@ -56,7 +56,7 @@ public class PauseMenu : MonoBehaviour
 
     static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
-        if (scene.name != SceneFlow.Game && scene.name != SceneFlow.Chase) return;   // the bird stage creates this itself, after it has built the bird
+        if (scene.name != SceneFlow.Game && scene.name != SceneFlow.Chase) return;   // the bird and whale stages create this themselves
         new GameObject("Pause Menu").AddComponent<PauseMenu>();
     }
 
@@ -145,6 +145,8 @@ public class PauseMenu : MonoBehaviour
     // ------------------------------------------------------------------ allowed?
     bool HasControl()
     {
+        string scene = SceneManager.GetActiveScene().name;
+        if (scene == SceneFlow.Whale || scene == SceneFlow.Oceanus) return true;   // story scenes: always pausable
         if (reefPlayer != null) return reefPlayer.inputEnabled && !reefPlayer.IsDead;
         if (chasePlayer != null) return chasePlayer.inputEnabled && !chasePlayer.IsDead;
         return bird != null && !bird.IsDead && bird.HasControl();

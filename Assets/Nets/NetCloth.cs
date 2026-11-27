@@ -1,7 +1,5 @@
 using Unity.Collections;
 using UnityEngine;
-using UnityEngine.Rendering;
-using UnityEngine.U2D;
 
 // Makes a net's art behave like netting: the fish pushes the ropes out of its way, drags them as it
 // swims through, and the net springs back and ripples. A caught fish gets wrapped: the ropes pull in
@@ -31,6 +29,7 @@ public class NetCloth : MonoBehaviour
     int back;
     Vector2[] grid;                       // pixel positions in the sprite's rect
     Vector3[] rest;                       // local positions
+    Vector2[] restUv;                     // where each point reads the picture (never moves)
     Vector2[] off, vel, prev;
     float[] free;                         // 0 = tied down, 1 = loose
     bool bent;
@@ -80,6 +79,7 @@ public class NetCloth : MonoBehaviour
             buffers[b].name = original.name;
             buffers[b].OverrideGeometry(grid, tris);
         }
+        restUv = buffers[0].uv;
     }
 
     void OnDestroy()
@@ -171,9 +171,11 @@ public class NetCloth : MonoBehaviour
         var moved = new NativeArray<Vector3>(rest.Length, Allocator.Temp);
         for (int i = 0; i < rest.Length; i++)
             moved[i] = rest[i] + transform.InverseTransformVector(off[i]);
+        var uv = new NativeArray<Vector2>(restUv, Allocator.Temp);
         Sprite target = buffers[back];
-        target.SetVertexAttribute(VertexAttribute.Position, moved);
+        SpriteMesh.Bend(target, moved, uv);
         moved.Dispose();
+        uv.Dispose();
         sr.sprite = target;
         back = 1 - back;
         bent = true;
