@@ -206,6 +206,7 @@ public class CanisterMenu : MonoBehaviour
     void OnEnable()
     {
         if (mainMenu == null) mainMenu = FindAnyObjectByType<MainMenu>();
+        if (mainMenu != null) mainMenu.EnsureStoryOptions();   // CONTINUE / STAGE SELECT, before the labels are read
         selector = mainMenu != null ? mainMenu.selector : null;
         cam = Camera.main;
         if (selector == null || cam == null) { Debug.LogWarning("CanisterMenu: no MainMenu/selector or camera."); enabled = false; return; }
@@ -231,7 +232,7 @@ public class CanisterMenu : MonoBehaviour
         MenuAquarium aq = GetComponent<MenuAquarium>();
         if (aq != null) Destroy(aq);
         measSel = -1; measA0 = measA1 = float.NaN; layoutCpu = float.NaN;
-        bigTitle = null; box = null; pointer = null; fish = null; fishImage = null; paintedSelected = -1;
+        bigTitle = null; box = null; pointer = null; fish = null; fishImage = null; paintedSelected = -1; continueCaption = null;
     }
 
     void HideOldMenu()
@@ -293,6 +294,7 @@ public class CanisterMenu : MonoBehaviour
 
         if (hoverBox) BuildBox();   // under the letters
         if (!logoOnCan) BuildBigTitle();
+        BuildContinueCaption();
         foreach (Band b in bands)
         {
             if (b.title && !logoOnCan) continue;
@@ -509,6 +511,7 @@ public class CanisterMenu : MonoBehaviour
         }
 
         UpdateBox(dt, now, active);
+        UpdateContinueCaption(dt);
         UpdateBigTitle(now);
         UpdateBubbles(dt, now);
     }
@@ -532,6 +535,34 @@ public class CanisterMenu : MonoBehaviour
         o.effectColor = new Color(0.02f, 0.07f, 0.16f, 1f); o.effectDistance = new Vector2(6f, -6f);
         Shadow sh = bigTitle.gameObject.AddComponent<Shadow>();
         sh.effectColor = new Color(0f, 0f, 0f, 0.55f); sh.effectDistance = new Vector2(0f, -14f);
+    }
+
+    // "CONTINUE: STAGE 2 - CORAL REEF" under the big title while CONTINUE is the chosen option.
+    Text continueCaption;
+    int continueOption = -1;
+
+    void BuildContinueCaption()
+    {
+        continueCaption = null; continueOption = -1;
+        if (mainMenu == null || string.IsNullOrEmpty(mainMenu.ContinueCaption) || selector.labels == null) return;
+        for (int i = 0; i < selector.labels.Length; i++)
+            if (selector.labels[i] != null && selector.labels[i].text.Trim().ToUpperInvariant() == "CONTINUE") continueOption = i;
+        if (continueOption < 0) return;
+        continueCaption = UIKit.Text("Continue Caption", canvasRect, "CONTINUE: " + mainMenu.ContinueCaption, 26, new Color(1f, 0.88f, 0.55f, 0f));
+        RectTransform rt = continueCaption.rectTransform;
+        rt.anchorMin = rt.anchorMax = titlePosition;
+        rt.sizeDelta = new Vector2(900f, 40f);
+        rt.anchoredPosition = new Vector2(0f, -bigTitleSize * 0.62f);
+        Outline o = continueCaption.gameObject.AddComponent<Outline>();
+        o.effectColor = new Color(0.02f, 0.07f, 0.16f, 1f); o.effectDistance = new Vector2(3f, -3f);
+    }
+
+    void UpdateContinueCaption(float dt)
+    {
+        if (continueCaption == null) return;
+        Color c = continueCaption.color;
+        c.a = Mathf.MoveTowards(c.a, selected == continueOption ? 1f : 0f, dt * 5f);
+        continueCaption.color = c;
     }
 
     void UpdateBigTitle(float now)

@@ -130,6 +130,44 @@ public static class SceneFlow
         Load(stage);
     }
 
+    // ------------------------------------------------------------------ continue (story)
+    // The story stage the player was last in is saved whenever one loads (not in Endless), so the main
+    // menu's CONTINUE goes back there.
+    const string CurrentStageKey = "Oceanus.Progress.CurrentStage";
+    public static readonly string[] StoryStages = { Chase, Game, Bird };
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void HookStageSave()
+    {
+        SceneManager.sceneLoaded -= SaveStage;
+        SceneManager.sceneLoaded += SaveStage;
+    }
+
+    static void SaveStage(Scene scene, LoadSceneMode mode)
+    {
+        if (Endless || System.Array.IndexOf(StoryStages, scene.name) < 0) return;
+        PlayerPrefs.SetString(CurrentStageKey, scene.name);
+        PlayerPrefs.Save();
+    }
+
+    // Has this player been into the story before (so the menu shows CONTINUE instead of START GAME)?
+    public static bool HasStoryProgress => PlayerPrefs.HasKey(CurrentStageKey) || Progress.IsCompleted(Chase);
+
+    // Where CONTINUE goes: the last story stage played, or else the furthest one opened.
+    public static string ContinueStage
+    {
+        get
+        {
+            string saved = PlayerPrefs.GetString(CurrentStageKey, "");
+            if (!string.IsNullOrEmpty(saved) && CanLoad(saved)) return saved;
+            for (int i = StoryStages.Length - 1; i > 0; i--)
+                if (Progress.IsCompleted(StoryStages[i - 1]) && CanLoad(StoryStages[i])) return StoryStages[i];
+            return Chase;
+        }
+    }
+
+    public static void ContinueStory() => StartStoryAt(ContinueStage);
+
     // Called when the intro ends: the chase plays its tutorial right after the cutscene.
     public static void LoadFirstLevel()
     {

@@ -30,7 +30,7 @@ These were asked for directly by the user, sometimes more than once after they w
 - **No canister marker or distance in Endless mode** (`CanisterGoal` is not created when `SceneFlow.Endless`).
 
 **Main menu**
-- **Normal-mode stage select:** once stage 1 (Shark Chase) is completed, START GAME opens a SELECT STAGE map (same screen as Endless, `EndlessMenu.storyMode`). Stage 1 is always open; each later stage opens only when the stage before it is completed (`Progress.IsCompleted`). A first-time player still goes straight into the intro. Picking the Reef plays its title card (`SceneFlow.StartStoryAt`).
+- **Continue + stage select:** a first-time player sees START GAME (intro, then the chase). Once they have been into the story, START GAME becomes CONTINUE (back to the last story stage loaded, saved by `SceneFlow` on every story scene load; the stage is shown beside it, e.g. "STAGE 2 - CORAL REEF", and under the title in the canister menu). Once stage 1 is completed a STAGE SELECT option is added under it (copied from the START button at runtime by `MainMenu.EnsureStoryOptions`), opening the SELECT STAGE map (`EndlessMenu.storyMode`): stage 1 always open, each later stage once the one before it is completed. `MainMenu.continueOption` off = the old START GAME that opened the stage select.
 
 **Canister main menu**
 - The highlight box is sized from the letters' measured on-screen position (`CanisterMenu`, `measA0`/`measA1`); it was too short on first entry. Keep the measurement.

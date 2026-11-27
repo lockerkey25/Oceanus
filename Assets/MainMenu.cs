@@ -3,7 +3,10 @@ using UnityEngine;
 using UnityEngine.UI;
 
 // Main menu: fades in over the live aquarium, then
-//   START GAME : fades to black, then the intro, then the story
+//   START GAME : fades to black, then the intro, then the story (first time only)
+//   CONTINUE   : once the player has been into the story: back to the stage they were last in
+//                (shown beside it, e.g. "STAGE 2 - CORAL REEF"). Replaces START GAME.
+//   STAGE SELECT: added under CONTINUE once stage 1 is completed: pick any opened story stage
 //   ENDLESS    : the stage map; stages open once their story stage is completed
 //   CATALOG    : everything the player has discovered so far
 //   OPTIONS    : audio settings
@@ -32,6 +35,16 @@ public class MainMenu : MonoBehaviour
 
     // Button labels (matched case-insensitively).
     const string StartLabel = "START GAME";
+    const string ContinueLabel = "CONTINUE";
+    const string StageSelectLabel = "STAGE SELECT";
+
+    [Tooltip("Once the player has been into the story, START GAME becomes CONTINUE (back to the last stage played)\n" +
+             "and STAGE SELECT is its own option under it. Off = the old START GAME (which opened the stage select).")]
+    public bool continueOption = true;
+
+    // "STAGE 2 - CORAL REEF" when CONTINUE is shown (the canister menu shows it too), else null.
+    public string ContinueCaption { get; private set; }
+    private bool storyOptionsReady;
     const string EndlessLabel = "ENDLESS";
     const string CatalogLabel = "CATALOG";
     const string OptionsLabel = "OPTIONS";
@@ -51,6 +64,101 @@ public class MainMenu : MonoBehaviour
         if (endlessMenu == null) endlessMenu = new GameObject("Endless Menu").AddComponent<EndlessMenu>();
         if (catalogMenu == null) catalogMenu = new GameObject("Catalog Menu").AddComponent<CatalogMenu>();
         if (stageMenu == null) { stageMenu = new GameObject("Stage Select").AddComponent<EndlessMenu>(); stageMenu.storyMode = true; }
+        EnsureStoryOptions();
+    }
+
+    // START GAME -> CONTINUE (+ caption), and a STAGE SELECT button copied from it right below (the
+    // buttons under it move down one row). Runs once; the canister menu calls it too before reading
+    // the labels, whichever wakes first.
+    public void EnsureStoryOptions()
+    {
+        if (storyOptionsReady) return;
+        storyOptionsReady = true;
+        if (!continueOption || selector == null || selector.options == null || selector.labels == null) return;
+        if (!SceneFlow.HasStoryProgress) return;   // first time: plain START GAME
+        int start = IndexOfLabel(StartLabel);
+        if (start < 0) return;
+
+        ContinueCaption = EndlessMenu.StageCaption(SceneFlow.ContinueStage);
+        selector.labels[start].text = ContinueLabel;
+        if (Progress.IsCompleted(SceneFlow.Chase)) InsertOptionAfter(start, StageSelectLabel);
+        AddCaption(selector.options[start], ContinueCaption);
+    }
+
+    int IndexOfLabel(string label)
+    {
+        for (int i = 0; i < selector.labels.Length; i++)
+            if (selector.labels[i] != null && selector.labels[i].text.Trim().ToUpperInvariant() == label) return i;
+        return -1;
+    }
+
+    // A small line to the right of a button.
+    static void AddCaption(RectTransform button, string text)
+    {
+        if (button == null || string.IsNullOrEmpty(text)) return;
+        Text t = UIKit.Text("Continue Caption", button, text, 16, new Color(1f, 0.88f, 0.55f, 1f), TextAnchor.MiddleLeft);
+        t.rectTransform.anchorMin = t.rectTransform.anchorMax = new Vector2(1f, 0.5f);
+        t.rectTransform.pivot = new Vector2(0f, 0.5f);
+        t.rectTransform.sizeDelta = new Vector2(420f, 30f);
+        t.rectTransform.anchoredPosition = new Vector2(18f, 0f);
+        Outline o = t.gameObject.AddComponent<Outline>();
+        o.effectColor = new Color(0.02f, 0.07f, 0.16f, 1f);
+        o.effectDistance = new Vector2(2f, -2f);
+    }
+
+    // Copies button `index` (with its label, fill and arrow) into the row below it and moves the
+    // buttons under it down one row.
+    void InsertOptionAfter(int index, string label)
+    {
+        RectTransform src = selector.options[index];
+        if (src == null) return;
+        int count = selector.options.Length;
+        float step = count > 1 && selector.options[0] != null && selector.options[1] != null
+            ? selector.options[1].anchoredPosition.y - selector.options[0].anchoredPosition.y
+            : -(src.rect.height + 16f);
+
+        RectTransform copy = Instantiate(src, src.parent);
+        copy.name = "Button - " + label;
+        copy.SetSiblingIndex(src.GetSiblingIndex() + 1);
+        Text copyLabel = Twin(src, copy, selector.labels[index]);
+        if (copyLabel == null) { Destroy(copy.gameObject); Debug.LogWarning("MainMenu: couldn't copy the START button for STAGE SELECT."); return; }
+        copyLabel.text = label;
+        Image copyFill = selector.fills != null && index < selector.fills.Length ? Twin(src, copy, selector.fills[index]) : null;
+        Graphic copyArrow = selector.arrows != null && index < selector.arrows.Length ? Twin(src, copy, selector.arrows[index]) : null;
+
+        copy.anchoredPosition = src.anchoredPosition + new Vector2(0f, step);
+        for (int i = index + 1; i < count; i++)
+            if (selector.options[i] != null) selector.options[i].anchoredPosition += new Vector2(0f, step);
+
+        selector.options = Insert(selector.options, index + 1, copy);
+        selector.labels = Insert(selector.labels, index + 1, copyLabel);
+        if (selector.fills != null && selector.fills.Length == count) selector.fills = Insert(selector.fills, index + 1, copyFill);
+        if (selector.arrows != null && selector.arrows.Length == count) selector.arrows = Insert(selector.arrows, index + 1, copyArrow);
+        selector.Select(selector.Selected, true);
+    }
+
+    // The same component in the copy (found by its path under the button).
+    static T Twin<T>(Transform srcRoot, Transform copyRoot, T part) where T : Component
+    {
+        if (part == null) return null;
+        var path = new System.Collections.Generic.List<int>();
+        Transform t = part.transform;
+        while (t != null && t != srcRoot) { path.Add(t.GetSiblingIndex()); t = t.parent; }
+        if (t == null) return null;   // not inside the button
+        Transform c = copyRoot;
+        for (int i = path.Count - 1; i >= 0; i--)
+        {
+            if (path[i] >= c.childCount) return null;
+            c = c.GetChild(path[i]);
+        }
+        return c.GetComponent<T>();
+    }
+
+    static T[] Insert<T>(T[] array, int at, T item)
+    {
+        var list = new System.Collections.Generic.List<T>(array);
+        list.Insert(Mathf.Clamp(at, 0, list.Count), item);
+        return list.ToArray();
     }
 
     // After MusicStarter's Start (which starts the ambience), so the menu theme wins.
@@ -119,11 +227,13 @@ public class MainMenu : MonoBehaviour
         switch (LabelOf(option))
         {
             case StartLabel:
-                // A first-time player goes straight in. Once stage 1 is completed, START GAME opens
-                // the stage select (each stage opens when the one before it is completed).
-                if (stageMenu != null && Progress.IsCompleted(SceneFlow.Chase)) OpenPanel(() => stageMenu.Open());
+                // A first-time player goes straight in. (With Continue Option off, the old behaviour: once
+                // stage 1 is completed, START GAME opens the stage select.)
+                if (!continueOption && stageMenu != null && Progress.IsCompleted(SceneFlow.Chase)) OpenPanel(() => stageMenu.Open());
                 else StartCoroutine(FadeAndGo(SceneFlow.StartGame));
                 break;
+            case ContinueLabel: StartCoroutine(FadeAndGo(SceneFlow.ContinueStory)); break;
+            case StageSelectLabel: if (stageMenu != null) OpenPanel(() => stageMenu.Open()); break;
             case EndlessLabel: OpenPanel(() => endlessMenu.Open()); break;
             case CatalogLabel: OpenPanel(() => catalogMenu.Open()); break;
             case OptionsLabel: OpenOptions(); break;

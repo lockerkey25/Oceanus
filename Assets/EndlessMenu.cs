@@ -53,6 +53,14 @@ public class EndlessMenu : MonoBehaviour
             description = "", lockedHint = "" },
     };
 
+    // "STAGE 2 - CORAL REEF" for a stage's scene name (the main menu's CONTINUE caption).
+    public static string StageCaption(string id)
+    {
+        for (int i = 0; i < Regions.Length; i++)
+            if (Regions[i].id == id) return "STAGE " + (i + 1) + " - " + Regions[i].name;
+        return id != null ? id.ToUpperInvariant() : "";
+    }
+
     private GameObject root;
     private Text description, header;
     private RectTransform backRect;
