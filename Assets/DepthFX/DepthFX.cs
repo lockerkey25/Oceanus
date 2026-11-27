@@ -489,11 +489,16 @@ public class DepthFX : MonoBehaviour
             l.m.SetFloat("_ScrollX", (cp.x * l.depth - mx) / l.tileWorld);
         }
 
-        if (causticsQuad != null) { causticsQuad.position = new Vector3(cp.x, cp.y, 0f); causticsQuad.localScale = new Vector3(w * 1.05f, h * 1.05f, 1f); }
+        if (causticsQuad != null)
+        {
+            causticsQuad.position = new Vector3(cp.x, cp.y, 0f); causticsQuad.localScale = new Vector3(w * 1.05f, h * 1.05f, 1f);
+            if (raysQuad == null && planeQuad == null) UpdateWaveTexture(cp.x - w * 1.5f, w * 3f);   // else done below
+        }
         if (raysQuad != null)
         {
             // Anchored to the surface; visible while the surface region is near the view.
-            float top = Mathf.Min(surfaceY, cp.y + h * 0.5f);
+            // A little above the calm surface, so wave crests get light too (the shader cuts it at the wave).
+            float top = Mathf.Min(surfaceY + 0.6f, cp.y + h * 0.5f);
             float rh = h * 1.1f;
             raysQuad.position = new Vector3(cp.x, top - rh * 0.5f, 0f);
             raysQuad.localScale = new Vector3(w * 1.2f, rh, 1f);
@@ -596,6 +601,7 @@ public class DepthFX : MonoBehaviour
         {
             if (planeMat != null) planeMat.SetVector("_WaveRange", new Vector4(left, width, 0f, 0f));
             if (raysMat != null) raysMat.SetVector("_WaveRange", new Vector4(left, width, 0f, 0f));
+            if (causticsMat != null) causticsMat.SetVector("_WaveRange", new Vector4(left, width, 0f, 0f));
             return;
         }
         const int N = 512;
@@ -607,7 +613,7 @@ public class DepthFX : MonoBehaviour
         for (int i = 0; i < N; i++) waveRow[i] = Mathf.FloatToHalf(ws.HeightAt(left + width * (i + 0.5f) / N));
         waveTex.SetPixelData(waveRow, 0);
         waveTex.Apply(false);
-        foreach (Material m in new[] { planeMat, raysMat })
+        foreach (Material m in new[] { planeMat, raysMat, causticsMat })
         {
             if (m == null) continue;
             m.SetTexture("_WaveTex", waveTex);
@@ -645,7 +651,7 @@ public class DepthFX : MonoBehaviour
     // light on the fish matches the ray it's swimming through. Returns 0..~1.
     float RayAt(Vector3 p, Vector3 cp, float w, float h)
     {
-        float top = Mathf.Min(surfaceY, cp.y + h * 0.5f), rh = h * 1.1f, qw = w * 1.2f;
+        float top = Mathf.Min(surfaceY + 0.6f, cp.y + h * 0.5f), rh = h * 1.1f, qw = w * 1.2f;
         float u = (p.x - (cp.x - qw * 0.5f)) / qw, v = (p.y - (top - rh)) / rh;
         if (u < 0f || u > 1f || v < 0f || v > 1f) return 0f;
         float t = Time.timeSinceLevelLoad * 0.15f;

@@ -614,7 +614,7 @@ public class ReefCoralGuide : MonoBehaviour
         cardOpenedAt = Time.unscaledTime;
         CatalogUI.CardOpened();   // a Catalog toast on screen steps aside, so this F press isn't read twice
         AudioManager.Sfx("card_show", 0.8f, 0.02f);
-        if (firstTime) AudioManager.Sfx("catalog_add", 0.7f, 0f);
+        if (firstTime) AudioManager.Sfx("achievement", 0.7f, 0f);
 
         Canvas c = UIKit.NewCanvas("Coral Card", 300, transform);
         cardRoot = c.gameObject;

@@ -157,15 +157,28 @@ public static class SceneFlow
     }
 
     // Has this player been into the story before (so the menu shows CONTINUE instead of START GAME)?
-    public static bool HasStoryProgress => PlayerPrefs.HasKey(CurrentStageKey) || Progress.IsCompleted(Chase);
+    public static bool HasStoryProgress => Progress.IsCompleted(Chase) || SavedStage != null;
+
+    // The saved stage, only if the story could really have got there (the stage before it is completed).
+    // A save left behind by an editor test (e.g. "Overfishing" with nothing completed) is ignored.
+    static string SavedStage
+    {
+        get
+        {
+            string saved = PlayerPrefs.GetString(CurrentStageKey, "");
+            int i = System.Array.IndexOf(StoryStages, saved);
+            if (i < 0 || !CanLoad(saved)) return null;
+            return i == 0 || Progress.IsCompleted(StoryStages[i - 1]) ? saved : null;
+        }
+    }
 
     // Where CONTINUE goes: the last story stage played, or else the furthest one opened.
     public static string ContinueStage
     {
         get
         {
-            string saved = PlayerPrefs.GetString(CurrentStageKey, "");
-            if (!string.IsNullOrEmpty(saved) && CanLoad(saved)) return saved;
+            string saved = SavedStage;
+            if (saved != null) return saved;
             for (int i = StoryStages.Length - 1; i > 0; i--)
                 if (Progress.IsCompleted(StoryStages[i - 1]) && CanLoad(StoryStages[i])) return StoryStages[i];
             return Chase;

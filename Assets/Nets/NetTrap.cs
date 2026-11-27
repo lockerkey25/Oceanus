@@ -354,7 +354,7 @@ public class NetTrap : MonoBehaviour
             for (int i = 0; i < freed; i++) Karma.Add(karmaPerFish, "Freed fish");
             int total = freed * karmaPerFish;
             NetFX.Popup(transform.position + Vector3.up * 0.6f, (total > 0 ? "+" : "") + total + " KARMA", NetFX.KarmaColor);
-            AudioManager.Sfx("catalog_add", 0.8f, 0f);
+            AudioManager.Sfx("achievement", 0.8f, 0f);
         }
         Torn?.Invoke(this);
         AnyTorn?.Invoke(this);

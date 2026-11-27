@@ -64,6 +64,10 @@ Shader "Oceanus/DepthFX/GodRays"
             }
             half4 frag (V i) : SV_Target
             {
+                // Nothing above the live wave line: the quad is flat, so without this the light spilled over
+                // into the air wherever the wave dipped. (Uses the unsnapped position for a clean edge.)
+                float under = saturate((waveAt(i.wp.x) - i.wp.y) / max(fwidth(i.wp.y), 1e-5) + 0.5);
+                if (under <= 0) return half4(_Color.rgb, 0);
                 float2 wp = i.wp;
                 float2 suv = i.scr.xy / i.scr.w;
                 if (_PixelWorld > 0)
@@ -128,7 +132,7 @@ Shader "Oceanus/DepthFX/GodRays"
                     trans = exp(-occ / N * _ShadowDensity);
                     trans *= 1 - 0.35 * SAMPLE_TEXTURE2D_LOD(_ShadowMask, sampler_linear_clamp, suv, 0).r;   // on the object itself
                 }
-                return half4(_Color.rgb, saturate(lit * trans + glow * trans));
+                return half4(_Color.rgb, saturate(lit * trans + glow * trans) * under);
             }
             ENDHLSL
         }

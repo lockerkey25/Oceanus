@@ -151,7 +151,7 @@ public class CatalogUI : MonoBehaviour
         toastIcon.color = Catalog.IconTint(entry);
         toastIcon.enabled = pic != null;
         toast.gameObject.SetActive(true);
-        AudioManager.Sfx("catalog_add", 0.8f, 0.03f, 0.2f);
+        AudioManager.Sfx("achievement", 0.8f, 0.03f, 0.2f);
     }
 
     void AnimateToast()

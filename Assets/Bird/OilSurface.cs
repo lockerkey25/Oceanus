@@ -13,6 +13,8 @@ public class OilSurface : MonoBehaviour
     [Range(0f, 1f)] public float coverage;
     [Tooltip("How fast clean cells on screen turn to oil as coverage rises (share per second at full coverage).")]
     public float spreadRate = 0.3f;
+    [Tooltip("Short pale dashes on clean water. Off: they read as random white streaks, not waves.")]
+    public bool cleanRipples = false;
     public Color cleanColor = new Color(1f, 1f, 1f, 0.35f);
     public Color oilColor = new Color(1f, 1f, 1f, 0.97f);
     public string sortingLayer = "bg";
@@ -97,6 +99,7 @@ public class OilSurface : MonoBehaviour
             c.fade = Mathf.MoveTowards(c.fade, 1f, 1.4f * Time.deltaTime);
             Color col = c.oil ? oilColor : cleanColor;
             col.a *= c.fade;
+            c.sr.enabled = c.oil || cleanRipples;
             c.sr.color = col;
             float w = row.cellWidth * (c.oil ? 1.18f : 1f);                // oil slicks overlap, so they join up
             c.sr.transform.position = new Vector3(offset + (k + 0.5f) * row.cellWidth, row.y, 0f);

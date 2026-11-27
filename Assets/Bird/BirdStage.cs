@@ -52,6 +52,8 @@ public class BirdStage : MonoBehaviour
     [Tooltip("However oiled, the bird never flies lower than this far above the water line.")]
     public float minAboveWater = 0.8f;
     public float horizonY = -1f;
+    [Tooltip("How far below the wave line the darker far water takes to fade away (world units).")]
+    public float farBandFade = 1.4f;
     [Header("Fish")]
     public float spawnInterval = 0.8f;
     public float spawnAhead = 1.6f;
@@ -249,9 +251,10 @@ public class BirdStage : MonoBehaviour
         water.scrollSpeed = 0f;
         water.tintBottomY = -12f;
         w.SetActive(true);
-        // Plain water between the horizon and the wave line, behind the perspective rows.
+        // Plain water between the horizon and the wave line, behind the perspective rows. It fades out
+        // below the line, so there is no hard edge where it ends over the water art.
         SpriteRenderer band = new GameObject("Far Water Band").AddComponent<SpriteRenderer>();
-        band.sprite = pixel;
+        band.sprite = MakeFadeSprite((horizonY - water.restY) / (horizonY - water.restY + farBandFade));
         band.color = new Color(0.10f, 0.42f, 0.62f, 1f);
         band.sortingLayerName = "bg"; band.sortingOrder = -39;
         farBand = band.transform;
@@ -269,6 +272,23 @@ public class BirdStage : MonoBehaviour
         oil.Build(cam, horizonY);
     }
     Transform farBand;
+
+    // White, 1 world unit tall: solid from the top down to `solid` (0..1 of the height), then eases to clear.
+    static Sprite MakeFadeSprite(float solid)
+    {
+        const int w = 4, h = 128;
+        Texture2D t = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+        Color32[] px = new Color32[w * h];
+        for (int y = 0; y < h; y++)
+        {
+            float down = 1f - y / (float)(h - 1);                      // 0 at the top, 1 at the bottom
+            float a = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(solid, 1f, down));
+            for (int x = 0; x < w; x++) px[y * w + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(a * 255f));
+        }
+        t.SetPixels32(px);
+        t.Apply();
+        return Sprite.Create(t, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), h);
+    }
 
     void BuildWaterEffects()
     {
@@ -849,9 +869,10 @@ public class BirdStage : MonoBehaviour
         UpdateOilBlind(dt);
         if (farBand != null)
         {
-            float halfW = cam.orthographicSize * cam.aspect, top = horizonY, bottom = water != null ? water.restY - 0.3f : horizonY - 1.2f;
+            float halfW = cam.orthographicSize * cam.aspect, top = horizonY, bottom = water != null ? water.restY - farBandFade : horizonY - 2.2f;
             farBand.position = new Vector3(camX, (top + bottom) * 0.5f, 0f);
-            farBand.localScale = new Vector3(halfW * 2f + 4f, top - bottom, 1f);
+            Vector2 unit = farBand.GetComponent<SpriteRenderer>().sprite.bounds.size;
+            farBand.localScale = new Vector3((halfW * 2f + 4f) / unit.x, (top - bottom) / unit.y, 1f);
         }
         // Fish.
         if (!bird.IsDead) Spawning(dt);
@@ -1222,13 +1243,13 @@ public class BirdStage : MonoBehaviour
     static Sprite MakeDepthSprite()
     {
         const int w = 2, h = 128;
-        Texture2D t = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+        Texture2D t = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
         Color32[] px = new Color32[w * h];
         Color top = new Color(0.02f, 0.3f, 0.65f, 0f), mid = new Color(0.02f, 0.2f, 0.5f, 0.35f), deep = new Color(0.01f, 0.06f, 0.22f, 0.8f);
         for (int y = 0; y < h; y++)
         {
             float k = 1f - y / (float)(h - 1);                 // 0 at the top (sprite top = y max)
-            k = Mathf.Floor(k * 10f) / 10f;                    // banded, like pixel art
+            // (Smooth: the old 10 bands drew hard edges across the sea, one right on the wave line.)
             Color c = k < 0.4f ? Color.Lerp(top, mid, k / 0.4f) : Color.Lerp(mid, deep, (k - 0.4f) / 0.6f);
             for (int x = 0; x < w; x++) px[y * w + x] = c;
         }
