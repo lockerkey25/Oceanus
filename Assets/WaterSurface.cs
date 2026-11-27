@@ -387,7 +387,7 @@ public class WaterSurface : MonoBehaviour
                 {
                     Splash(pos.x, vel.y * splashStrength * exitSplashScale, width);
                     bool player = IsPlayer(fish.transform);
-                    if (player) AudioManager.Sfx("splash_out", Mathf.Clamp01(0.4f + vel.y * 0.15f), 0.08f, 0.2f);
+                    if (player) AudioManager.SfxRandom(Mathf.Clamp(0.4f + vel.y * 0.12f, 0.4f, 0.85f), "surface_out_1", "surface_out_2", "surface_out_3");
                     else if (otherFishSplashVolume > 0f && OnScreen(pos)) AudioManager.Sfx("splash_out", otherFishSplashVolume, 0.15f, 0.15f);
                     Crossed?.Invoke(pos, vel, fish.radius, false, player);
                     fish.cooldown = splashCooldown;
@@ -400,7 +400,7 @@ public class WaterSurface : MonoBehaviour
                 {
                     Splash(pos.x, vel.y * splashStrength, width);
                     bool player = IsPlayer(fish.transform);
-                    if (player) AudioManager.Sfx("splash_in", Mathf.Clamp01(0.4f - vel.y * 0.15f), 0.08f, 0.2f);
+                    if (player) AudioManager.Sfx("surface_in", Mathf.Clamp(0.4f - vel.y * 0.12f, 0.4f, 0.85f), 0.08f, 0.2f);
                     else if (otherFishSplashVolume > 0f && OnScreen(pos)) AudioManager.Sfx("splash_in", otherFishSplashVolume, 0.15f, 0.15f);
                     Crossed?.Invoke(pos, vel, fish.radius, true, player);
                     fish.cooldown = splashCooldown;

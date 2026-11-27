@@ -342,6 +342,9 @@ public class PlayerMovement_chase : MonoBehaviour, IDashCooldown, INetCatchable
             velocity = Vector3.MoveTowards(velocity, targetVelocity, rate * Time.deltaTime);
         }
 
+        SwimSounds.Tick(inputEnabled && heldInNet == null && move != Vector3.zero && !airborne && dashTimer <= 0f,
+                        velocity.magnitude / Mathf.Max(0.01f, speed));
+
         Vector3 carrier = carrierVelocity;
         Vector2 step = TerrainBlocker.Move(basePosition, (velocity + carrier) * Time.deltaTime,
                                            TerrainBlocker.RadiusOf(this), terrainTag, out Vector2 wallNormal);
@@ -350,6 +353,7 @@ public class PlayerMovement_chase : MonoBehaviour, IDashCooldown, INetCatchable
         // the fish's own swimming, so take it back out of the remaining velocity.
         if (wallNormal != Vector2.zero && Time.deltaTime > 0f)
         {
+            if (inputEnabled) PlayerBumps.Wall(wallNormal, velocity, IsDashing);
             velocity = (Vector3)(step / Time.deltaTime) - carrier;
         }
 
@@ -369,6 +373,7 @@ public class PlayerMovement_chase : MonoBehaviour, IDashCooldown, INetCatchable
         if (constrainPosition != null)
         {
             Vector2 kept = constrainPosition(basePosition);
+            if (inputEnabled && kept.y > basePosition.y + 0.001f) PlayerBumps.Wall(Vector2.up, velocity, IsDashing);   // sea floor
             basePosition = new Vector3(kept.x, kept.y, basePosition.z);
         }
 
@@ -495,10 +500,23 @@ public class PlayerMovement_chase : MonoBehaviour, IDashCooldown, INetCatchable
 
         AudioManager.PlayDied();
 
-        if (animator != null)
-        {
-            animator.SetTrigger(deathTrigger);
-        }
+        StopAnimating();
+    }
+
+    // A dead fish holds still: it plays the death animation if the Animator has one (the Death Trigger
+    // parameter); otherwise the swimming loop stops on its first frame (also clearing a dash pose).
+    void StopAnimating()
+    {
+        if (animator == null || !animator.isActiveAndEnabled) return;
+        foreach (AnimatorControllerParameter parameter in animator.parameters)
+            if (parameter.name == deathTrigger && parameter.type == AnimatorControllerParameterType.Trigger)
+            {
+                animator.SetTrigger(deathTrigger);
+                return;
+            }
+        animator.Play(0, 0, 0f);
+        animator.Update(0f);
+        animator.enabled = false;
     }
 
     // Rolls the dead fish belly-up and drifts it to the surface

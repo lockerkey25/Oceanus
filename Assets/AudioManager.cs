@@ -348,7 +348,7 @@ public class AudioManager : MonoBehaviour
     public static void PlayDash()
     {
         if (Instance == null) return;
-        if (!Sfx("dash", 0.9f, 0.1f)) Instance.PlaySfx(Instance.dash);
+        if (!Sfx("dash", 1f, 0.1f)) Instance.PlaySfx(Instance.dash);   // (the file itself was also made louder)
     }
 
     public static void PlayDied()

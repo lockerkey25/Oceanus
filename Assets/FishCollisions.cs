@@ -24,6 +24,9 @@ public class FishCollisions : MonoBehaviour
     public float playerWeight = 1.6f;
     [Tooltip("Hit sound when two fish meet harder than this (relative speed). 0 = never.")]
     public float soundAbove = 1.6f;
+    [Tooltip("The same for the player hitting a fish.")]
+    public float playerSoundAbove = 0.7f;
+    private float nextPlayerSound;
 
     private class Body
     {
@@ -141,7 +144,16 @@ public class FishCollisions : MonoBehaviour
         Knock(a, -n * (j / a.mass));
         Knock(b, n * (j / b.mass));
 
-        if (soundAbove > 0f && -approach > soundAbove && Time.unscaledTime > nextSound)
+        // The player knocking into a fish: one of two bump sounds, even on gentler hits.
+        if (a.player != null || b.player != null)
+        {
+            if (-approach > playerSoundAbove && Time.unscaledTime > nextPlayerSound)
+            {
+                nextPlayerSound = Time.unscaledTime + 0.4f;
+                AudioManager.SfxRandom(0.65f, "fish_bump_bubble", "bump_tick");
+            }
+        }
+        else if (soundAbove > 0f && -approach > soundAbove && Time.unscaledTime > nextSound)
         {
             nextSound = Time.unscaledTime + 0.15f;
             AudioManager.Sfx("ui_hover", 0.35f, 0.25f, 0.05f);

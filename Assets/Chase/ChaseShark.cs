@@ -195,7 +195,11 @@ public class ChaseShark : MonoBehaviour
     {
         SetMouth(false);
         // Hard bites crunch, idle snaps just click.
-        if (strength >= 0.5f) AudioManager.Sfx("shark_chomp", 0.9f * strength, 0.08f);
+        if (strength >= 0.5f)
+        {
+            AudioManager.Sfx("shark_chomp", strength, 0.08f);   // (the file itself was also made louder)
+            AudioManager.Sfx("shark_monster_bite", 0.9f * strength, 0.05f, 0.5f);   // layered on lunge bites
+        }
         else AudioManager.Sfx("shark_snap", 0.35f, 0.1f);
         Chomped?.Invoke(strength);
     }
@@ -277,7 +281,7 @@ public class ChaseShark : MonoBehaviour
             h = new Vector2(Mathf.Abs(h.x * ls.x), Mathf.Abs(h.y * ls.y)) * 0.85f;   // the ropes, not the empty corners
             if (c.x - h.x > mouth.x + 0.1f || c.x + h.x < left) continue;
             if (c.y - h.y > top || c.y + h.y < bottom) continue;
-            net.Tear(mouth);
+            net.Tear(mouth, true);
             if (mode != Mode.Exit) Chomp(0.3f);   // a snap as it rips through
         }
     }

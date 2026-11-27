@@ -724,6 +724,7 @@ public class ChaseLevel : MonoBehaviour
         if (floating) y = Random.Range(low, high);                // drifting in open water
         GameObject go = Instantiate(prefab, new Vector3(x, y, 0f), prefab.transform.rotation, itemRoot);
         if (floating) FloatingFood.Make(go);
+        else GroundSeaweed.Place(go);   // sometimes the tall clump; either way it sways
         spawned.Add(go.transform);
     }
 

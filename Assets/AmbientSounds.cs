@@ -32,6 +32,15 @@ public class AmbientSounds : MonoBehaviour
     [Header("Whale calls")]
     public Vector2 whaleEvery = new Vector2(40f, 90f);
     public float whaleVolume = 0.1f;
+    [Header("Deep water (Reef): deep_ files, now and then")]
+    [Tooltip("How far below the surface counts as deep (the Reef's floor is about 26 down).")]
+    public float deepBelow = 11f;
+    public Vector2 deepEvery = new Vector2(18f, 35f);
+    [Range(0f, 1f)] public float deepVolume = 0.7f;
+    private readonly List<AudioClip> deeps = new List<AudioClip>();
+    private AudioSource deepSource;
+    private PlayerMovement diver;
+    private float deepWait = 3f, diverSearch;
 
     private static AmbientSounds instance;
     private readonly List<AudioClip> shots = new List<AudioClip>();
@@ -80,6 +89,7 @@ public class AmbientSounds : MonoBehaviour
             }
             else if (c.name.StartsWith("whale_")) whales.Add(c);
             else if (c.name.StartsWith("shot_")) shots.Add(c);
+            else if (c.name.StartsWith("deep_")) deeps.Add(c);
         }
         loops = new AudioSource[loopClips.Count];
         loopShare = shares.ToArray();
@@ -93,6 +103,8 @@ public class AmbientSounds : MonoBehaviour
         }
         shotSource = gameObject.AddComponent<AudioSource>();
         shotSource.playOnAwake = false;
+        deepSource = gameObject.AddComponent<AudioSource>();
+        deepSource.playOnAwake = false;
         nextShot = Time.unscaledTime + Random.Range(shotEvery.x, shotEvery.y) * 0.5f;
         nextWhale = Time.unscaledTime + Random.Range(whaleEvery.x, whaleEvery.y);
     }
@@ -130,6 +142,7 @@ public class AmbientSounds : MonoBehaviour
         }
 
         if (level < 0.3f) return;
+        UpdateDeep(am);
         float now = Time.unscaledTime;
         if (now >= nextShot && shots.Count > 0)
         {
@@ -141,6 +154,27 @@ public class AmbientSounds : MonoBehaviour
             nextWhale = now + Random.Range(whaleEvery.x, whaleEvery.y);
             PlayOne(whales[Random.Range(0, whales.Count)], whaleVolume, 0.04f);
         }
+    }
+
+    // The underwater rumble: a few seconds after the fish goes deep, then every so often while it stays.
+    void UpdateDeep(AudioManager am)
+    {
+        deepSource.outputAudioMixerGroup = am.SfxGroup;
+        if (!inReef || deeps.Count == 0 || Time.timeScale <= 0f) return;
+        if (diver == null)
+        {
+            if (Time.unscaledTime < diverSearch) return;
+            diverSearch = Time.unscaledTime + 1f;
+            diver = FindAnyObjectByType<PlayerMovement>();
+            if (diver == null) return;
+        }
+        float surface = WaterSurface.Active != null ? WaterSurface.Active.restY : 3.15f;
+        bool deep = !diver.IsDead && diver.transform.position.y < surface - deepBelow;
+        if (!deep) { deepWait = Mathf.Max(deepWait, 3f); return; }
+        deepWait -= Time.deltaTime;
+        if (deepWait > 0f) return;
+        deepWait = Random.Range(deepEvery.x, deepEvery.y);
+        deepSource.PlayOneShot(deeps[Random.Range(0, deeps.Count)], deepVolume * am.SfxBaseVolume * levelTarget);
     }
 
     void PlayOne(AudioClip clip, float volume, float pitchJitter)

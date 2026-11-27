@@ -197,7 +197,7 @@ public class ItemSpawner : MonoBehaviour
         {
             if (go == null || !go.activeInHierarchy) continue;
             SpriteRenderer sr = go.GetComponentInChildren<SpriteRenderer>();
-            if (sr != null && sr.sprite != null && prefabSprites.Contains(sr.sprite))
+            if (sr != null && sr.sprite != null && prefabSprites.Contains(SeaweedSway.IdentityOf(sr)))
                 count++;
         }
         return count;
@@ -235,7 +235,7 @@ public class ItemSpawner : MonoBehaviour
             if (prefabSprites.Count > 0)
             {
                 SpriteRenderer sr = go.GetComponentInChildren<SpriteRenderer>();
-                if (sr == null || sr.sprite == null || !prefabSprites.Contains(sr.sprite))
+                if (sr == null || sr.sprite == null || !prefabSprites.Contains(SeaweedSway.IdentityOf(sr)))
                     continue;
             }
             if (IsBeyondDespawnDistance(go.transform.position))
@@ -280,7 +280,7 @@ public class ItemSpawner : MonoBehaviour
             if (prefabSprites.Count > 0)
             {
                 SpriteRenderer sr = go.GetComponentInChildren<SpriteRenderer>();
-                if (sr == null || sr.sprite == null || !prefabSprites.Contains(sr.sprite))
+                if (sr == null || sr.sprite == null || !prefabSprites.Contains(SeaweedSway.IdentityOf(sr)))
                     continue;
             }
 
@@ -358,6 +358,7 @@ public class ItemSpawner : MonoBehaviour
 
             GameObject spawned = Instantiate(prefab, point, prefab.transform.rotation, transform);
             if (floating) FloatingFood.Make(spawned);
+            else if (countTag == "Food" && placement == Placement.OnSeafloor) GroundSeaweed.Place(spawned);
             return true;
         }
 

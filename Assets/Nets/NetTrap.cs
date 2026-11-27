@@ -202,6 +202,12 @@ public class NetTrap : MonoBehaviour
             Transform a = transform.Find("Art");
             if (a != null) { art = a; artRenderer = a.GetComponent<SpriteRenderer>(); }
         }
+        // The ropes bend where the fish touches them: ground nets are tied at the bottom, hanging nets
+        // (the box ones without their own catch size) at the top, free nets only at the rim.
+        if (art != null && artRenderer != null && artRenderer.sprite != null && art.GetComponent<NetCloth>() == null)
+            art.gameObject.AddComponent<NetCloth>().Init(this, artRenderer,
+                halfSize.x > 0f && shape == Shape.Box ? NetCloth.Tie.Bottom :
+                shape == Shape.Box ? NetCloth.Tie.Top : NetCloth.Tie.Rim);
     }
 
     void LateUpdate()
@@ -245,7 +251,7 @@ public class NetTrap : MonoBehaviour
     {
         passingThrough = true;   // stays safe until it is out the other side
         wobble = 1f;
-        AudioManager.Sfx("splash_out", 0.45f, 0.08f, 0.15f);
+        AudioManager.Sfx("net_break", 0.75f, 0.06f, 0.3f);   // dashing through
         if (tearOnDash || trapped.Count > 0) Tear(fish);
     }
 
@@ -321,7 +327,7 @@ public class NetTrap : MonoBehaviour
         NetStruggleUI.Hide(this);
         if (escaped)
         {
-            AudioManager.Sfx("coral_break", 0.75f, 0.08f);
+            AudioManager.Sfx("net_break", 0.85f, 0.06f, 0.3f);   // broke free
             Escaped?.Invoke(this);
             AnyEscaped?.Invoke(this);
         }
@@ -330,13 +336,14 @@ public class NetTrap : MonoBehaviour
     // ------------------------------------------------------------------ tearing
 
     // Rips the net: rope bits fly, trapped fish swim free (+karma), the net fades away.
-    public void Tear(Vector2 from)
+    public void Tear(Vector2 from, bool byShark = false)
     {
         if (torn) return;
         if (Holding == this) Release(false);
         torn = true;
         tornAt = Time.time;
-        AudioManager.Sfx("coral_break", 0.6f, 0.1f, 0.1f);
+        // The fish's own dash / break-free sound plays where that happens; the shark has its own crash.
+        if (byShark && artRenderer != null) AudioManager.SfxIfVisible("net_shark_break", artRenderer.bounds, 0.8f, 0.06f, 0.35f);
         NetFX.RopeBurst(transform.position, ropeColor, 18, HalfSize().magnitude * transform.lossyScale.x);
 
         int freed = 0;
