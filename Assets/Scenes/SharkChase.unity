@@ -3844,9 +3844,10 @@ MonoBehaviour:
   player: {fileID: 2059976638}
   level: {fileID: 444851826}
   body: {fileID: 1648717948}
-  closedMouth: {fileID: 21300000, guid: b0dae02afb5bc426bac75a7c70aa9a08, type: 3}
-  openMouth: {fileID: 21300000, guid: 67e963f8023cf4920b7013d9c1e8f909, type: 3}
-  mouthOffset: {x: 1.5, y: -0.1}
+  closedMouth: {fileID: 21300000, guid: 510d3aa08a6b4c7db65f04ee06ef7e6c, type: 3}
+  swimFrame: {fileID: 21300000, guid: f9828efe9cc5406692aedc598e1f18b2, type: 3}
+  openMouth: {fileID: 21300000, guid: 0a7c13f06d5f47aa8321f390534a0263, type: 3}
+  mouthOffset: {x: 1.39, y: -0.18}
   biteRadius: 0.4
   bodyHalfHeight: 0.45
   cruiseReach: 1.8
@@ -3921,7 +3922,7 @@ SpriteRenderer:
   m_SortingLayer: 0
   m_SortingOrder: 5
   m_MaskInteraction: 0
-  m_Sprite: {fileID: 21300000, guid: b0dae02afb5bc426bac75a7c70aa9a08, type: 3}
+  m_Sprite: {fileID: 21300000, guid: 510d3aa08a6b4c7db65f04ee06ef7e6c, type: 3}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_FlipX: 0
   m_FlipY: 0

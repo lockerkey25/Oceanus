@@ -39,6 +39,14 @@ public class ChaseShark : MonoBehaviour
     public SpriteRenderer body;
     public Sprite closedMouth;
     public Sprite openMouth;
+    [Tooltip("Second swimming frame (mouth shut). The shark alternates it with Closed Mouth. Empty = no swim animation.")]
+    public Sprite swimFrame;
+    [Tooltip("Seconds each swimming frame shows while cruising.")]
+    public float swimFrameTime = 0.35f;
+    [Tooltip("The same while it retreats or swims off (a faster tail).")]
+    public float swimFrameTimeFast = 0.2f;
+    private float swimClock;
+    private bool swimSecond;
 
     [Header("Shape")]
     [Tooltip("Bite point relative to the shark's center, in the sprite's own units (before scale).")]
@@ -197,7 +205,23 @@ public class ChaseShark : MonoBehaviour
         if (open && !mouthOpen && mode != Mode.Hidden) AudioManager.Sfx("shark_open", 0.3f, 0.1f, 0.3f);
         mouthOpen = open;
         mouthOpenTimer = 0f;
-        if (body != null) body.sprite = open && openMouth != null ? openMouth : closedMouth;
+        if (body != null) body.sprite = open && openMouth != null ? openMouth : SwimSprite;
+    }
+
+    Sprite SwimSprite => swimSecond && swimFrame != null ? swimFrame : closedMouth;
+
+    // The tail beat: swaps the two shut-mouth frames. An open mouth (the bite frame) holds still.
+    void AnimateSwim(float dt)
+    {
+        if (swimFrame == null || body == null) return;
+        bool fast = mode == Mode.Exit || (mode == Mode.Lunge && phase == Phase.Retreat);
+        swimClock += dt;
+        if (swimClock >= Mathf.Max(0.05f, fast ? swimFrameTimeFast : swimFrameTime))
+        {
+            swimClock = 0f;
+            swimSecond = !swimSecond;
+        }
+        if (!mouthOpen) body.sprite = SwimSprite;
     }
 
     // ------------------------------------------------------------------ update
@@ -221,6 +245,7 @@ public class ChaseShark : MonoBehaviour
                 break;
         }
 
+        AnimateSwim(dt);
         Place();
         UpdateLungeLine();
         UpdateDanger();

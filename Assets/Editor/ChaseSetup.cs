@@ -29,8 +29,11 @@ public static class ChaseSetup
     static string MenuPath => $"{ScenesFolder}/{SceneFlow.MainMenu}.unity";
     static string IntroPath => $"{ScenesFolder}/{SceneFlow.Intro}.unity";
 
-    const string SharkClosedPath = "Assets/Chase/shark_closed.png";
-    const string SharkOpenPath = "Assets/Chase/shark_open.png";
+    // The hand-drawn frames (the older shark_closed / shark_open art is still in the folder).
+    const string SharkClosedPath = "Assets/Chase/shark_idle_1.png";
+    const string SharkSwimPath = "Assets/Chase/shark_idle_2.png";
+    const string SharkOpenPath = "Assets/Chase/shark_bite.png";
+    const float SharkPixelsPerUnit = 58f;
     const string GroundPath = "Assets/Chase/ground_strip.png";
     const string SkyPath = "Assets/Free-Sky-with-Clouds-Background-Pixel-Art6-1536x1024.png";
     const string CoralPath = "Assets/shelter.png";
@@ -70,8 +73,9 @@ public static class ChaseSetup
         if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
 
         // 1. Art
-        Sprite sharkClosed = ImportSprite(SharkClosedPath, 100f, FilterMode.Bilinear, SpriteAlignment.Center);
-        Sprite sharkOpen = ImportSprite(SharkOpenPath, 100f, FilterMode.Bilinear, SpriteAlignment.Center);
+        Sprite sharkClosed = ImportSprite(SharkClosedPath, SharkPixelsPerUnit, FilterMode.Point, SpriteAlignment.Center);
+        Sprite sharkSwim = ImportSprite(SharkSwimPath, SharkPixelsPerUnit, FilterMode.Point, SpriteAlignment.Center);
+        Sprite sharkOpen = ImportSprite(SharkOpenPath, SharkPixelsPerUnit, FilterMode.Point, SpriteAlignment.Center);
         Sprite ground = ImportSprite(GroundPath, GroundPixelsPerUnit, FilterMode.Point, SpriteAlignment.BottomCenter);
         float[] profile = MeasureTopEdge(GroundPath, 64);
         if (sharkClosed == null || sharkOpen == null || ground == null || profile == null)
@@ -174,7 +178,8 @@ public static class ChaseSetup
         shark.body = sharkRenderer;
         shark.closedMouth = sharkClosed;
         shark.openMouth = sharkOpen;
-        shark.mouthOffset = new Vector2(1.5f, -0.1f);  // just behind the nose, on the jaw line
+        shark.mouthOffset = new Vector2(1.39f, -0.18f);  // just behind the nose, on the jaw line
+        shark.swimFrame = sharkSwim;
         shark.biteRadius = 0.4f;
         shark.bodyHalfHeight = 0.45f;
 
