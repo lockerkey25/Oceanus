@@ -1,0 +1,360 @@
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.UI;
+
+// The way down to Oceanus, before phase 1 (OceanusStage runs it the first time):
+//   1. The dive: you swim the turtle down. The water darkens, rock walls slide up past you, and the
+//      light fades until there is only a faint circle of it round the turtle.
+//      As you near her, the trash drifting by is gone: what's left is knotted in her hair.
+//   2. Cutscene: the turtle swims on its own to the middle of the screen, and the camera comes in close.
+//   3. She emerges slowly out of the dark (OceanusStage), seen close up, and the darkness lifts.
+//   4. A conversation (Resources/Dialogue/oceanus.txt); the camera pulls back to show all of her, and
+//      the turtle moves off to start the fight.
+public class OceanusDescent : MonoBehaviour
+{
+    [Header("Dive")]
+    [Tooltip("Seconds of swimming down to reach her. Letting go still sinks, much more slowly.")]
+    public float diveSeconds = 11f;
+    [Range(0f, 1f)] public float sinkWithoutSwimming = 0.22f;
+    [Tooltip("How far down (0..1) the drifting trash starts to disappear, so the water round her is clear.")]
+    [Range(0f, 1f)] public float clearTrashFrom = 0.62f;
+    [Header("Conversation")]
+    [Tooltip("How close the camera is on her face as she appears and while you talk (view half-height; 5 = the whole screen).")]
+    public float talkZoom = 3.5f;
+    [Tooltip("Where it centres then, in world units (below the middle, so her face sits above the box).")]
+    public Vector2 talkCentre = new Vector2(0f, -1.55f);
+    [Tooltip("Seconds to come in close, in the dark before she appears.")]
+    public float closeInSeconds = 2.6f;
+    [Tooltip("Seconds to pull back after the conversation, showing all of her.")]
+    public float pullOutSeconds = 2.6f;
+    [Tooltip("Seconds to hold on the whole view before the turtle moves off.")]
+    public float lookSeconds = 0.9f;
+    [Header("Dark")]
+    [Tooltip("Radius of the faint circle of light round the turtle, world units.")]
+    public float lightRadius = 2.3f;
+    [Tooltip("How dark it gets outside the circle (1 = nothing can be seen).")]
+    [Range(0f, 1f)] public float darkness = 0.96f;
+    public Color surfaceWater = new Color(0.08f, 0.34f, 0.62f, 1f);
+    public Color deepWater = new Color(0.028f, 0.045f, 0.17f, 1f);
+
+    // 0 at the start of the dive, 1 at the bottom (the journey card counts the last metres with it).
+    public float Progress { get; private set; }
+    public TurtleController Turtle { get; private set; }
+
+    Camera cam;
+    SpriteRenderer water, dark, glow;
+    Text hint;
+    Canvas hintCanvas, bars;
+    float scroll, flow;                    // how fast the world is rising past, and how far it has
+    float gloom;                           // 0..1: how much of the darkness is showing
+    float glowing;
+
+    class Drift { public SpriteRenderer r; public float speed, x, alpha; public bool wall, trash; }
+    readonly List<Drift> drifts = new List<Drift>();
+
+    // ------------------------------------------------------------------ scene
+    public void Build()
+    {
+        cam = Camera.main;
+        water = Piece("Deep Water", Block(), "Default", -60);
+        Vector2 half = Half();
+        Sprite speck = Block();
+        for (int i = 0; i < 90; i++)
+        {
+            Drift d = new Drift { r = Piece("Snow", speck, "Default", i % 5 == 0 ? 62 : -45), speed = Random.Range(0.5f, 1.5f), alpha = Random.Range(0.12f, 0.5f) };
+            float size = i % 5 == 0 ? 0.09f : 0.04f;
+            d.r.transform.localScale = new Vector3(size, size * 1.4f, 1f);
+            d.r.transform.position = new Vector3(Random.Range(-half.x, half.x), Random.Range(-half.y, half.y), 0f);
+            drifts.Add(d);
+        }
+        // Ledges of rock down both sides, so the way down is felt.
+        for (int i = 0; i < 10; i++)
+        {
+            bool left = i % 2 == 0;
+            Drift d = new Drift { r = Piece("Rock", Rock(31 + i), "Default", -50), speed = Random.Range(0.85f, 1.1f), wall = true, alpha = 1f };
+            d.r.flipX = !left;
+            d.r.transform.localScale = Vector3.one * Random.Range(0.9f, 1.35f);
+            d.x = (left ? -1f : 1f) * (half.x - Random.Range(-0.2f, 0.7f));
+            d.r.transform.position = new Vector3(d.x, -half.y - 3f + (i / 2) * (half.y * 2f + 6f) / 5f + (left ? 0f : 1.4f), 0f);
+            drifts.Add(d);
+        }
+        for (int i = 0; i < 6; i++)
+        {
+            Texture2D t = Resources.Load<Texture2D>("Oceanus/trash_" + i % 4);
+            if (t == null) break;
+            Sprite s = Sprite.Create(t, new Rect(0, 0, t.width, t.height), new Vector2(0.5f, 0.5f), t.height / 0.6f);
+            Drift d = new Drift { r = Piece("Sinking Trash", s, "Default", -44), speed = Random.Range(0.35f, 0.6f), alpha = 0.75f, trash = true };
+            d.r.transform.position = new Vector3(Random.Range(-half.x * 0.7f, half.x * 0.7f), -half.y - i * 3.2f - 1f, 0f);
+            drifts.Add(d);
+        }
+        glow = Piece("Turtle Light", Disc(false, 0.5f), "Default", 79);
+        dark = Piece("Dark", Disc(true, lightRadius), "Default", 80);
+        Turtle = TurtleController.Create(new Vector2(0f, half.y - 1.4f), transform);
+        Turtle.safe = true;
+        Paint();
+    }
+
+    // Half the whole view, however close the camera is at the moment.
+    Vector2 Half()
+    {
+        if (cam == null) cam = Camera.main;
+        return new Vector2(OceanusStage.ViewSize * (cam != null ? cam.aspect : 16f / 9f), OceanusStage.ViewSize);
+    }
+
+    SpriteRenderer Piece(string name, Sprite sprite, string layer, int order)
+    {
+        SpriteRenderer r = new GameObject(name).AddComponent<SpriteRenderer>();
+        r.transform.SetParent(transform, false);
+        r.sprite = sprite;
+        r.sortingLayerName = layer;
+        r.sortingOrder = order;
+        return r;
+    }
+
+    void Update()
+    {
+        if (water == null) return;
+        Paint();
+    }
+
+    void Paint()
+    {
+        float dt = Time.deltaTime;
+        Vector2 half = Half();
+        Color deep = Color.Lerp(surfaceWater, deepWater, Mathf.SmoothStep(0f, 1f, Progress * 1.15f));
+        if (water != null)
+        {
+            water.color = deep;
+            water.transform.localScale = new Vector3(half.x * 2f + 2f, half.y * 2f + 2f, 1f);
+        }
+        flow += scroll * dt;
+        foreach (Drift d in drifts)
+        {
+            if (d.r == null) continue;
+            Vector3 p = d.r.transform.position;
+            p.y += (scroll * d.speed + (d.wall ? 0f : 0.08f)) * dt;
+            if (p.y > half.y + (d.wall ? 3.5f : 0.5f))
+            {
+                p.y -= half.y * 2f + (d.wall ? 7f : 1f);
+                if (!d.wall) p.x = Random.Range(-half.x, half.x);
+            }
+            d.r.transform.position = p;
+            if (d.trash && Progress > clearTrashFrom) d.alpha = Mathf.MoveTowards(d.alpha, 0f, 0.7f * dt);
+            Color c = d.wall ? Color.Lerp(new Color(0.07f, 0.16f, 0.36f), deepWater, Mathf.Clamp01(Progress * 1.1f)) : new Color(0.8f, 0.9f, 1f);
+            c.a = d.alpha * (d.wall ? 1f : 1f - gloom * 0.4f);
+            if (d.trash) c = new Color(0.7f, 0.76f, 0.95f, d.alpha);
+            d.r.color = c;
+        }
+        if (Turtle != null && dark != null)
+        {
+            dark.transform.position = glow.transform.position = Turtle.transform.position;
+            Color k = Color.Lerp(new Color(0.01f, 0.016f, 0.075f), deepWater, 0.15f);
+            k.a = gloom * darkness;
+            dark.color = k;
+            glow.transform.localScale = Vector3.one * lightRadius * 2.4f * (1f + Mathf.Sin(Time.time * 1.7f) * 0.03f);
+            glow.color = new Color(0.55f, 0.76f, 1f, 0.13f * glowing);
+        }
+    }
+
+    // ------------------------------------------------------------------ 1 and 2: down, then to the middle
+    public IEnumerator Dive()
+    {
+        hintCanvas = UIKit.NewCanvas("Dive Hint", 110, transform);
+        hint = UIKit.Text("Hint", hintCanvas.transform, "HOLD S TO DIVE", 26, Color.white);
+        hint.rectTransform.anchorMin = hint.rectTransform.anchorMax = new Vector2(0.5f, 0f);
+        hint.rectTransform.sizeDelta = new Vector2(800f, 50f);
+        hint.rectTransform.anchoredPosition = new Vector2(0f, 90f);
+        Outline o = hint.gameObject.AddComponent<Outline>();
+        o.effectColor = UIKit.Ink; o.effectDistance = new Vector2(3f, -3f);
+        AudioManager.PlayAmbience();
+        bool deepSound = false;
+
+        while (Progress < 1f)
+        {
+            Keyboard kb = Keyboard.current;
+            bool down = kb != null && (kb.sKey.isPressed || kb.downArrowKey.isPressed);
+            float effort = down ? 1f : sinkWithoutSwimming;
+            if (Turtle.IsDashing && down) effort = 1.8f;
+            if (Time.timeScale > 0f) Progress = Mathf.Min(1f, Progress + effort * Time.deltaTime / Mathf.Max(1f, diveSeconds));
+            scroll = Mathf.MoveTowards(scroll, 0.5f + effort * 2.8f, 5f * Time.deltaTime);
+            // The turtle stays in the upper middle: the sea moves past it instead.
+            Vector2 at = Turtle.Position;
+            if (at.y < -0.6f) Turtle.transform.position = new Vector3(at.x, Mathf.MoveTowards(at.y, -0.6f, 8f * Time.deltaTime), 0f);
+            gloom = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.35f, 0.95f, Progress));
+            glowing = gloom;
+            if (!deepSound && Progress > 0.6f)
+            {
+                deepSound = true;
+                AudioClip rumble = Resources.Load<AudioClip>("Ambient/deep_rumble");
+                if (rumble != null && AudioManager.Instance != null) AudioManager.Instance.PlaySfx(rumble, 0.5f);
+            }
+            Color c = hint.color; c.a = Mathf.Clamp01((0.55f - Progress) * 6f); hint.color = c;
+            yield return null;
+        }
+
+        // Cutscene: the turtle swims itself to the middle.
+        Destroy(hintCanvas.gameObject);
+        yield return Bars(true);
+        Turtle.autoTarget = Vector2.zero;
+        Coroutine closer = StartCoroutine(Zoom(talkZoom, talkCentre, closeInSeconds));
+        for (float t = 0f; t < 6f && Vector2.Distance(Turtle.Position, Vector2.zero) > 0.12f; t += Time.deltaTime)
+        {
+            scroll = Mathf.MoveTowards(scroll, 0f, 1.5f * Time.deltaTime);
+            yield return null;
+        }
+        while (scroll > 0.01f) { scroll = Mathf.MoveTowards(scroll, 0f, 1.5f * Time.deltaTime); yield return null; }
+        yield return closer;
+        yield return new WaitForSeconds(0.9f);
+    }
+
+    // ------------------------------------------------------------------ 3: the dark lifts as she appears
+    // k: 0 to 1 over her emergence.
+    public void Lift(float k)
+    {
+        gloom = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.05f, 0.75f, k));
+        glowing = Mathf.Max(gloom, 1f - k);
+        // The open water gives way to her as the dark goes.
+        float fade = 1f - Mathf.Clamp01(k * 2.5f);
+        foreach (Drift d in drifts) if (d.r != null) d.alpha = Mathf.Min(d.alpha, d.wall ? fade : fade * 0.5f);
+    }
+
+    // ------------------------------------------------------------------ 4: she speaks (seen close), then all of her
+    public IEnumerator Talk(OceanusRig rig)
+    {
+        DialogueScript script = DialogueScript.Load("oceanus");
+        if (script != null)
+        {
+            DialogueUI ui = DialogueUI.Create(transform, true);
+            int at = 0, guard = 0;
+            while (at < script.steps.Count && guard++ < 500)
+            {
+                DialogueScript.Step step = script.steps[at++];
+                if (step.kind == DialogueScript.Kind.Line)
+                {
+                    bool hers = step.speaker == "Oceanus";
+                    if (hers && rig != null) rig.Anger(0.5f);
+                    string name = string.IsNullOrEmpty(step.speaker) || step.speaker == "Narrator" ? null
+                                : step.speaker == "MC" ? "YOU" : step.speaker.ToUpperInvariant();
+                    yield return ui.Say(name, step.text);
+                }
+                else if (step.kind == DialogueScript.Kind.Jump) at = script.IndexOf(step.text);
+                else if (step.kind == DialogueScript.Kind.Choices)
+                {
+                    var labels = new List<string>();
+                    foreach (DialogueScript.Option option in step.options) labels.Add(option.text);
+                    int pick = 0;
+                    yield return ui.Choose(labels, i => pick = i);
+                    DialogueScript.Option chosen = step.options[pick];
+                    if (chosen.karma) { Karma.Add(1, "Words with Oceanus"); ui.Popup("+1 " + StoryEndings.karmaName); }
+                    if (!string.IsNullOrEmpty(chosen.target)) at = script.IndexOf(chosen.target);
+                }
+                else if (step.speaker == "sound") AudioManager.Sfx(step.text, 0.8f, 0f);
+                else if (step.speaker == "ending") break;
+            }
+            ui.Hide();
+        }
+        yield return Zoom(OceanusStage.ViewSize, Vector2.zero, pullOutSeconds);
+        yield return new WaitForSeconds(lookSeconds);
+        yield return Bars(false);
+    }
+
+    // Eases the camera to a new size and centre.
+    IEnumerator Zoom(float size, Vector2 centre, float seconds)
+    {
+        if (cam == null) yield break;
+        float from = cam.orthographicSize;
+        Vector3 start = cam.transform.position, end = new Vector3(centre.x, centre.y, start.z);
+        for (float t = 0f; t < seconds; t += Time.deltaTime)
+        {
+            float k = Mathf.SmoothStep(0f, 1f, t / seconds);
+            cam.orthographicSize = Mathf.Lerp(from, size, k);
+            cam.transform.position = Vector3.Lerp(start, end, k);
+            yield return null;
+        }
+        cam.orthographicSize = size;
+        cam.transform.position = end;
+    }
+
+    // The turtle moves off to where the fight starts.
+    public IEnumerator MoveOff(Vector2 to)
+    {
+        Turtle.autoTarget = to;
+        for (float t = 0f; t < 4f && Vector2.Distance(Turtle.Position, to) > 0.25f; t += Time.deltaTime) yield return null;
+        Turtle.autoTarget = null;
+    }
+
+    // Letterbox bars for the cutscene.
+    IEnumerator Bars(bool on)
+    {
+        if (bars == null)
+        {
+            bars = UIKit.NewCanvas("Cutscene Bars", 250, transform);
+            for (int i = 0; i < 2; i++)
+            {
+                Image bar = UIKit.Image("Bar", bars.transform, Color.black);
+                RectTransform r = bar.rectTransform;
+                r.anchorMin = new Vector2(0f, i); r.anchorMax = new Vector2(1f, i);
+                r.pivot = new Vector2(0.5f, i);
+                r.sizeDelta = new Vector2(0f, 0f);
+            }
+        }
+        for (float t = 0f; t < 0.5f; t += Time.deltaTime)
+        {
+            float k = Mathf.SmoothStep(0f, 1f, t / 0.5f);
+            foreach (RectTransform r in bars.transform) r.sizeDelta = new Vector2(0f, 90f * (on ? k : 1f - k));
+            yield return null;
+        }
+        foreach (RectTransform r in bars.transform) r.sizeDelta = new Vector2(0f, on ? 90f : 0f);
+    }
+
+    // ------------------------------------------------------------------ pictures
+    static Sprite Block() =>
+        Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f), 4f);
+
+    // Dark: clear-ish round the middle, solid beyond `radius` world units; the picture spans 40 units.
+    // Light: a soft round glow one unit across.
+    static Sprite Disc(bool dark, float radius)
+    {
+        const int n = 512;
+        Texture2D t = new Texture2D(n, n, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+        var px = new Color32[n * n];
+        float span = dark ? 40f : 1f;
+        for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(n * 0.5f, n * 0.5f)) / n * span;
+                float a = dark ? Mathf.Lerp(0.2f, 1f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(radius * 0.4f, radius * 1.25f, d)))
+                               : 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.1f, 0.5f, d));
+                px[y * n + x] = new Color32(255, 255, 255, (byte)(a * 255f));
+            }
+        t.SetPixels32(px);
+        t.Apply();
+        return Sprite.Create(t, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), n / span);
+    }
+
+    // A jagged ledge of rock jutting from the left edge (white, tinted by the water).
+    static Sprite Rock(int seed)
+    {
+        const int w = 56, h = 72;
+        System.Random random = new System.Random(seed);
+        Texture2D t = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+        var px = new Color32[w * h];
+        float reach = 8f;
+        for (int y = 0; y < h; y++)
+        {
+            float bulge = Mathf.Sin(y / (float)h * Mathf.PI);
+            reach = Mathf.Clamp(reach + random.Next(-3, 4), 4f, 22f);
+            int to = Mathf.Min(w, Mathf.RoundToInt(bulge * 30f + reach * bulge + 2f));
+            for (int x = 0; x < to; x++)
+            {
+                byte shade = x > to - 3 ? (byte)255 : (byte)(random.Next(0, 9) == 0 ? 200 : 150);
+                px[y * w + x] = new Color32(shade, shade, shade, 255);
+            }
+        }
+        t.SetPixels32(px);
+        t.Apply();
+        return Sprite.Create(t, new Rect(0, 0, w, h), new Vector2(0.35f, 0.5f), 20f);
+    }
+}

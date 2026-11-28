@@ -44,6 +44,9 @@ public class OceanusRig : MonoBehaviour
     public float breathPixels = 3.2f;
     [Tooltip("How far she floats up and down while idle, in drawing pixels.")]
     public float floatPixels = 4f;
+    [Header("Eyes")]
+    [Tooltip("Her irises follow what she watches, a moment late, behind her eyelids. Off: the face as drawn.")]
+    public bool showIrises = true;
     [Header("Depth")]
     [Tooltip("Sideways shift between layers when she turns, in drawing pixels: back, middle, face, front.")]
     public Vector4 layerShift = new Vector4(-4.5f, -2f, 0.5f, 3.5f);
@@ -76,6 +79,9 @@ public class OceanusRig : MonoBehaviour
 
     readonly List<Part> parts = new List<Part>();
     HairRopes ropes;
+    OceanusEyes eyes;
+    // The colour she is before light finds her (black, or the deep water she comes out of).
+    [System.NonSerialized] public Color dim = Color.black;
     Vector2[] grid;                          // vertices in texture pixels
     float yaw, pitch, yawSpeed, pitchSpeed;
     Vector2 head, lag, lagSpeed;
@@ -113,6 +119,8 @@ public class OceanusRig : MonoBehaviour
 
     // 0 = black, 1 = full colour (the fade out of the dark).
     public void SetReveal(float k) => reveal = k;
+    // How far out of the dark she is (what's caught in her hair appears with her).
+    public float Revealed => reveal;
 
     public bool Build()
     {
@@ -134,7 +142,11 @@ public class OceanusRig : MonoBehaviour
         Add(new[] { "back" }, Kind.Hair, 0, hairSwing.x, 0f, backTint, 0, false, tris);
         if (ropeHair) ropes = HairRopes.Build(transform);
         if (ropes == null) Add(new[] { "mid" }, Kind.Hair, 1, hairSwing.y, 2.1f, midTint, 10, true, tris);
-        Add(new[] { "face", "face_glare" }, Kind.Body, 2, 0f, 0f, Color.white, 20, true, tris);
+        // With living eyes the face has holes where they are, and they sit on a layer just behind it.
+        if (showIrises && Resources.Load<Texture2D>("Oceanus/rig_face_open") != null &&
+            Resources.Load<Texture2D>("Oceanus/rig_face_glare_open") != null)
+            eyes = OceanusEyes.Build(transform, 19);
+        Add(new[] { "face", "face_glare" }, Kind.Body, 2, 0f, 0f, Color.white, 20, true, tris, eyes != null ? "_open" : "");
         if (ropes == null) Add(new[] { "front" }, Kind.Hair, 3, hairSwing.z, 4.2f, Color.white, 40, true, tris);
         // If Unity refused a mesh, that layer would draw as nothing: report it so the flat art is used.
         foreach (Part p in parts)
@@ -147,12 +159,14 @@ public class OceanusRig : MonoBehaviour
         return parts.Count > 0;
     }
 
-    void Add(string[] names, Kind kind, int depth, float swing, float phase, Color tint, int order, bool castsShadow, ushort[] tris)
+    // `cut`: the ending of a version of the art to draw instead (its normal map stays the plain one's).
+    void Add(string[] names, Kind kind, int depth, float swing, float phase, Color tint, int order, bool castsShadow, ushort[] tris,
+             string cut = "")
     {
         Part p = new Part { kind = kind, depth = depth, swing = swing, phase = phase, tint = tint, moved = new Vector3[grid.Length] };
         foreach (string name in names)
         {
-            Texture2D art = Resources.Load<Texture2D>("Oceanus/rig_" + name);
+            Texture2D art = Resources.Load<Texture2D>("Oceanus/rig_" + name + cut);
             Texture2D normal = Resources.Load<Texture2D>("Oceanus/rig_" + name + "_n");
             if (art == null) continue;
             art.wrapMode = TextureWrapMode.Mirror;
@@ -207,6 +221,7 @@ public class OceanusRig : MonoBehaviour
     void OnDestroy()
     {
         ropes?.Destroy();
+        eyes?.Destroy();
         foreach (Part p in parts)
         {
             foreach (Sprite[] pair in p.looks)
@@ -278,14 +293,28 @@ public class OceanusRig : MonoBehaviour
             }
             Apply(p, p.kind == Kind.Body && glare && p.looks.Count > 1 ? 1 : 0);
         }
+        UpdateEyes(dt, glare);
         ropes?.Update(new HairRopes.Pose
         {
+            dim = dim,
             time = time * hairSpeed / 1.35f, dt = dt, yaw = yaw, pitch = pitch, roll = roll, head = head,
             anger = anger, reveal = reveal, layerShift = layerShift, midTint = midTint, shadowColor = shadowColor
         }, new HairRopes.Motion
         {
             sway = ropeSway, curl = ropeCurl, current = ropeCurrent, stiffness = ropeStiffness, headDrag = ropeHeadDrag
         });
+    }
+
+    void UpdateEyes(float dt, bool glare)
+    {
+        if (eyes == null) return;
+        Part face = null;
+        foreach (Part p in parts) if (p.kind == Kind.Body) face = p;
+        if (face == null) return;
+        // Watching the turtle if told to; otherwise the mouse, or a slow wander of their own.
+        Vector2 watch = lookAt ?? new Vector2(yaw / Mathf.Max(0.1f, turnAmount), -pitch / Mathf.Max(0.1f, turnAmount));
+        Color c = Color.Lerp(dim, face.tint, reveal); c.a = 1f;
+        eyes.Update(watch, glare ? 1 : 0, dt, art => Displace(face, art.x, art.y), c);
     }
 
     // How far a point of a layer has moved this frame, in drawing pixels (y down).
@@ -359,7 +388,7 @@ public class OceanusRig : MonoBehaviour
         moved.Dispose();
         uv.Dispose();
         p.renderer.sprite = target;
-        Color c = p.tint * reveal; c.a = 1f;
+        Color c = Color.Lerp(dim, p.tint, reveal); c.a = 1f;
         p.renderer.color = c;
         if (p.shadow != null)
         {

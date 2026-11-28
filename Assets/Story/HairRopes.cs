@@ -29,7 +29,7 @@ public class HairRopes
         public float time, dt, yaw, pitch, anger, reveal, roll;
         public Vector2 head;                         // how far her head has moved
         public Vector4 layerShift;
-        public Color midTint, shadowColor;
+        public Color midTint, shadowColor, dim;
     }
 
     public struct Motion
@@ -416,7 +416,7 @@ public class HairRopes
         moved.Dispose();
         uv.Dispose();
         r.renderer.sprite = r.skin[buffer];
-        Color c = (r.data.depth >= 3 ? Color.white : pose.midTint) * pose.reveal; c.a = 1f;
+        Color c = Color.Lerp(pose.dim, r.data.depth >= 3 ? Color.white : pose.midTint, pose.reveal); c.a = 1f;
         r.renderer.color = Color.Lerp(c, r.glowColor, r.glow);
         if (r.shadow == null) return;
         r.shadow.sprite = r.shade[buffer];

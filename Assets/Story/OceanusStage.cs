@@ -15,9 +15,16 @@ using UnityEngine.UI;
 //     a placeholder card; the ending chosen by karma (StoryEndings) follows.
 public class OceanusStage : MonoBehaviour
 {
+    // Half the height of the view in the fight. The picture and lights are sized by this, so the camera can
+    // zoom in on her (the conversation) without them resizing to fit.
+    public const float ViewSize = 5f;
+
     [Header("Fight")]
     [Tooltip("Off: no phase 1, just her appearance and then the ending.")]
     public bool fight = true;
+    [Tooltip("The first time: swim down into the dark, meet her as she emerges, and talk (OceanusDescent). " +
+             "Off, or on a retry: she simply fades in.")]
+    public bool descent = true;
     [Header("Reveal")]
     [Tooltip("Seconds of complete darkness before she starts to appear.")]
     public float darkSeconds = 1.2f;
@@ -45,6 +52,9 @@ public class OceanusStage : MonoBehaviour
     OceanusRig rig;
     float reveal;                  // 0 = dark, 1 = fully lit
     float motesAlpha;
+    float floorLight;              // the least general light (the dive needs to see the turtle)
+    OceanusDescent dive;
+    OceanusPhase1 phase;           // made before she appears, so the trash is already in her hair
 
     class Mote { public SpriteRenderer r; public float speed, phase, alpha; }
     readonly List<Mote> motes = new List<Mote>();
@@ -70,7 +80,7 @@ public class OceanusStage : MonoBehaviour
         Time.timeScale = 1f;
         cam = Camera.main != null ? Camera.main : new GameObject("Main Camera") { tag = "MainCamera" }.AddComponent<Camera>();
         cam.orthographic = true;
-        cam.orthographicSize = 5f;
+        cam.orthographicSize = ViewSize;
         cam.clearFlags = CameraClearFlags.SolidColor;
         cam.backgroundColor = Color.black;
         cam.transform.position = new Vector3(0f, 0f, -10f);
@@ -161,7 +171,7 @@ public class OceanusStage : MonoBehaviour
             goddess.sprite = frames[(int)(t / Mathf.Max(0.1f, frameSeconds)) % 2];
 
         // The art covers the screen whatever its shape.
-        float halfH = cam.orthographicSize, halfW = halfH * cam.aspect;
+        float halfH = ViewSize, halfW = halfH * cam.aspect;
         if (goddess != null && goddess.sprite != null)
         {
             Vector2 size = goddess.sprite.bounds.size;
@@ -179,7 +189,10 @@ public class OceanusStage : MonoBehaviour
         float rest = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((reveal - 0.3f) / 0.7f));
         if (goddess != null) goddess.color = Color.Lerp(Color.black, Color.white, first);
         if (rig != null) rig.SetReveal(first);
-        if (global != null) global.intensity = ambient * rest;
+        if (global != null) global.intensity = Mathf.Max(ambient * rest, floorLight);
+        // She watches the turtle (the fight does this itself).
+        if (rig != null && dive != null && dive.Turtle != null && rig.isActiveAndEnabled)
+            rig.lookAt = new Vector2(dive.Turtle.Position.x / halfW, dive.Turtle.Position.y / halfH);
         if (key != null)
         {
             // Starts high above and comes down, then drifts slowly from side to side.
@@ -203,6 +216,29 @@ public class OceanusStage : MonoBehaviour
         }
     }
 
+    OceanusPhase1 Knotted()
+    {
+        phase = new GameObject("Phase 1").AddComponent<OceanusPhase1>();
+        phase.Prepare(rig);
+        return phase;
+    }
+
+    IEnumerator Fight(TurtleController swimmer)
+    {
+        if (dive != null)
+        {
+            // The turtle goes on into the fight; the rest of the dive is cleared away.
+            if (swimmer != null) swimmer.transform.SetParent(phase.transform, true);
+            Destroy(dive.gameObject);
+            dive = null;
+        }
+        yield return phase.Run(rig, swimmer);
+        rig.lookAt = null;
+        yield return new WaitForSeconds(0.5f);
+        yield return PhaseTwoPlaceholder();
+        yield return StoryEndings.Play(transform);
+    }
+
     // Stands in for phase 2 (dash into her heart to free the canister) until it's built.
     IEnumerator PhaseTwoPlaceholder()
     {
@@ -218,10 +254,47 @@ public class OceanusStage : MonoBehaviour
         Destroy(canvas.gameObject);
     }
 
+    // Down to her, then she emerges out of the dark and they speak; then the fight.
+    IEnumerator Arrive()
+    {
+        floorLight = ambient;
+        rig.dim = dive != null ? dive.deepWater : Color.black;
+        rig.gameObject.SetActive(false);                          // not there yet
+        dive.Build();
+        yield return dive.Dive();
+
+        rig.gameObject.SetActive(true);
+        rig.SetReveal(0f);
+        Knotted();
+        AudioClip rumble = Resources.Load<AudioClip>("Ambient/deep_rumble");
+        if (rumble != null && AudioManager.Instance != null) AudioManager.Instance.PlaySfx(rumble, 0.9f);
+        for (float t = 0f; t < fadeSeconds; t += Time.deltaTime)
+        {
+            reveal = t / fadeSeconds;
+            dive.Lift(reveal);
+            yield return null;
+        }
+        reveal = 1f;
+        dive.Lift(1f);
+        yield return new WaitForSeconds(0.6f);
+        yield return dive.Talk(rig);
+        yield return dive.MoveOff(OceanusPhase1.StartSpot);
+    }
+
     IEnumerator Run()
     {
         float dark = revealed ? 0.2f : darkSeconds, fade = revealed ? 1.5f : fadeSeconds;
+        bool first = !revealed;
         revealed = true;
+        yield return null;                                         // the puppet is built in Start
+        if (first && fight && descent && rig != null)
+        {
+            dive = new GameObject("Descent").AddComponent<OceanusDescent>();
+            yield return Arrive();
+            yield return Fight(dive.Turtle);
+            yield break;
+        }
+        if (fight && rig != null) Knotted();
         yield return new WaitForSeconds(dark);
         AudioClip rumble = Resources.Load<AudioClip>("Ambient/deep_rumble");
         if (rumble != null && AudioManager.Instance != null) AudioManager.Instance.PlaySfx(rumble, 0.9f);
@@ -236,12 +309,7 @@ public class OceanusStage : MonoBehaviour
         // Phase 1: untangle her hair (needs the puppet, whose hair the knots ride on).
         if (rig != null && fight)
         {
-            OceanusPhase1 phase = new GameObject("Phase 1").AddComponent<OceanusPhase1>();
-            yield return phase.Run(rig);
-            rig.lookAt = null;
-            yield return new WaitForSeconds(0.5f);
-            yield return PhaseTwoPlaceholder();
-            yield return StoryEndings.Play(transform);
+            yield return Fight(null);
             yield break;
         }
         yield return new WaitForSeconds(1.2f);

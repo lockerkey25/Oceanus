@@ -24,10 +24,14 @@ public class DialogueUI : MonoBehaviour
     readonly List<Choice> choices = new List<Choice>();
     Texture2D choiceTex, choiceSelectedTex;
 
-    public static DialogueUI Create(Transform parent)
+    bool flat;                                  // the shorter box (Dialogue/box_flat)
+    float arrowY = 55f;
+
+    public static DialogueUI Create(Transform parent, bool flat = false)
     {
         DialogueUI ui = new GameObject("Dialogue").AddComponent<DialogueUI>();
         ui.transform.SetParent(parent, false);
+        ui.flat = flat && Resources.Load<Texture2D>("Dialogue/box_flat") != null;
         ui.Build();
         return ui;
     }
@@ -58,7 +62,8 @@ public class DialogueUI : MonoBehaviour
     void Build()
     {
         canvas = UIKit.NewCanvas("Dialogue Canvas", 300, transform);
-        RawImage box = Picture("Box", canvas.transform, Art("box"));
+        RawImage box = Picture("Box", canvas.transform, Art(flat ? "box_flat" : "box"));
+        if (flat) arrowY = 40f;
         root = box.rectTransform;
         Place(root, new Vector2(0.5f, 0f), new Vector2(0f, 30f + root.sizeDelta.y * 0.5f));
 
@@ -67,7 +72,7 @@ public class DialogueUI : MonoBehaviour
         body.lineSpacing = 1.35f;
         RectTransform b = body.rectTransform;
         b.anchorMin = Vector2.zero; b.anchorMax = Vector2.one;
-        b.offsetMin = new Vector2(90f, 40f); b.offsetMax = new Vector2(-90f, -85f);
+        b.offsetMin = new Vector2(90f, flat ? 24f : 40f); b.offsetMax = new Vector2(-90f, flat ? -56f : -85f);
 
         RawImage plate = Picture("Name Plate", root, Art("namebox"));
         namePlate = plate.rectTransform;
@@ -76,7 +81,7 @@ public class DialogueUI : MonoBehaviour
         UIKit.Stretch(nameText.rectTransform);
 
         arrow = Picture("Arrow", root, Art("arrow")).rectTransform;
-        Place(arrow, new Vector2(1f, 0f), new Vector2(-80f, 55f));
+        Place(arrow, new Vector2(1f, 0f), new Vector2(-80f, arrowY));
         arrow.gameObject.SetActive(false);
 
         choiceRoot = UIKit.Rect("Choices", canvas.transform);
@@ -144,7 +149,7 @@ public class DialogueUI : MonoBehaviour
         arrow.gameObject.SetActive(true);
         while (Paused || !Confirm())
         {
-            arrow.anchoredPosition = new Vector2(-80f, 55f + Mathf.Round(Mathf.Sin(Time.unscaledTime * 6f)) * Px);
+            arrow.anchoredPosition = new Vector2(-80f, arrowY + Mathf.Round(Mathf.Sin(Time.unscaledTime * 6f)) * Px);
             yield return null;
         }
         AudioManager.Sfx("ui_select", 0.35f, 0.08f);

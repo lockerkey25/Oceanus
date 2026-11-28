@@ -48,6 +48,7 @@ public class HPBar : MonoBehaviour
     public event System.Action HungerPulsed;
 
     private Image image;
+    private TideGauge gauge;
     private float pulseStart = -10f;
     private Color baseColor = Color.white, baseFillColor = Color.white;
     private float targetFraction = 1f;
@@ -64,7 +65,9 @@ public class HPBar : MonoBehaviour
         if (TideGauge.Enabled)
         {
             // The redrawn gauge covers this bar; the old sprites stay assigned but hidden.
-            TideGauge.Create((RectTransform)transform, () => health != null ? health.Fraction : 0f);
+            gauge = TideGauge.Create((RectTransform)transform, () => health != null ? health.Fraction : 0f);
+            gauge.owner = health;
+            gauge.hungerColor = pulseColor;
             image.enabled = false;
             if (fillImage != null) fillImage.enabled = false;
         }
@@ -129,6 +132,7 @@ public class HPBar : MonoBehaviour
             if (fillImage != null) baseFillColor = fillImage.color;
         }
         pulseStart = Time.unscaledTime;
+        if (gauge != null) gauge.Hunger(1f);
         AudioManager.Sfx("hunger", 0.45f, 0.03f);
         HungerPulsed?.Invoke();
     }

@@ -17,8 +17,8 @@ public class TurtleController : MonoBehaviour
     [Tooltip("Seconds it can't be hurt again after a hit.")]
     public float hurtGrace = 1.3f;
     [Tooltip("Size for hits, in world units.")]
-    public float radius = 0.38f;
-    public float width = 1.35f;
+    public float radius = 0.3f;
+    public float width = 1.05f;
 
     public float Shield { get; private set; }
     public FishHealth Health { get; private set; }
@@ -29,6 +29,7 @@ public class TurtleController : MonoBehaviour
     [System.NonSerialized] public bool locked;     // busy with a knot: can't swim
     [System.NonSerialized] public bool trapped;    // inside a bubble
     [System.NonSerialized] public bool safe;       // cutscene moments: nothing hurts
+    [System.NonSerialized] public Vector2? autoTarget;   // cutscenes: swims there by itself
     public event System.Action Hurt;
 
     SpriteRenderer sprite;
@@ -90,10 +91,15 @@ public class TurtleController : MonoBehaviour
             if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) move.x -= 1f;
         }
         move = Vector2.ClampMagnitude(move, 1f);
+        if (autoTarget.HasValue)
+        {
+            free = false;
+            move = Vector2.ClampMagnitude((autoTarget.Value - Position) * 0.8f, 0.62f);
+        }
         if (move.x > 0.1f) facing = 1; else if (move.x < -0.1f) facing = -1;
 
         cooldown -= dt;
-        if (free && kb != null && kb.spaceKey.wasPressedThisFrame && cooldown <= 0f)
+        if (free && !autoTarget.HasValue && kb != null && kb.spaceKey.wasPressedThisFrame && cooldown <= 0f)
         {
             dashDirection = move.sqrMagnitude > 0.01f ? move.normalized : new Vector2(facing, 0f);
             dashLeft = dashTime;

@@ -5,7 +5,8 @@ using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 // Oceanus, phase 1: untangle her hair.
-//   - Trash is knotted into five strands. Only the outermost knot left on a strand can be reached.
+//   - Trash is snagged in five strands, with hair wound over it (it is there from the moment she appears).
+//     Only the outermost piece left on a strand can be reached: it works loose and catches the light.
 //   - E next to a knot starts a quick time event: press the shown directions in order, in time.
 //     (Deeper knots ask for more. SPACE lets go; being hit breaks it off.)
 //   - Each freed knot hurts her: that strand lashes across the screen (OceanusHazards.Sweep), so the
@@ -37,8 +38,8 @@ public class OceanusPhase1 : MonoBehaviour
         public Vector2 art;
         public bool free;
         public Transform root;
-        public SpriteRenderer trash, ring, loopA, loopB;
-        public float shake;
+        public SpriteRenderer trash, shade, tangle, glint;
+        public float shake, tilt, offset;
     }
 
     readonly List<Strand> strands = new List<Strand>();
@@ -58,22 +59,28 @@ public class OceanusPhase1 : MonoBehaviour
     static void ResetStatics() => seenIntro = false;
 
     public TurtleController Turtle => turtle;
+    // The fight has begun (before that the knots only hang in her hair).
+    public bool Started { get; private set; }
 
     // Runs the whole phase; finishes when her hair is free. (If the turtle dies, the Game Over menu
     // takes over and this never finishes.)
     // Share of the knots freed (for the journey card).
     public float StoryProgress => knots.Count > 0 ? freed / (float)knots.Count : 0f;
 
-    public IEnumerator Run(OceanusRig puppet)
+    public static readonly Vector2 StartSpot = new Vector2(-6.5f, -3.4f);
+
+    // `swimmer`: the turtle already in the scene (after the descent), or null for a new one.
+    public IEnumerator Run(OceanusRig puppet, TurtleController swimmer = null)
     {
-        rig = puppet;
-        BuildStrands();
-        turtle = TurtleController.Create(new Vector2(-6.5f, -3.4f), transform);
+        Prepare(puppet);
+        Started = true;
+        turtle = swimmer != null ? swimmer : TurtleController.Create(StartSpot, transform);
+        turtle.transform.SetParent(transform, true);
+        turtle.autoTarget = null;
         turtle.safe = true;
         hazards = gameObject.AddComponent<OceanusHazards>();
         hazards.Init(turtle);
         GameOverMenu.CreateRuntime(turtle.Health);
-        BuildKnots();
         BuildHud();
         turtle.Hurt += () => { if (rig != null) rig.Anger(0.35f); };
 
@@ -96,6 +103,16 @@ public class OceanusPhase1 : MonoBehaviour
     }
 
     // ------------------------------------------------------------------ setting up
+    // Puts the trash in her hair. OceanusStage calls this as she appears; Run does if nobody has.
+    public void Prepare(OceanusRig puppet)
+    {
+        if (knots.Count > 0 || puppet == null) return;
+        rig = puppet;
+        BuildStrands();
+        BuildKnots();
+        PlaceKnots();
+    }
+
     void BuildStrands()
     {
         Strand top = new Strand
@@ -138,6 +155,8 @@ public class OceanusPhase1 : MonoBehaviour
         return path[path.Length - 1];
     }
 
+    // Each piece of trash, back to front: its shadow on her hair, the piece itself, the locks of hair
+    // wound across it (pointing the way that strand runs), and a glint.
     void BuildKnots()
     {
         var trash = new List<Sprite>();
@@ -146,7 +165,11 @@ public class OceanusPhase1 : MonoBehaviour
             Texture2D t = Resources.Load<Texture2D>("Oceanus/trash_" + i);
             if (t != null) trash.Add(Sprite.Create(t, new Rect(0, 0, t.width, t.height), new Vector2(0.5f, 0.5f), t.height / 1.0f, 0, SpriteMeshType.FullRect));
         }
-        Sprite halo = Ring(48, 0.78f, 1f), loop = Ring(48, 0.74f, 0.98f);
+        // The size of one pixel of her drawing, so the wound hair is drawn as blocky as the rest.
+        float artPixel = Vector2.Distance(rig.ArtToWorld(Vector2.zero, 3), rig.ArtToWorld(new Vector2(100f, 0f), 3)) / 100f;
+        if (artPixel < 0.01f || artPixel > 0.1f) artPixel = 0.0297f;
+        var tangles = new[] { Tangle(11, 1f / artPixel), Tangle(23, 1f / artPixel), Tangle(37, 1f / artPixel) };
+        Sprite star = Glint(1f / artPixel);
         int n = 0;
         foreach (Strand s in strands)
             for (int depth = 0; depth < s.knots.Length; depth++)
@@ -154,14 +177,18 @@ public class OceanusPhase1 : MonoBehaviour
                 Knot k = new Knot { strand = s, depth = depth, art = Along(s.path, s.knots[depth]) };
                 k.root = new GameObject("Knot").transform;
                 k.root.SetParent(transform, false);
-                k.ring = Piece(k.root, halo, 43, Vector3.one * 1.35f);
-                k.trash = Piece(k.root, trash.Count > 0 ? trash[n % trash.Count] : halo, 45, Vector3.one);
-                k.trash.transform.localRotation = Quaternion.Euler(0f, 0f, Random.Range(-35f, 35f));
-                // Two loops of her hair wrapped round it, one behind and one across the front.
-                k.loopA = Piece(k.root, loop, 44, new Vector3(1.15f, 0.5f, 1f));
-                k.loopA.transform.localRotation = Quaternion.Euler(0f, 0f, Random.Range(15f, 45f));
-                k.loopB = Piece(k.root, loop, 46, new Vector3(1.05f, 0.28f, 1f));
-                k.loopB.transform.localRotation = Quaternion.Euler(0f, 0f, Random.Range(-55f, -20f));
+                Sprite piece = trash.Count > 0 ? trash[n % trash.Count] : star;
+                k.tilt = Random.Range(-35f, 35f);
+                k.offset = n * 0.37f;
+                k.shade = Piece(k.root, piece, 43, Vector3.one * 1.04f);
+                k.trash = Piece(k.root, piece, 44, Vector3.one);
+                k.tangle = Piece(k.root, tangles[n % tangles.Length], 45, Vector3.one);
+                Vector2 way = Along(s.path, s.knots[depth] + 0.06f) - Along(s.path, s.knots[depth] - 0.06f);
+                float along = Mathf.Atan2(-way.y, way.x) * Mathf.Rad2Deg;
+                if (along > 90f) along -= 180f; else if (along < -90f) along += 180f;      // either way along the strand
+                k.tangle.transform.localRotation = Quaternion.Euler(0f, 0f, along);
+                k.glint = Piece(k.root, star, 46, Vector3.one);
+                k.glint.transform.localPosition = new Vector3(0.14f, 0.2f, 0f);
                 s.list.Add(k);
                 knots.Add(k);
                 n++;
@@ -178,17 +205,105 @@ public class OceanusPhase1 : MonoBehaviour
         return r;
     }
 
-    static Sprite Ring(int n, float inner, float outer)
+    // A few thin locks that cross the front of a piece of trash and sink back into her hair at both ends
+    // (outlined and coloured like the drawing; the ends break up into dots like its shading).
+    static Sprite Tangle(int seed, float pixelsPerUnit)
     {
-        Texture2D t = new Texture2D(n, n, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+        const int w = 76, h = 44;
+        var line = new Color32(23, 74, 156, 255);
+        var mid = new Color32(123, 166, 232, 255);
+        var pale = new Color32(209, 224, 250, 255);
+        var random = new System.Random(seed);
+        float Jitter(float by) => ((float)random.NextDouble() * 2f - 1f) * by;
+        var px = new Color32[w * h];
+        // Left end, bend and right end of each lock, from the middle of the picture (pixels, y up).
+        float[,] locks = { { 8f, -17f, 3f }, { -9f, 9f, -4f }, { -1f, -1f, -13f }, { 3f, 19f, 9f } };
+        for (int i = 0; i < locks.GetLength(0); i++)
+        {
+            float reach = 36f - (i == 3 ? 6f : Mathf.Abs(Jitter(5f)));
+            var a = new Vector2(-reach, locks[i, 0] + Jitter(3f));
+            var c = new Vector2(Jitter(9f), locks[i, 1] + Jitter(3f));
+            var b = new Vector2(reach, locks[i, 2] + Jitter(3f));
+            float thick = i == 3 ? 0.55f : 1.15f + Jitter(0.25f);                          // the last is one loose hair
+            for (int pass = 0; pass < 2; pass++)
+                for (int step = 0; step <= 220; step++)
+                {
+                    float t = step / 220f, u = 1f - t;
+                    Vector2 p = a * (u * u) + c * (2f * u * t) + b * (t * t) + new Vector2(w * 0.5f, h * 0.5f);
+                    float end = Mathf.Min(t, u);
+                    float r = thick * (0.45f + 0.55f * Mathf.Sin(t * Mathf.PI)) + (pass == 0 ? 1f : 0f);
+                    for (int y = Mathf.FloorToInt(p.y - r); y <= Mathf.CeilToInt(p.y + r); y++)
+                        for (int x = Mathf.FloorToInt(p.x - r); x <= Mathf.CeilToInt(p.x + r); x++)
+                        {
+                            if (x < 0 || y < 0 || x >= w || y >= h) continue;
+                            var off = new Vector2(x + 0.5f, y + 0.5f) - p;
+                            if (off.sqrMagnitude > r * r) continue;
+                            if (end < 0.1f && ((x & 1) != 0 || (y & 1) != 0)) continue;
+                            if (end < 0.2f && ((x + y) & 1) != 0) continue;
+                            px[y * w + x] = pass == 0 ? line : off.y > 0.2f && Mathf.Abs(t - 0.45f) < 0.25f ? pale : mid;
+                        }
+                }
+        }
+        Texture2D texture = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+        texture.SetPixels32(px);
+        texture.Apply();
+        return Sprite.Create(texture, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), pixelsPerUnit, 0, SpriteMeshType.FullRect);
+    }
+
+    // A small four-pointed glint.
+    static Sprite Glint(float pixelsPerUnit)
+    {
+        const int n = 11;
+        Texture2D texture = new Texture2D(n, n, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
         for (int y = 0; y < n; y++)
             for (int x = 0; x < n; x++)
             {
-                float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(n * 0.5f, n * 0.5f)) / (n * 0.5f);
-                t.SetPixel(x, y, d >= inner && d <= outer ? Color.white : Color.clear);
+                int dx = Mathf.Abs(x - n / 2), dy = Mathf.Abs(y - n / 2);
+                float a = dx == 0 || dy == 0 ? 1f - Mathf.Max(dx, dy) / (n * 0.5f + 0.5f) : dx <= 1 && dy <= 1 ? 0.7f : 0f;
+                texture.SetPixel(x, y, new Color(1f, 1f, 1f, a));
             }
-        t.Apply();
-        return Sprite.Create(t, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), n);
+        texture.Apply();
+        return Sprite.Create(texture, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), pixelsPerUnit, 0, SpriteMeshType.FullRect);
+    }
+
+    // Keeps the knots on the moving hair, appearing out of the dark with her.
+    void PlaceKnots()
+    {
+        Camera cam = Camera.main;
+        float edgeY = OceanusStage.ViewSize - 0.65f, edgeX = OceanusStage.ViewSize * (cam != null ? cam.aspect : 16f / 9f) - 0.65f;
+        float seen = rig.Revealed, time = Time.time;
+        foreach (Knot k in knots)
+        {
+            if (k.free) continue;
+            Vector3 at = rig.ArtToWorld(k.art, 3);
+            // The hair swings wide: a knot near the edge stays on screen.
+            at = new Vector3(Mathf.Clamp(at.x, -edgeX, edgeX), Mathf.Clamp(at.y, -edgeY, edgeY), at.z);
+            k.shake = Mathf.MoveTowards(k.shake, 0f, Time.deltaTime * 3f);
+            k.root.position = at + (Vector3)(Random.insideUnitCircle * 0.08f * k.shake);
+            bool open = Reachable(k);
+            k.root.localScale = Vector3.one * (open ? 1f : 0.74f);
+            // A loose piece rocks in the water; one deeper in is held still and in shadow.
+            float rock = open ? Mathf.Sin(time * 2.1f + k.offset * 5f) * 7f : 0f;
+            k.trash.transform.localRotation = Quaternion.Euler(0f, 0f, k.tilt + rock);
+            k.shade.transform.localRotation = k.trash.transform.localRotation;
+            k.shade.transform.localPosition = new Vector3(0.08f, -0.1f, 0f);
+            k.trash.color = Out(open ? new Color(0.93f, 0.95f, 1f, 1f) : new Color(0.46f, 0.52f, 0.82f, 1f), seen);
+            k.tangle.color = Out(open ? Color.white : new Color(0.62f, 0.7f, 0.94f, 1f), seen);
+            k.shade.color = Out(new Color(0.05f, 0.09f, 0.34f, 0.55f), seen);
+            // Now and then the light catches a piece that can be pulled free.
+            float turn = Mathf.Repeat(time * 0.6f + k.offset, 1f);
+            float flash = open && turn < 0.3f ? Mathf.Sin(turn / 0.3f * Mathf.PI) : 0f;
+            k.glint.color = new Color(1f, 1f, 1f, flash * seen);
+            k.glint.transform.localScale = Vector3.one * (0.5f + 0.6f * flash);
+        }
+    }
+
+    // A colour as seen when she has come this far out of the dark.
+    Color Out(Color c, float seen)
+    {
+        Color mixed = Color.Lerp(rig.dim, c, seen);
+        mixed.a = c.a * Mathf.Clamp01(seen * 1.4f);
+        return mixed;
     }
 
     bool Reachable(Knot k)
@@ -208,7 +323,7 @@ public class OceanusPhase1 : MonoBehaviour
             holder.anchorMin = holder.anchorMax = holder.pivot = Vector2.zero;
             holder.sizeDelta = new Vector2(416f, 136f);
             holder.anchoredPosition = new Vector2(34f, 24f);
-            TideGauge.Create(holder, () => turtle.Health.Fraction, () => turtle.Shield / Mathf.Max(1f, turtle.maxShield));
+            TideGauge.Create(holder, () => turtle.Health.Fraction, () => turtle.Shield / Mathf.Max(1f, turtle.maxShield)).owner = turtle.Health;
         }
         else
         {
@@ -283,7 +398,7 @@ public class OceanusPhase1 : MonoBehaviour
         Text title = UIKit.Text("Title", face.rectTransform, "UNTANGLE HER HAIR", 40, new Color(0.8f, 0.75f, 1f));
         UIKit.Center(title.rectTransform, new Vector2(1180f, 60f), new Vector2(0f, 185f));
         Text body = UIKit.Text("Body", face.rectTransform,
-            "Trash is knotted into Oceanus's hair.\n\nPress E by a glowing knot, then follow the keys.\nOuter knots come first.\n\n" +
+            "Trash is knotted into Oceanus's hair.\n\nPress E by a glinting piece, then follow the keys.\nOuter pieces come first.\n\n" +
             "A freed strand lashes out. Dodge it, her creatures\nand her bubbles. Caught in a bubble? Mash SPACE.", 22, Color.white, TextAnchor.MiddleCenter, true);
         body.lineSpacing = 1.35f;
         UIKit.Center(body.rectTransform, new Vector2(1180f, 300f), new Vector2(0f, -10f));
@@ -315,7 +430,9 @@ public class OceanusPhase1 : MonoBehaviour
     // ------------------------------------------------------------------ every frame
     void LateUpdate()
     {
-        if (turtle == null || rig == null) return;
+        if (rig == null) return;
+        PlaceKnots();
+        if (turtle == null || hazards == null || hud == null) return;
         Camera cam = Camera.main;
         if (cam != null)
         {
@@ -330,31 +447,13 @@ public class OceanusPhase1 : MonoBehaviour
         counter.text = "KNOTS " + freed + "/" + knots.Count;
         if (hint != null && playing && Time.timeSinceLevelLoad > 40f) hint.color = new Color(1f, 1f, 1f, Mathf.MoveTowards(hint.color.a, 0f, Time.deltaTime));
 
-        // Knots ride the moving hair.
         Knot nearest = null;
         float best = reach;
-        float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * 4.5f);
         foreach (Knot k in knots)
         {
-            if (k.free) continue;
-            Vector3 at = rig.ArtToWorld(k.art, 3);
-            if (cam != null)        // the hair swings wide: a knot near the edge stays on screen
-            {
-                float edgeX = cam.orthographicSize * cam.aspect - 0.65f, edgeY = cam.orthographicSize - 0.65f;
-                at = new Vector3(Mathf.Clamp(at.x, -edgeX, edgeX), Mathf.Clamp(at.y, -edgeY, edgeY), at.z);
-            }
-            k.shake = Mathf.MoveTowards(k.shake, 0f, Time.deltaTime * 3f);
-            k.root.position = at + (Vector3)(Random.insideUnitCircle * 0.08f * k.shake);
-            bool open = Reachable(k);
-            k.root.localScale = Vector3.one * (open ? 1f : 0.7f);
-            k.trash.color = open ? Color.white : new Color(0.38f, 0.34f, 0.62f, 0.9f);
-            Color hair = open ? new Color(0.66f, 0.8f, 1f, 1f) : new Color(0.3f, 0.38f, 0.75f, 0.9f);
-            k.loopA.color = hair; k.loopB.color = hair;
-            k.ring.enabled = open;
-            k.ring.color = new Color(1f, 0.5f, 0.85f, 0.35f + 0.5f * pulse);
-            k.ring.transform.localScale = Vector3.one * (1.2f + 0.22f * pulse);
-            float d = Vector2.Distance(turtle.Position, at);
-            if (open && d < best) { best = d; nearest = k; }
+            if (!Reachable(k)) continue;
+            float d = Vector2.Distance(turtle.Position, k.root.position);
+            if (d < best) { best = d; nearest = k; }
         }
 
         bool can = playing && !busy && !turtle.IsDead && !turtle.trapped && Time.timeScale > 0f && nearest != null;
@@ -476,21 +575,26 @@ public class OceanusPhase1 : MonoBehaviour
         hazards.Sweep(pivot, start, finish - start);
     }
 
-    // The piece of trash tumbles away.
+    // The piece of trash tumbles away, and the hair that held it slips off.
     IEnumerator Discard(Knot k)
     {
-        k.ring.enabled = false;
-        k.loopA.enabled = false;
-        k.loopB.enabled = false;
-        Vector3 velocity = new Vector3(Random.Range(-1.5f, 1.5f), -0.5f, 0f);
+        k.shade.enabled = false;
+        k.glint.enabled = false;
+        Transform held = k.tangle.transform;
+        held.SetParent(transform, true);
+        Vector3 size = held.localScale, velocity = new Vector3(Random.Range(-1.5f, 1.5f), -0.5f, 0f);
         for (float t = 0f; t < 1.6f; t += Time.deltaTime)
         {
             velocity.y -= 3f * Time.deltaTime;
             k.root.position += velocity * Time.deltaTime;
             k.root.Rotate(0f, 0f, 220f * Time.deltaTime);
             k.trash.color = new Color(1f, 1f, 1f, 1f - t / 1.6f);
+            float slip = Mathf.Clamp01(t / 0.45f);
+            held.localScale = Vector3.Scale(size, new Vector3(1f + 0.35f * slip, 1f - 0.7f * slip, 1f));
+            k.tangle.color = new Color(1f, 1f, 1f, 1f - slip);
             yield return null;
         }
+        k.tangle.enabled = false;
         k.root.gameObject.SetActive(false);
     }
 }

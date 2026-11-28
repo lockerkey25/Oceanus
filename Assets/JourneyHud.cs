@@ -12,8 +12,8 @@ public class JourneyHud : MonoBehaviour
 
     // Metres to the canister at the start and end of each stage, in story order.
     static readonly string[] Stages = { SceneFlow.Chase, SceneFlow.Game, SceneFlow.Bird, SceneFlow.Whale, SceneFlow.Oceanus };
-    static readonly int[] From = { 12000, 9000, 5000, 800, 0 };
-    static readonly int[] To = { 9000, 5000, 800, 0, 0 };
+    static readonly int[] From = { 12000, 9000, 5000, 800, 400 };
+    static readonly int[] To = { 9000, 5000, 800, 400, 0 };         // the last 400 m are the dive down to her
     const int Segments = 10;
 
     int stage;
@@ -27,6 +27,7 @@ public class JourneyHud : MonoBehaviour
     BirdStage bird;
     WhaleStage whale;
     OceanusPhase1 boss;
+    OceanusDescent dive;
     PlayerMovement reefFish;
     PlayerMovement_chase chaseFish;
 
@@ -122,8 +123,10 @@ public class JourneyHud : MonoBehaviour
                 if (whale == null) whale = FindAnyObjectByType<WhaleStage>();
                 return whale != null ? whale.StoryProgress : 0f;
             default:
+                if (dive == null) dive = FindAnyObjectByType<OceanusDescent>();
                 if (boss == null) boss = FindAnyObjectByType<OceanusPhase1>();
-                playing = boss != null;
+                // Shown on the way down and in the fight, not over the cutscene and conversation.
+                playing = (boss != null && boss.Started) || (dive != null && dive.Progress < 1f);
                 return boss != null ? boss.StoryProgress : 0f;
         }
     }
@@ -133,6 +136,9 @@ public class JourneyHud : MonoBehaviour
         float progress = Progress(out bool playing);
         furthest = Mathf.Max(furthest, progress);            // swimming back doesn't add distance
         float target = Mathf.Lerp(From[stage], To[stage], furthest);
+        // At Oceanus the distance is the dive's: it reaches 0 as you reach her, and stays there.
+        if (Stages[stage] == SceneFlow.Oceanus)
+            target = shown = dive != null ? Mathf.Lerp(From[stage], 0f, dive.Progress) : boss != null ? 0f : From[stage];
         shown = Mathf.MoveTowards(shown, target, Mathf.Max(60f, Mathf.Abs(shown - target) * 2f) * Time.unscaledDeltaTime);
         Metres = Mathf.RoundToInt(shown);
         if (group == null) return;
