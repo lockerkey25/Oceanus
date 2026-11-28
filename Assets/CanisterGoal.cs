@@ -8,7 +8,9 @@ using UnityEngine.SceneManagement;
 //     and a pointer outside the frame shows the direction; the distance is written under it;
 //   - if the goal ever comes on screen, the marker floats just above it with the pointer aimed down.
 // The canister is in Oceanus's heart at the end of the game, so for now the goal is far below the
-// map (Reef) or far ahead (chase). Not in any scene: it builds itself when the chase or Reef loads.
+// map (Reef) or far ahead (chase). Not in any scene: it builds itself in every story stage, with the
+// journey's distance under it (JourneyHud). In the bird stage, the whale conversation and the dive it
+// stays parked on the right edge.
 // The picture is Assets/Resources/Goal/canister.png (swap the file to change it).
 public class CanisterGoal : MonoBehaviour
 {
@@ -57,8 +59,14 @@ public class CanisterGoal : MonoBehaviour
     [Header("Bird stage")]
     [Tooltip("How far up the right edge the marker sits (0 = bottom, 1 = top).")]
     [Range(0f, 1f)] public float birdPinnedHeight = 0.74f;
-    private bool birdStage;
+    [Tooltip("The same for the whale conversation, and for the dive down to Oceanus (where it points down).")]
+    [Range(0f, 1f)] public float whalePinnedHeight = 0.74f;
+    [Range(0f, 1f)] public float divePinnedHeight = 0.3f;
+    private bool birdStage, whaleStage, diveStage;
     private BirdController bird;
+    private WhaleStage whale;
+    private OceanusDescent dive;
+    private bool Parked => birdStage || whaleStage || diveStage;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void Hook()
@@ -71,9 +79,12 @@ public class CanisterGoal : MonoBehaviour
     {
         if (SceneFlow.Endless) return;   // Endless mode has no canister to find: no marker, no distance
         // With the journey card on, the other stages show the canister on the card; the bird stage keeps this
-        // floating marker. Card off: the marker in the fish stages, as it used to be.
-        if (JourneyHud.Enabled) { if (scene.name != SceneFlow.Bird) return; }
-        else if (scene.name != SceneFlow.Game && scene.name != SceneFlow.Chase) return;
+        // floating marker. Card off: the marker in every story stage. Journey off: the fish stages, as it used to be.
+        bool fishStage = scene.name == SceneFlow.Game || scene.name == SceneFlow.Chase;
+        bool storyStage = fishStage || scene.name == SceneFlow.Bird || scene.name == SceneFlow.Whale || scene.name == SceneFlow.Oceanus;
+        if (!JourneyHud.Enabled) { if (!fishStage) return; }
+        else if (JourneyHud.ShowCard) { if (scene.name != SceneFlow.Bird) return; }
+        else if (!storyStage) return;
         new GameObject("Quest Marker").AddComponent<CanisterGoal>();
     }
 
@@ -84,8 +95,11 @@ public class CanisterGoal : MonoBehaviour
         reefPlayer = FindAnyObjectByType<PlayerMovement>();
         chasePlayer = FindAnyObjectByType<PlayerMovement_chase>();
         playerT = reefPlayer != null ? reefPlayer.transform : chasePlayer != null ? chasePlayer.transform : null;
-        birdStage = SceneManager.GetActiveScene().name == SceneFlow.Bird;
-        if (sprite == null || (!birdStage && (cam == null || playerT == null))) { Destroy(gameObject); return; }
+        string scene = SceneManager.GetActiveScene().name;
+        birdStage = scene == SceneFlow.Bird;
+        whaleStage = scene == SceneFlow.Whale;
+        diveStage = scene == SceneFlow.Oceanus;
+        if (sprite == null || (!Parked && (cam == null || playerT == null))) { Destroy(gameObject); return; }
         Build();
     }
 
@@ -133,14 +147,17 @@ public class CanisterGoal : MonoBehaviour
     {
         if (reefPlayer != null) return reefPlayer.inputEnabled && !reefPlayer.IsDead;
         if (chasePlayer != null) return chasePlayer.inputEnabled && !chasePlayer.IsDead;
-        if (birdStage) return bird != null && !bird.IsDead && Time.timeScale > 0f;
+        if (birdStage) return bird != null && !bird.IsDead && bird.inputEnabled && Time.timeScale > 0f;
+        if (whaleStage) return whale != null && Time.timeScale > 0f;
+        if (diveStage) return dive != null && dive.Progress < 1f && Time.timeScale > 0f;
         return true;
     }
 
     Vector2 GoalPosition()
     {
         if (reefPlayer != null) return reefGoal;
-        if (birdStage) return (Vector2)cam.transform.position + chaseGoalOffset;     // far ahead and below
+        if (birdStage || whaleStage) return (Vector2)cam.transform.position + chaseGoalOffset;     // far ahead and below
+        if (diveStage) return (Vector2)cam.transform.position + new Vector2(4f, -60f);             // straight down
         return (Vector2)playerT.position + chaseGoalOffset;     // the chase has no fixed place to point at
     }
 
@@ -154,6 +171,10 @@ public class CanisterGoal : MonoBehaviour
             if (bird == null || cam == null) return;
             playerT = bird.transform;
         }
+        if (whaleStage && whale == null) whale = FindAnyObjectByType<WhaleStage>();    // built as the scene starts
+        if (diveStage && dive == null) dive = FindAnyObjectByType<OceanusDescent>();
+        if (Parked && cam == null) cam = Camera.main;
+        if (cam == null) return;
         float now = Time.unscaledTime;
         group.alpha = Mathf.MoveTowards(group.alpha, HasControl() ? 1f : 0f, 4f * Time.unscaledDeltaTime);
         if (group.alpha <= 0.001f) return;
@@ -194,11 +215,13 @@ public class CanisterGoal : MonoBehaviour
             }
         }
 
-        if (birdStage)
-        {   // parked on the right edge, in the sky: clear of the progress track above and the sea below
-            pos = new Vector2(right - 40f * k, Screen.height * birdPinnedHeight);   // room for the distance under it
+        if (Parked)
+        {   // parked on the right edge: in the bird stage clear of the progress track above and the sea below
+            float height = birdStage ? birdPinnedHeight : whaleStage ? whalePinnedHeight : divePinnedHeight;
+            pos = new Vector2(right - 40f * k, Screen.height * height);
             aim = (target - pos).normalized;
         }
+        if (showDistance) pos.x = Mathf.Min(pos.x, Screen.width - 105f * k);   // room for the distance under it
         RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, pos, null, out Vector2 local);
         marker.anchoredPosition = Vector2.Lerp(marker.anchoredPosition, local, 1f - Mathf.Exp(-14f * Time.unscaledDeltaTime));
 
@@ -214,9 +237,10 @@ public class CanisterGoal : MonoBehaviour
 
         if (showDistance)
         {
-            bool chase = reefPlayer == null && !birdStage;
-            distanceText.enabled = !chase;                      // a fixed offset has no meaningful distance
-            if (birdStage) distanceText.text = JourneyHud.Metres + " m";          // the journey's own distance
+            // The journey's own distance. Without it: to the spot in the Reef; the chase has nowhere to measure to.
+            bool chase = reefPlayer == null && !Parked;
+            distanceText.enabled = JourneyHud.Enabled || !chase;
+            if (JourneyHud.Enabled) distanceText.text = JourneyHud.MetresText;
             else if (!chase) distanceText.text = Mathf.RoundToInt(Vector2.Distance(playerT.position, goal) * reefMetresPerUnit) + " m";
         }
     }

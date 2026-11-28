@@ -42,7 +42,7 @@ public class BirdController : MonoBehaviour, IDashCooldown
     public float oilFadePerSecond = 2f;
     public Color oiledColor = new Color(0.16f, 0.14f, 0.18f, 1f);
     [Header("Death")]
-    [Tooltip("When it dies the bird drops onto the water and floats there. Height of the floating bird above the surface line.")]
+    [Tooltip("When it dies the bird plunges into the water, comes back up and floats. Height of the floating bird above the surface line.")]
     public float deadFloatOffset = 0.12f;
     [Tooltip("Angle the dead bird settles at while floating (degrees, negative = nose down).")]
     public float deadFloatAngle = -18f;
@@ -80,8 +80,10 @@ public class BirdController : MonoBehaviour, IDashCooldown
     private float diveT, animTime, bufferTimer, flash, deadVy, deadAngle;
     private int dives;
     private float lastY;
-    private bool deadFloating;
+    private bool deadFloating, plunged;
     private float deadFloatT, deadBob;
+    [Tooltip("How strongly the water pushes the plunging body back up (lower = it goes deeper).")]
+    public float buoyancy = 20f;
     private OilSurface oil;
 
     public void Init(Sprite[] birdFrames, OilSurface oilSurface, FishHealth h)
@@ -138,28 +140,31 @@ public class BirdController : MonoBehaviour, IDashCooldown
         float y, dx = 0f, tilt = 0f;
         if (IsDead)
         {
-            // Drops onto the water (or bobs up to it if it died underwater) and floats there.
+            // Falls nose first, plunges under (or is already under, if it died mid-swoop), and the water
+            // pushes it back up to float there.
             float floatY = surfaceY + deadFloatOffset;
             if (!deadFloating)
             {
-                if (lastY < floatY)
-                {
-                    y = Mathf.MoveTowards(lastY, floatY, 2.5f * dt);                       // died mid-swoop: rises
-                    if (y >= floatY) { deadFloating = true; deadBob = 0.04f; }
-                }
-                else
+                if (!plunged && lastY > surfaceY)
                 {
                     deadVy -= 9f * dt;
                     y = lastY + deadVy * dt;
-                    if (y <= floatY)
+                    deadAngle = Mathf.MoveTowards(deadAngle, -80f, 220f * dt);
+                    if (y <= surfaceY)
                     {
-                        deadBob = Mathf.Clamp(-deadVy * 0.04f, 0.05f, 0.18f);              // plops in, bounces a little
-                        y = floatY - deadBob;
-                        deadFloating = true;
+                        plunged = true;
                         WaterCrossed?.Invoke(new Vector2(transform.position.x, surfaceY), true, oil != null && oil.IsOilAt(transform.position.x));
                     }
                 }
-                deadAngle = Mathf.MoveTowards(deadAngle, -80f, 220f * dt);
+                else
+                {
+                    plunged = true;
+                    deadVy += (floatY - lastY) * buoyancy * dt;
+                    deadVy *= Mathf.Exp(-2.8f * dt);                                       // the water drags
+                    y = lastY + deadVy * dt;
+                    deadAngle = Mathf.MoveTowards(deadAngle, deadVy < -1f ? -70f : deadFloatAngle, 90f * dt);
+                    if (Mathf.Abs(y - floatY) < 0.05f && Mathf.Abs(deadVy) < 0.4f) { deadFloating = true; deadBob = floatY - y; }
+                }
                 tilt = deadAngle;
             }
             else
@@ -221,7 +226,8 @@ public class BirdController : MonoBehaviour, IDashCooldown
         if (!IsDead) animTime += dt / (1f + Oiled01 * 0.9f);                                          // oiled wings flap slower
         if (frames != null && frames.Length > 0)
         {
-            int index = diving ? Mathf.Min(diveFrame, frames.Length - 1) : Mathf.FloorToInt(animTime / frameTime) % frames.Length;
+            // Dead: always the same picture, the first one, whatever it was doing.
+            int index = IsDead ? 0 : diving ? Mathf.Min(diveFrame, frames.Length - 1) : Mathf.FloorToInt(animTime / frameTime) % frames.Length;
             sr.sprite = frames[Mathf.Max(0, index)];
         }
         Color c = Color.Lerp(Color.white, oiledColor, Oiled01 * 0.9f);

@@ -5,14 +5,15 @@ using UnityEngine.U2D;
 
 // Oceanus's eyes, in layers. Her face is drawn with the inside of each eye cut out (rig_face_open), so the
 // lids and eye sockets stay in front; behind it sits the plain of each eye with a full round iris (the pale
-// disc) that slides after whatever she is watching, a moment late. The shapes come from
+// disc) that slides after whatever she is watching, a moment late. As in the drawing, the iris never
+// touches the lids: a margin of the plain eye shows between them. The shapes come from
 // Resources/Oceanus/eyes.json (Tools/oceanus_eyes.py). Each eye is a little mesh that moves with her face,
 // lit by the face's own normal map. Built and driven by OceanusRig. Positions are in drawing pixels
 // (640 x 360, from the top left); the art itself is twice that. The circle is drawn, and moves, in whole
 // drawing pixels, so it is as blocky as the rest of her.
 public class OceanusEyes
 {
-    [Serializable] class Eye { public int x, y, w, h, iris, white; public string shape; public float cx, cy, r; }
+    [Serializable] class Eye { public int x, y, w, h, iris, white; public string shape, show; public float cx, cy, r; }
     [Serializable] class Look { public Eye[] eyes; }
     [Serializable] class Box { public int x, y, w, h; }
     [Serializable] class FileData { public Look[] looks; public Box[] boxes; }
@@ -147,7 +148,8 @@ public class OceanusEyes
                 // Decided once for the whole art pixel this texture pixel belongs to.
                 float dx = (eye.x + x) / Block * Block + Block * 0.5f - cx, dy = (eye.y + y) / Block * Block + Block * 0.5f - cy;
                 int px = eye.x - s.box.x + x, py = eye.y - s.box.y + y;
-                s.pixels[(s.box.h - 1 - py) * s.box.w + px] = dx * dx + dy * dy < r2 ? iris : white;
+                bool open = eye.show == null || eye.show.Length != eye.shape.Length || eye.show[y * eye.w + x] == '1';
+                s.pixels[(s.box.h - 1 - py) * s.box.w + px] = open && dx * dx + dy * dy < r2 ? iris : white;
             }
         s.picture.SetPixels32(s.pixels);
         s.picture.Apply();

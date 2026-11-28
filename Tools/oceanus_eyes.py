@@ -2,7 +2,8 @@
 #   - rig_face_open / rig_face_glare_open: her face with the inside of each eye cut out (the lids and
 #     eye sockets stay on this front layer);
 #   - eyes.json: for behind it, the shape of each eye (a little larger than the cut), its plain colour,
-#     and a full round iris that matches the drawn one where it shows.
+#     a full round iris that matches the drawn one where it shows, and where the iris may show: as in the
+#     drawing, a margin of the plain colour is kept between it and the lids.
 # The pale shape in each eye is the iris. The original face art is left as it is.
 # Run from the project folder (needs numpy and Pillow):  python3 Tools/oceanus_eyes.py [preview.png]
 import json, os, re, sys, uuid
@@ -13,6 +14,7 @@ OUT = 'Assets/Resources/Oceanus/'
 SEEDS = [(575, 421), (703, 421)]          # a point inside each iris, in the 1280 x 720 art
 RADII = np.arange(13.0, 18.6, 0.5)        # iris radius to try, texture pixels (2 = one drawn pixel)
 SPILL = 4                                 # how far the back layer reaches under the lids, texture pixels
+MARGIN = 1                                # drawn pixels of plain eye kept between the iris and the lids
 
 def flood(start, ok, limit):
     seen, stack = {start}, [start]
@@ -62,6 +64,12 @@ for name in ('rig_face', 'rig_face_glare'):
                     if best is None or score > best[0]: best = (score, cx, cy, r)
         score, cx, cy, r = best
 
+        # Whole drawn pixels (2 x 2) inside the opening, with MARGIN of them to spare all round.
+        whole = {(y // 2, x // 2) for y, x in opening
+                 if all(((y // 2) * 2 + j, (x // 2) * 2 + i) in opening for j in (0, 1) for i in (0, 1))}
+        clear = {(y, x) for y, x in whole if all((y + j, x + i) in whole
+                 for j in range(-MARGIN, MARGIN + 1) for i in range(-MARGIN, MARGIN + 1))}
+
         back = set(opening)
         for _ in range(SPILL):
             back |= {(y + dy, x + dx) for y, x in back for dy in (-1, 0, 1) for dx in (-1, 0, 1)}
@@ -69,6 +77,7 @@ for name in ('rig_face', 'rig_face_glare'):
         x0, y0, x1, y1 = min(xs), min(ys), max(xs) + 1, max(ys) + 1
         eyes.append(dict(x=x0, y=y0, w=x1 - x0, h=y1 - y0,
                          shape=''.join('1' if (y, x) in back else '0' for y in range(y0, y1) for x in range(x0, x1)),
+                         show=''.join('1' if (y // 2, x // 2) in clear else '0' for y in range(y0, y1) for x in range(x0, x1)),
                          cx=float(cx), cy=float(cy), r=float(r), iris=packed(pale_colour), white=packed(white)))
         for p in opening: cut[p][3] = 0
         print(name, 'opening', len(opening), 'circle r %.1f at (%.1f, %.1f), matches the drawn iris %d%%' % (r, cx, cy, score * 100))
@@ -104,7 +113,7 @@ if len(sys.argv) > 1:
                     if f[Y, X, 3] > 0: continue
                     # In whole drawing pixels (2 x 2), as OceanusEyes paints it.
                     snap = lambda v: round(v / 2) * 2
-                    on = ((X // 2 * 2 + 1 - snap(e['cx']) - snap(dx)) ** 2
+                    on = e['show'][y * e['w'] + x] == '1' and ((X // 2 * 2 + 1 - snap(e['cx']) - snap(dx)) ** 2
                           + (Y // 2 * 2 + 1 - snap(e['cy']) - snap(dy)) ** 2) < e['r'] ** 2
                     c = e['iris'] if on else e['white']
                     f[Y, X] = (c >> 16, c >> 8 & 255, c & 255, 255)

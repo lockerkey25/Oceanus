@@ -9,8 +9,8 @@ using UnityEngine.UI;
 //     Only the outermost piece left on a strand can be reached: it works loose and catches the light.
 //   - E next to a knot starts a quick time event: press the shown directions in order, in time.
 //     (Deeper knots ask for more. SPACE lets go; being hit breaks it off.)
-//   - Each freed knot hurts her: that strand lashes across the screen (OceanusHazards.Sweep), so the
-//     order you choose decides where the sweeps come from, and her creatures come thicker.
+//   - Each freed knot hurts her and her creatures come thicker. On the two side strands it also makes the
+//     strand lash across the screen (OceanusHazards.Sweep); the three running upward stay where they are.
 //   - Free them all to finish the phase.
 public class OceanusPhase1 : MonoBehaviour
 {
@@ -28,6 +28,7 @@ public class OceanusPhase1 : MonoBehaviour
     {
         public Vector2[] path;
         public float[] knots;
+        public bool lashes;                  // a freed knot on it swings the strand across the screen
         public readonly List<Knot> list = new List<Knot>();
     }
 
@@ -129,13 +130,14 @@ public class OceanusPhase1 : MonoBehaviour
         {
             path = new[] { new Vector2(255, 175), new Vector2(225, 163), new Vector2(195, 182), new Vector2(150, 204), new Vector2(118, 185),
                            new Vector2(110, 142), new Vector2(82, 112), new Vector2(42, 112), new Vector2(26, 120) },
-            knots = new[] { 0.9f, 0.45f }
+            knots = new[] { 0.9f, 0.45f },
+            lashes = true                    // only the side locks; the three running upward stay put
         };
         strands.Add(top);
         foreach (Strand left in new[] { upper, wavy })
         {
             strands.Add(left);
-            Strand right = new Strand { path = new Vector2[left.path.Length], knots = left.knots };
+            Strand right = new Strand { path = new Vector2[left.path.Length], knots = left.knots, lashes = left.lashes };
             for (int i = 0; i < left.path.Length; i++) right.path[i] = new Vector2(640f - left.path[i].x, left.path[i].y);
             strands.Add(right);
         }
@@ -163,12 +165,12 @@ public class OceanusPhase1 : MonoBehaviour
         for (int i = 0; i < 4; i++)
         {
             Texture2D t = Resources.Load<Texture2D>("Oceanus/trash_" + i);
-            if (t != null) trash.Add(Sprite.Create(t, new Rect(0, 0, t.width, t.height), new Vector2(0.5f, 0.5f), t.height / 1.0f, 0, SpriteMeshType.FullRect));
+            if (t != null) trash.Add(Sprite.Create(t, new Rect(0, 0, t.width, t.height), new Vector2(0.5f, 0.5f), t.height / 1.15f, 0, SpriteMeshType.FullRect));
         }
         // The size of one pixel of her drawing, so the wound hair is drawn as blocky as the rest.
         float artPixel = Vector2.Distance(rig.ArtToWorld(Vector2.zero, 3), rig.ArtToWorld(new Vector2(100f, 0f), 3)) / 100f;
         if (artPixel < 0.01f || artPixel > 0.1f) artPixel = 0.0297f;
-        var tangles = new[] { Tangle(11, 1f / artPixel), Tangle(23, 1f / artPixel), Tangle(37, 1f / artPixel) };
+        Color32[] drawing = Drawing();
         Sprite star = Glint(1f / artPixel);
         int n = 0;
         foreach (Strand s in strands)
@@ -182,7 +184,7 @@ public class OceanusPhase1 : MonoBehaviour
                 k.offset = n * 0.37f;
                 k.shade = Piece(k.root, piece, 43, Vector3.one * 1.04f);
                 k.trash = Piece(k.root, piece, 44, Vector3.one);
-                k.tangle = Piece(k.root, tangles[n % tangles.Length], 45, Vector3.one);
+                k.tangle = Piece(k.root, Tangle(11 + n * 13, 1f / artPixel, HairColour(drawing, k.art)), 45, Vector3.one);
                 Vector2 way = Along(s.path, s.knots[depth] + 0.06f) - Along(s.path, s.knots[depth] - 0.06f);
                 float along = Mathf.Atan2(-way.y, way.x) * Mathf.Rad2Deg;
                 if (along > 90f) along -= 180f; else if (along < -90f) along += 180f;      // either way along the strand
@@ -205,42 +207,49 @@ public class OceanusPhase1 : MonoBehaviour
         return r;
     }
 
-    // A few thin locks that cross the front of a piece of trash and sink back into her hair at both ends
-    // (outlined and coloured like the drawing; the ends break up into dots like its shading).
-    static Sprite Tangle(int seed, float pixelsPerUnit)
+    // Loose strands from the lock the piece is caught in, snagged across it: they leave the hair on one
+    // side, cross the front at a slant and sink back into it on the other, in the colour of the hair there
+    // with her dark line round them. Uneven on purpose, so they never close into a loop round the piece.
+    // (Pointing along x; BuildKnots turns it the way the strand runs.)
+    static Sprite Tangle(int seed, float pixelsPerUnit, Color32 hair)
     {
-        const int w = 76, h = 44;
+        const int w = 68, h = 44;
         var line = new Color32(23, 74, 156, 255);
-        var mid = new Color32(123, 166, 232, 255);
-        var pale = new Color32(209, 224, 250, 255);
+        Color32 light = Color32.Lerp(hair, new Color32(235, 242, 255, 255), 0.45f);
         var random = new System.Random(seed);
         float Jitter(float by) => ((float)random.NextDouble() * 2f - 1f) * by;
+        float upsideDown = random.Next(2) == 0 ? 1f : -1f;
         var px = new Color32[w * h];
-        // Left end, bend and right end of each lock, from the middle of the picture (pixels, y up).
-        float[,] locks = { { 8f, -17f, 3f }, { -9f, 9f, -4f }, { -1f, -1f, -13f }, { 3f, 19f, 9f } };
-        for (int i = 0; i < locks.GetLength(0); i++)
+        // Each strand: the heights of its four curve points (left end to right end, pixels up), and half width.
+        float[,] strands = { { 6f, 9f, -13f, -6f, 2.5f },      // the main one, slanting across the middle
+                             { -9f, -15f, -9f, -2f, 1.5f },    // a second, low down
+                             { -1f, 15f, 12f, -8f, 0.6f } };   // one fine hair thrown over the top
+        for (int i = 0; i < strands.GetLength(0); i++)
         {
-            float reach = 36f - (i == 3 ? 6f : Mathf.Abs(Jitter(5f)));
-            var a = new Vector2(-reach, locks[i, 0] + Jitter(3f));
-            var c = new Vector2(Jitter(9f), locks[i, 1] + Jitter(3f));
-            var b = new Vector2(reach, locks[i, 2] + Jitter(3f));
-            float thick = i == 3 ? 0.55f : 1.15f + Jitter(0.25f);                          // the last is one loose hair
+            float reach = i == 2 ? 19f + Jitter(3f) : 30f - Mathf.Abs(Jitter(3f));
+            var a = new Vector2(-reach, upsideDown * (strands[i, 0] + Jitter(2f)));
+            var b = new Vector2(-reach * 0.3f + Jitter(5f), upsideDown * (strands[i, 1] + Jitter(3f)));
+            var c = new Vector2(reach * 0.3f + Jitter(5f), upsideDown * (strands[i, 2] + Jitter(3f)));
+            var d = new Vector2(reach, upsideDown * (strands[i, 3] + Jitter(2f)));
+            float wide = strands[i, 4];
             for (int pass = 0; pass < 2; pass++)
                 for (int step = 0; step <= 220; step++)
                 {
                     float t = step / 220f, u = 1f - t;
-                    Vector2 p = a * (u * u) + c * (2f * u * t) + b * (t * t) + new Vector2(w * 0.5f, h * 0.5f);
+                    Vector2 p = a * (u * u * u) + b * (3f * u * u * t) + c * (3f * u * t * t) + d * (t * t * t) + new Vector2(w * 0.5f, h * 0.5f);
                     float end = Mathf.Min(t, u);
-                    float r = thick * (0.45f + 0.55f * Mathf.Sin(t * Mathf.PI)) + (pass == 0 ? 1f : 0f);
+                    // Thin where it leaves the hair, full across the piece.
+                    float r = Mathf.Max(0.5f, wide * Mathf.SmoothStep(0.15f, 1f, end / 0.38f)) + (pass == 0 ? 1f : 0f);
                     for (int y = Mathf.FloorToInt(p.y - r); y <= Mathf.CeilToInt(p.y + r); y++)
                         for (int x = Mathf.FloorToInt(p.x - r); x <= Mathf.CeilToInt(p.x + r); x++)
                         {
                             if (x < 0 || y < 0 || x >= w || y >= h) continue;
                             var off = new Vector2(x + 0.5f, y + 0.5f) - p;
                             if (off.sqrMagnitude > r * r) continue;
-                            if (end < 0.1f && ((x & 1) != 0 || (y & 1) != 0)) continue;
-                            if (end < 0.2f && ((x + y) & 1) != 0) continue;
-                            px[y * w + x] = pass == 0 ? line : off.y > 0.2f && Mathf.Abs(t - 0.45f) < 0.25f ? pale : mid;
+                            // The line gives out at the very ends, so the strand melts into the lock.
+                            if (pass == 0 && end < 0.14f && ((x + y) & 1) != 0) continue;
+                            bool lit = off.y > wide * 0.3f && end > 0.2f && ((x + y) & 1) == 0;     // dotted light, like her shading
+                            px[y * w + x] = pass == 0 ? line : lit ? light : hair;
                         }
                 }
         }
@@ -248,6 +257,47 @@ public class OceanusPhase1 : MonoBehaviour
         texture.SetPixels32(px);
         texture.Apply();
         return Sprite.Create(texture, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), pixelsPerUnit, 0, SpriteMeshType.FullRect);
+    }
+
+    // The flat drawing's pixels (640 x 360, bottom row first), or null: read back from the graphics card,
+    // since the picture isn't kept readable.
+    static Color32[] Drawing()
+    {
+        Texture2D art = Resources.Load<Texture2D>("Oceanus/oceanus_0");
+        if (art == null) return null;
+        RenderTexture copy = RenderTexture.GetTemporary(640, 360, 0, RenderTextureFormat.ARGB32);
+        RenderTexture before = RenderTexture.active;
+        Graphics.Blit(art, copy);
+        RenderTexture.active = copy;
+        Texture2D read = new Texture2D(640, 360, TextureFormat.RGBA32, false);
+        read.ReadPixels(new Rect(0, 0, 640, 360), 0, 0);
+        read.Apply();
+        RenderTexture.active = before;
+        RenderTexture.ReleaseTemporary(copy);
+        Color32[] pixels = read.GetPixels32();
+        Destroy(read);
+        return pixels;
+    }
+
+    // The colour her hair mostly is round a point of the drawing (leaving out the dark lines).
+    static Color32 HairColour(Color32[] drawing, Vector2 art)
+    {
+        var found = new Color32(123, 166, 232, 255);
+        if (drawing == null) return found;
+        var counts = new Dictionary<int, int>();
+        int most = 0;
+        for (int y = -8; y <= 8; y++)
+            for (int x = -8; x <= 8; x++)
+            {
+                int ax = Mathf.Clamp((int)art.x + x, 0, 639), ay = Mathf.Clamp((int)art.y + y, 0, 359);
+                Color32 c = drawing[(359 - ay) * 640 + ax];
+                if (c.r + c.g + c.b < 330) continue;
+                int key = c.r << 16 | c.g << 8 | c.b;
+                counts.TryGetValue(key, out int n);
+                counts[key] = ++n;
+                if (n > most) { most = n; found = new Color32(c.r, c.g, c.b, 255); }
+            }
+        return found;
     }
 
     // A small four-pointed glint.
@@ -281,14 +331,14 @@ public class OceanusPhase1 : MonoBehaviour
             k.shake = Mathf.MoveTowards(k.shake, 0f, Time.deltaTime * 3f);
             k.root.position = at + (Vector3)(Random.insideUnitCircle * 0.08f * k.shake);
             bool open = Reachable(k);
-            k.root.localScale = Vector3.one * (open ? 1f : 0.74f);
+            k.root.localScale = Vector3.one * (open ? 1f : 0.8f);
             // A loose piece rocks in the water; one deeper in is held still and in shadow.
             float rock = open ? Mathf.Sin(time * 2.1f + k.offset * 5f) * 7f : 0f;
             k.trash.transform.localRotation = Quaternion.Euler(0f, 0f, k.tilt + rock);
             k.shade.transform.localRotation = k.trash.transform.localRotation;
             k.shade.transform.localPosition = new Vector3(0.08f, -0.1f, 0f);
-            k.trash.color = Out(open ? new Color(0.93f, 0.95f, 1f, 1f) : new Color(0.46f, 0.52f, 0.82f, 1f), seen);
-            k.tangle.color = Out(open ? Color.white : new Color(0.62f, 0.7f, 0.94f, 1f), seen);
+            k.trash.color = Out(open ? new Color(0.95f, 0.96f, 1f, 1f) : new Color(0.62f, 0.68f, 0.93f, 1f), seen);
+            k.tangle.color = Out(open ? Color.white : new Color(0.86f, 0.9f, 1f, 1f), seen);
             k.shade.color = Out(new Color(0.05f, 0.09f, 0.34f, 0.55f), seen);
             // Now and then the light catches a piece that can be pulled free.
             float turn = Mathf.Repeat(time * 0.6f + k.offset, 1f);
@@ -399,7 +449,7 @@ public class OceanusPhase1 : MonoBehaviour
         UIKit.Center(title.rectTransform, new Vector2(1180f, 60f), new Vector2(0f, 185f));
         Text body = UIKit.Text("Body", face.rectTransform,
             "Trash is knotted into Oceanus's hair.\n\nPress E by a glinting piece, then follow the keys.\nOuter pieces come first.\n\n" +
-            "A freed strand lashes out. Dodge it, her creatures\nand her bubbles. Caught in a bubble? Mash SPACE.", 22, Color.white, TextAnchor.MiddleCenter, true);
+            "A freed side strand lashes out. Dodge it, her creatures\nand her bubbles. Caught in a bubble? Mash SPACE.", 22, Color.white, TextAnchor.MiddleCenter, true);
         body.lineSpacing = 1.35f;
         UIKit.Center(body.rectTransform, new Vector2(1180f, 300f), new Vector2(0f, -10f));
         ContinueIndicator.AddTo(face.rectTransform, UIKit.PixelFont());
@@ -561,7 +611,7 @@ public class OceanusPhase1 : MonoBehaviour
         StartCoroutine(Discard(k));
         rig.Anger(2f);
         rig.Tug(k.art, 3);                // the lock it was torn out of whips and settles
-        if (freed >= knots.Count) return;
+        if (freed >= knots.Count || !k.strand.lashes) return;
 
         // That strand lashes out from the side it hung on, round through the lower water.
         Vector2 pivot = rig.ArtToWorld(k.strand.path[0], 2);

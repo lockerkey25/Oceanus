@@ -314,6 +314,7 @@ public class Pred : MonoBehaviour
         FishHealth fishHealth = other.GetComponent<FishHealth>();
         if (fishHealth != null)
         {
+            if (fishHealth.invulnerable) return;    // (a cutscene)
             if (Time.time < nextBiteTime) return;   // still recovering from the last bite
             nextBiteTime = Time.time + biteCooldown;
             AudioManager.Sfx("predator_bite", 1f);

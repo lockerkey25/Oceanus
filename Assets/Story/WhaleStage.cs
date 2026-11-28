@@ -248,6 +248,7 @@ public class WhaleStage : MonoBehaviour
         dialogue.Hide();
         PauseMenu.Block(true);
         Progress.Complete(SceneFlow.Whale);
+        StoryProgress = 1f;                                  // it has carried you as far as it goes
         yield return Fade(0f, 1f, 1.8f);
         PauseMenu.Block(false);
         if (SceneFlow.CanLoad(SceneFlow.Oceanus)) SceneManager.LoadScene(SceneFlow.Oceanus);   // the screen is black

@@ -7,7 +7,9 @@ using UnityEngine.UI;
 
 // The Coral Reef's sub-goals (Resources/Quests.txt), one at a time: a single mint diamond marks where
 // the current one is, over the spot when it is on screen and at the screen edge, with a pointer, when it
-// is not. Doing it ticks it off and brings up the next. They guide; they don't block the stage.
+// is not. Doing it ticks it off and brings up the next. One already done on the way (a coral read before
+// it was asked for) is skipped, so the marker always leads somewhere new. They guide; they don't block
+// the stage.
 public class ReefQuests : MonoBehaviour
 {
     static readonly Color Mint = new Color(0.55f, 0.97f, 0.86f, 1f);
@@ -16,22 +18,29 @@ public class ReefQuests : MonoBehaviour
     readonly List<Goal> goals = new List<Goal>();
     int at;
     bool between;
+    int asked = -1;                       // the goal the player has been shown
     PlayerMovement fish;
     ReefCoralGuide guide;
     Camera cam;
     RectTransform canvas, marker, diamond, pointer;
     CanvasGroup group;
     Text words;
+    // What has been done this session (kept through TRY AGAIN; a new game starts over).
+    static readonly HashSet<string> read = new HashSet<string>();
+    static bool hidden;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void Hook()
     {
+        read.Clear();
+        hidden = false;
         SceneManager.sceneLoaded -= OnSceneLoaded;
         SceneManager.sceneLoaded += OnSceneLoaded;
     }
 
     static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
+        if (SceneFlow.IsMainMenu(scene.name)) { read.Clear(); hidden = false; }
         if (scene.name != SceneFlow.Game || SceneFlow.Endless) return;
         new GameObject("Reef Quests").AddComponent<ReefQuests>();
     }
@@ -83,8 +92,12 @@ public class ReefQuests : MonoBehaviour
         o.effectDistance = new Vector2(2f, -2f);
     }
 
+    static bool AlreadyDone(Goal g) =>
+        (g.what == "read" && (g.arg == "any" ? read.Count > 0 : read.Contains(g.arg))) || (g.what == "hide" && hidden);
+
     void OnRead(string kind)
     {
+        read.Add(kind);
         if (!between && at < goals.Count && goals[at].what == "read" && (goals[at].arg == "any" || goals[at].arg == kind))
             StartCoroutine(Done());
     }
@@ -128,7 +141,11 @@ public class ReefQuests : MonoBehaviour
 
     void Update()
     {
-        if (group == null || at >= goals.Count) { if (group != null) group.alpha = 0f; return; }
+        if (group == null) return;
+        if (ShelterZones.Contains(fish.transform.position) && fish.inputEnabled) hidden = true;
+        // Past anything done before it was ever asked for (without fuss: it is done).
+        while (!between && at < goals.Count && at != asked && AlreadyDone(goals[at])) { at++; group.alpha = 0f; }
+        if (at >= goals.Count) { group.alpha = 0f; return; }
         bool playing = fish.inputEnabled && !fish.IsDead && Time.timeScale > 0f;
         group.alpha = Mathf.MoveTowards(group.alpha, playing ? 1f : 0f, 4f * Time.unscaledDeltaTime);
         if (!playing) return;
@@ -137,6 +154,7 @@ public class ReefQuests : MonoBehaviour
         Vector2 here = fish.transform.position;
         if (!between)
         {
+            asked = at;
             words.text = g.words;
             if ((g.what == "hide" && ShelterZones.Contains(here)) || (g.what == "reach" && Vector2.Distance(here, spot) < 4f))
                 StartCoroutine(Done());

@@ -239,8 +239,9 @@ public class SeaweedKeeper : MonoBehaviour
         }
     }
 
+    // (Not the outline copies of one: swaying those on their own pulled the outline away from its plant.)
     static bool IsSeaweed(SpriteRenderer sr) =>
-        sr != null && sr.sprite != null && sr.sprite.name.ToLowerInvariant().Contains("seaweed") &&
+        sr != null && sr.sprite != null && sr.name != "Outline" && sr.sprite.name.ToLowerInvariant().Contains("seaweed") &&
         sr.GetComponentInParent<SeaweedSway>() == null;
 
     static void Take(GameObject go, SpriteRenderer sr, bool reefStart)

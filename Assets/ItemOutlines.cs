@@ -10,6 +10,7 @@ using UnityEngine.SceneManagement;
 // while a tutorial FlashHighlight is blinking the item, and work for anything spawned later.
 // ItemOutlines.Track(obj, colour) outlines any other object, e.g. the spiky floor corals.
 // Not in any scene: it builds itself when the chase or the Reef loads.
+[DefaultExecutionOrder(500)]   // copies each item after anything that reshapes it this frame (SeaweedSway)
 public class ItemOutlines : MonoBehaviour
 {
     [Header("Look")]
@@ -89,7 +90,7 @@ public class ItemOutlines : MonoBehaviour
         if (instance == this) instance = null;
     }
 
-    void Update()
+    void LateUpdate()
     {
         float now = Time.unscaledTime;
         if (now >= nextScan)

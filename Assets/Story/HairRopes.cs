@@ -49,6 +49,7 @@ public class HairRopes
         public Rope parent;
         public int fork;                             // the parent's joint this one grows from
         public float phase;
+        public float tuned;                          // the length its motion is set for: what can be seen of it
         public Vector2[] rest, now, drawn;
         public float[] along, free, angle, speed, cos, sin;
         public Vector2[] points;                     // the mesh at rest
@@ -140,6 +141,10 @@ public class HairRopes
         r.along = new float[n]; r.free = new float[n]; r.angle = new float[n]; r.speed = new float[n];
         r.cos = new float[n]; r.sin = new float[n];
         for (int i = 1; i < n; i++) r.along[i] = r.along[i - 1] + Vector2.Distance(r.rest[i - 1], r.rest[i]);
+        // The chain's last stretch runs on out of sight (so the end never swings into view). The motion is
+        // paced by the part before it plus a little, as if the lock stopped just past the screen edge.
+        float beyond = path.Count > 1 ? Vector2.Distance(path[path.Count - 2], path[path.Count - 1]) : 0f;
+        r.tuned = Mathf.Max(Joint, r.along[n - 1] - Mathf.Max(0f, beyond - 80f));
         bool branch = !string.IsNullOrEmpty(d.parent);
         for (int i = 0; i < n; i++)
         {
@@ -169,7 +174,7 @@ public class HairRopes
             grid[v] = new Vector2(d.verts[v * 2], d.verts[v * 2 + 1]);
             Vector2 p = new Vector2((d.x + grid[v].x) * 0.5f, (d.y + d.h - grid[v].y) * 0.5f);
             r.points[v] = p;
-            r.end[v] = Smooth(r.along[n - 1] - 150f, r.along[n - 1] - 40f, r.along[Nearest(r.rest, p)]);
+            r.end[v] = Smooth(r.along[n - 1] - 60f, r.along[n - 1] - 10f, r.along[Nearest(r.rest, p)]);   // out of sight
             float fx = (p.x - Face.x) / 62f, fy = (p.y - Face.y) / 78f;
             r.bulge[v] = d.depth >= 2 ? Mathf.Exp(-(fx * fx + fy * fy)) : 0f;
         }
@@ -328,7 +333,7 @@ public class HairRopes
         for (int i = 1; i < n; i++)
         {
             Vector2 along = (r.rest[i] - r.rest[i - 1]).normalized;
-            float s = r.along[i], tip = i / (float)(n - 1);
+            float s = r.along[i], tip = Mathf.Min(1f, s / r.tuned);
             float push = m.sway * Mathf.Sin(t * 1.2f - s * 0.007f + r.phase)
                        + m.curl * Mathf.Sin(t * 2.3f - s * 0.027f + r.phase * 1.7f) * (0.45f + 0.55f * tip)
                        + m.current * (along.x * current.y - along.y * current.x);
@@ -356,7 +361,7 @@ public class HairRopes
         for (int i = 0; i < n; i++)
         {
             // A swept lock turns from its roots, the tip trailing behind like a whip.
-            float quick = Mathf.Lerp(22f, 9f, i / (float)(n - 1));
+            float quick = Mathf.Lerp(22f, 9f, r.along[i] / r.tuned);
             r.swung[i] = Mathf.Lerp(r.swung[i], r.swingTo, 1f - Mathf.Exp(-quick * pose.dt));
         }
         for (int i = 1; i < n; i++)
@@ -437,7 +442,9 @@ public class HairRopes
         {
             get
             {
-                Vector2 d = rope.rest[rope.rest.Length * 2 / 3] - rope.rest[0];
+                int j = 0;
+                while (j < rope.rest.Length - 1 && rope.along[j] < rope.tuned * 0.66f) j++;
+                Vector2 d = rope.rest[j] - rope.rest[0];
                 return Mathf.Atan2(-d.y, d.x) * Mathf.Rad2Deg;
             }
         }

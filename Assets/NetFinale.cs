@@ -3,16 +3,24 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
-// The end of the Reef (story): after the fish has explored far enough, a fishing net drops over the
-// screen and hauls it away. The Reef can't be won; this is how the fish moves on.
+// The end of the Reef (story): after the fish has explored far enough, a fishing net comes down and
+// closes round it, hauls it up to the surface, and a seabird dives and takes it. The camera climbs away
+// with the bird and walks straight into the Overfishing stage (StageHandover): no cut. The Reef can't be
+// won; this is how the fish moves on.
 //   - "Far enough" is distance swum (Distance To Net), not time, so a slow explorer isn't punished.
-//   - The net art is Resources/Net/net.png if it exists (use a PNG with a transparent background),
-//     otherwise a pixel net is drawn in code, so it works with no art.
-//   - Ending is a placeholder cutscene: black, a line of text, then the Overfishing (bird) stage, or the
-//     main menu if that scene isn't in Build Settings. The Reef is marked complete (Reef ENDLESS unlocks).
+//   - In World (default): the net (TrawlNet) and the bird are in the sea like everything else.
+//   - In World off: the older ending, a net across the screen, then black and a placeholder card. Its net
+//     art is Resources/Net/net.png if it exists, otherwise drawn in code.
+//   - The Reef is marked complete (Reef ENDLESS unlocks). Without the bird scene in Build Settings it
+//     goes to the main menu.
 // Not in any scene: it builds itself when the Reef loads (story mode only, not Endless).
 public class NetFinale : MonoBehaviour
 {
+    [Header("How it plays")]
+    [Tooltip("The net and bird in the sea, flowing into the bird stage. Off = the net across the screen and a cutscene card.")]
+    public bool inWorld = true;
+    [Tooltip("The line shown as the bird climbs away (empty = none).")]
+    [TextArea] public string caption = "To the main character's surprise, he turns into a bird.";
     [Header("When")]
     [Tooltip("How far the fish has to swim in total (world units) before the net comes. Dashes count too.")]
     public float distanceToNet = 140f;
@@ -25,8 +33,15 @@ public class NetFinale : MonoBehaviour
     public Vector2 tiling = new Vector2(6f, 3.75f);
     [Header("Ending")]
     public string endTitle = "[cutscene placeholder]";
-    [TextArea] public string endText = "A fishing net closes around the fish and hauls it up, out of the sea.";
+    [TextArea] public string endText = "A fishing net closes around the fish, and a seabird swoops down on it.";
     [TextArea] public string endText2 = "To the main character's surprise, he turns into a bird.";
+    [Header("The bird")]
+    [Tooltip("Once the struggle is lost, a seabird swoops down and eats the netted fish. Off = the net hauls it away.")]
+    public bool birdEats = true;
+    [Tooltip("Seconds the whole swoop takes.")]
+    public float swoopSeconds = 2.1f;
+    [Tooltip("How wide the bird is drawn (reference pixels, 1920 wide).")]
+    public float birdSize = 440f;
     [Header("Struggle (looks breakable, isn't)")]
     [Tooltip("Seconds of the PRESS SPACE struggle before the net hauls the fish away anyway.")]
     public float struggleSeconds = 3.5f;
@@ -105,8 +120,11 @@ public class NetFinale : MonoBehaviour
             decay.StopAllCoroutines();
             decay.enabled = false;
         }
-        BuildUi();
         FishHealth health = player.GetComponent<FishHealth>();
+        if (health != null) health.invulnerable = true;     // a predator mustn't end the ending
+        Sprite[] seabird = inWorld ? BirdFrames() : null;
+        if (seabird != null && Camera.main != null) { yield return InTheSea(health, seabird); yield break; }
+        BuildUi();
         AudioManager.Sfx("chase_start", 0.9f, 0f);
         AudioManager.Sfx("splash_in", 0.8f, 0.04f);
 
@@ -161,13 +179,29 @@ public class NetFinale : MonoBehaviour
         float haulStart = Time.time;
         player.constrainPosition = pos => heldAt + Vector2.up * 1.4f * (Time.time - haulStart);
 
-        // The net shudders, then everything fades to black.
-        for (float t = 0f; t < 1.8f; t += Time.deltaTime)
+        Sprite[] bird = birdEats ? BirdFrames() : null;
+        if (bird != null)
         {
-            float k = t / 1.8f;
-            netRect.anchoredPosition = new Vector2(Mathf.Sin(t * 30f) * 8f * (1f - k), Mathf.Lerp(0f, 160f, k * k));
-            black.color = new Color(0f, 0f, 0f, Mathf.Clamp01((k - 0.25f) / 0.75f));
-            yield return null;
+            // ...the net holds, and a bird comes down for it.
+            heldAt = player.transform.position;
+            player.constrainPosition = pos => heldAt;
+            yield return Swoop(bird);
+            for (float t = 0f; t < 0.9f; t += Time.deltaTime)
+            {
+                black.color = new Color(0f, 0f, 0f, t / 0.9f);
+                yield return null;
+            }
+        }
+        else
+        {
+            // The net shudders, then everything fades to black.
+            for (float t = 0f; t < 1.8f; t += Time.deltaTime)
+            {
+                float k = t / 1.8f;
+                netRect.anchoredPosition = new Vector2(Mathf.Sin(t * 30f) * 8f * (1f - k), Mathf.Lerp(0f, 160f, k * k));
+                black.color = new Color(0f, 0f, 0f, Mathf.Clamp01((k - 0.25f) / 0.75f));
+                yield return null;
+            }
         }
         black.color = Color.black;
 
@@ -209,6 +243,324 @@ public class NetFinale : MonoBehaviour
             SceneFlow.LoadMainMenu();
         }
     }
+
+    // ------------------------------------------------------------------ the ending, in the sea
+    // Where the bird stage starts: the view's half height, and how the bird and the water sit in it.
+    const float BirdView = 5f, BirdBack = 4.2f, WaterBelow = 1.9f, FlightAbove = 3.6f;
+
+    // The rest of the Reef's screen furniture steps aside.
+    void Quiet()
+    {
+        foreach (PredatorWarning w in FindObjectsByType<PredatorWarning>()) w.circleOpacity = w.chasingOpacity = w.maxVignette = 0f;
+        foreach (ReefTutorial t in FindObjectsByType<ReefTutorial>()) { t.StopAllCoroutines(); t.enabled = false; }
+        foreach (ReefCoralGuide g in FindObjectsByType<ReefCoralGuide>()) g.gameObject.SetActive(false);
+        foreach (ReefQuests q in FindObjectsByType<ReefQuests>()) Destroy(q.gameObject);
+        foreach (CanisterGoal g in FindObjectsByType<CanisterGoal>()) Destroy(g.gameObject);
+        foreach (Canvas c in FindObjectsByType<Canvas>())
+            if (c.isRootCanvas && c.name != "Net Struggle Canvas") c.enabled = false;
+        Time.timeScale = 1f;
+    }
+
+    IEnumerator InTheSea(FishHealth health, Sprite[] frames)
+    {
+        Camera cam = Camera.main;
+        WaterSurface water = WaterSurface.Active;
+        float surface = water != null ? water.restY : player.waterLevelY;
+        Quiet();
+        TrawlNet net = TrawlNet.Create();
+        AudioManager.Sfx("chase_start", 0.9f, 0f);
+
+        // 1. Down it comes, open, and closes round the fish.
+        Vector2 held = player.transform.position;
+        bool caught = false;
+        // What steers the camera lets go once the fish is caught: the ending moves it itself.
+        CameraFollow follow = cam.GetComponent<CameraFollow>();
+        var brain = cam.GetComponent<Unity.Cinemachine.CinemachineBrain>();
+        float drop = Mathf.Max(1f, dropSeconds * 0.75f);
+        Vector2 hold = held;
+        for (float t = 0f; t < drop; t += Time.deltaTime)
+        {
+            float k = t / drop;
+            if (!caught) held = player.transform.position;
+            float fall = 1f - (1f - k / 0.8f) * (1f - k / 0.8f);
+            Vector2 at = held + new Vector2(0f, 9f * (1f - Mathf.Clamp01(fall)));
+            net.Shape(at, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.62f, 1f, k)), 0f, at.y + 14f, 1f);
+            if (!caught && k > 0.68f)
+            {   // caught: the fish can't act any more
+                caught = true;
+                player.inputEnabled = false;
+                if (health != null) health.decayOverTime = false;
+                hold = held;
+                player.constrainPosition = pos => hold;
+                if (follow != null) follow.enabled = false;
+                if (brain != null) brain.enabled = false;
+            }
+            yield return null;
+        }
+        AudioManager.Sfx("predator_bite", 0.8f, 0f);
+
+        // 2. The struggle: the SPACE keycap and bar of the small nets make it look breakable. It isn't.
+        float punch = 0f; int presses = 0;
+        NetStruggleUI.ShowCustom(player.transform, () => 0.9f * presses / Mathf.Max(1f, struggleMaxPresses), 410);
+        for (float t = 0f; t < struggleSeconds && presses < struggleMaxPresses; t += Time.deltaTime)
+        {
+            var kb = UnityEngine.InputSystem.Keyboard.current;
+            if (kb != null && kb.spaceKey.wasPressedThisFrame)
+            {
+                presses++;
+                punch = 1f;
+                NetStruggleUI.Pulse();
+                AudioManager.Sfx("ui_hover", 0.55f, 0.15f);
+                AudioManager.Sfx(presses % 2 == 0 ? "splash_in" : "splash_out", 0.45f, 0.12f, 0.05f);
+            }
+            punch = Mathf.MoveTowards(punch, 0f, Time.deltaTime * 4f);
+            hold = held + new Vector2(Mathf.Sin(t * 31f) * 0.22f * punch, Mathf.Sin(t * 23f) * 0.14f * punch);
+            net.Shape(held, 1f, punch, held.y + 14f, 1f);
+            yield return null;
+        }
+        NetStruggleUI.HideCustom();
+        AudioManager.FadeOutMusic(3f, false);
+
+        // 3. Hauled up to the surface, the view widening to take in the sky. (It is drawn along sideways if
+        // need be, so the sea doesn't run out where the bird is going to take the view.)
+        float aspect = cam.aspect;
+        GameObject boundsObject = GameObject.Find("CameraBounds");
+        Collider2D map = boundsObject != null ? boundsObject.GetComponent<Collider2D>() : null;
+        float mapLeft = map != null ? map.bounds.min.x : water != null ? water.left : held.x - 100f;
+        float mapRight = map != null ? map.bounds.max.x : water != null ? water.right : held.x + 100f;
+        float leftMost = mapLeft + 0.5f + BirdView * aspect;
+        float rightMost = mapRight - 0.5f - BirdView * aspect - 6.6f;
+        var top = new Vector2(Mathf.Clamp(held.x - 1f, Mathf.Min(leftMost, rightMost), rightMost), surface + 0.25f);
+        var arrive = new Vector3(top.x, surface + WaterBelow, cam.transform.position.z);
+        Vector3 viewFrom = cam.transform.position;
+        float sizeFrom = cam.orthographicSize;
+        float haul = Mathf.Clamp(Vector2.Distance(held, top) / 3.6f, 2.4f, 4.8f);
+        bool broke = false;
+        AudioManager.Sfx("net_break", 0.35f, 0.02f);               // the ropes take the strain
+        for (float t = 0f; t < haul; t += Time.deltaTime)
+        {
+            float k = Mathf.SmoothStep(0f, 1f, t / haul);
+            hold = Vector2.Lerp(held, top, k) + new Vector2(Mathf.Sin(t * 3.4f) * 0.18f * (1f - k), 0f);
+            net.Shape(hold, 1f, 0.12f, surface + 18f, 1f);
+            // The view stays with the catch, and settles where the bird will come.
+            float v = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / haul * 1.15f));
+            cam.transform.position = Vector3.Lerp(viewFrom, arrive, v);
+            cam.orthographicSize = Mathf.Lerp(sizeFrom, BirdView, v);
+            if (!broke && hold.y > surface - 1.1f)
+            {   // the mouth of the net breaks the surface
+                broke = true;
+                if (water != null) water.Splash(hold.x, 2.5f, 1.6f);
+                WaterSurface.RaiseCrossed(new Vector2(hold.x, surface), new Vector2(0f, 4f), 0.7f, false, true);
+                AudioManager.Sfx("splash_out", 0.9f, 0.03f);
+            }
+            yield return null;
+        }
+        cam.transform.position = arrive;
+        cam.orthographicSize = BirdView;
+
+        // 4. The bird: dives from up on the left, takes the fish, climbs away.
+        SpriteRenderer bird = LitSprites.Apply(new GameObject("Seabird").AddComponent<SpriteRenderer>());
+        bird.sortingLayerName = "Default";
+        bird.sortingOrder = 40;
+        bird.sprite = frames[3];
+        Vector2 half = frames[3].bounds.extents;
+        var beak = new Vector2(half.x * 0.78f, -half.y * 0.1f);
+        Vector2 meet = top + new Vector2(0f, 0.15f) - beak;
+        var start = new Vector2(arrive.x - BirdView * aspect - 1.5f, surface + 6.2f);
+        var cruise = new Vector2(top.x + 2.4f, surface + FlightAbove);
+        var leave = new Vector3(cruise.x + BirdBack, arrive.y, arrive.z);
+        bird.transform.position = start;
+        AudioManager.Sfx("predator_alert", 0.45f, 0.02f);
+
+        const float dive = 1.25f;
+        Vector2 last = start;
+        for (float t = 0f; t < dive; t += Time.deltaTime)
+        {
+            float u = t / dive;
+            u = u * u * (1.6f - 0.6f * u);                          // gathering speed
+            Vector2 at = Bezier(start, new Vector2(meet.x - 3.4f, meet.y - 0.1f), meet, u);
+            Fly(bird, frames, 3, at, ref last, -50f, 20f);
+            hold = top + new Vector2(Mathf.Sin(t * 9f) * 0.07f, 0f);
+            net.Shape(hold, 1f, 0.2f, surface + 18f, 1f);
+            yield return null;
+        }
+
+        // The grab: the net bursts open, and the fish goes with the bird.
+        bird.transform.position = meet;
+        SpriteRenderer fish = player.GetComponentInChildren<SpriteRenderer>();
+        SpriteRenderer carried = null;
+        if (fish != null && fish.sprite != null)
+        {
+            carried = LitSprites.Apply(new GameObject("Caught Fish").AddComponent<SpriteRenderer>());
+            carried.sprite = fish.sprite;
+            carried.flipX = fish.flipX;
+            carried.sortingLayerName = "Default";
+            carried.sortingOrder = 41;
+            carried.transform.SetParent(bird.transform, false);
+            carried.transform.localPosition = beak;
+            carried.transform.localRotation = Quaternion.Euler(0f, 0f, -55f);
+            carried.transform.localScale = fish.transform.lossyScale * 0.85f;
+        }
+        foreach (SpriteRenderer r in player.GetComponentsInChildren<SpriteRenderer>()) r.enabled = false;
+        AudioManager.Sfx("shark_chomp", 0.5f, 0.03f);
+        AudioManager.Sfx("splash_in", 0.9f, 0.04f);
+        if (water != null) water.Splash(top.x, -3f, 1.2f);
+        WaterSurface.RaiseCrossed(new Vector2(top.x, surface), new Vector2(0f, -5f), 0.7f, true, true);
+        NetFX.RopeBurst(top, new Color(0.84f, 0.68f, 0.42f, 1f), 22, 1.2f);
+        for (float t = 0f; t < 0.28f; t += Time.deltaTime)      // a tug
+        {
+            bird.transform.position = meet + new Vector2(Mathf.Sin(t * 55f) * 0.09f, Mathf.Cos(t * 43f) * 0.06f);
+            net.Shape(top, 1f - t, 1f, surface + 18f, 1f);
+            yield return null;
+        }
+
+        Canvas screen = UIKit.NewCanvas("Net Finale", 400, transform);
+        screen.pixelPerfect = false;
+        Text words = string.IsNullOrEmpty(caption) ? null : StageHandover.Caption(screen.transform, caption);
+        if (words != null) words.color = Color.clear;
+
+        const float climb = 2.5f;
+        last = meet;
+        bool gulped = false;
+        for (float t = 0f; t < climb + 1.1f; t += Time.deltaTime)
+        {
+            float u = Mathf.SmoothStep(0f, 1f, t / climb);
+            // Up and away, then level flight, bobbing as it will in the next stage.
+            Vector2 at = t < climb ? Bezier(meet, new Vector2(meet.x + 1.9f, meet.y + 0.1f), cruise, u) : cruise;
+            at.y += Mathf.Sin(Time.time * 2.2f) * 0.12f * u;
+            Fly(bird, frames, (int)(Time.time / 0.1f) % frames.Length, at, ref last, -12f, 35f * Mathf.Clamp01((1f - u) * 2f));
+            if (carried != null)
+            {   // tossed back and swallowed
+                float gulp = Mathf.InverseLerp(0.35f, 0.9f, t);
+                carried.transform.localPosition = Vector2.Lerp(beak, beak * 0.55f, gulp);
+                carried.transform.localScale *= 1f - Mathf.Clamp01(Time.deltaTime * 6f * (gulp > 0f ? 1f : 0f));
+                if (!gulped && gulp > 0.6f) { gulped = true; AudioManager.SfxRandom(0.8f, "eat_food_1", "eat_food_2"); }
+                if (gulp >= 1f) { Destroy(carried.gameObject); carried = null; }
+            }
+            if (net != null)
+            {   // the torn net falls back into the sea
+                float fall = t / 1.4f;
+                net.Shape(top + new Vector2(0f, -2.4f * fall * fall), Mathf.Clamp01(0.7f - fall), 0.3f * (1f - fall), surface + 18f, Mathf.Clamp01(1f - fall));
+                if (fall >= 1f) { Destroy(net.gameObject); net = null; }
+            }
+            cam.transform.position = Vector3.Lerp(arrive, leave, Mathf.SmoothStep(0f, 1f, t / (climb + 0.4f)));
+            if (words != null) words.color = new Color(1f, 1f, 1f, Mathf.Clamp01((t - 0.9f) / 0.7f));
+            yield return null;
+        }
+
+        // 5. On, into the next stage, which opens on this same view.
+        Progress.Complete(SceneFlow.Game);   // unlocks Reef ENDLESS
+        Time.timeScale = 1f;
+        PauseMenu.Block(false);
+        if (SceneFlow.CanLoad(SceneFlow.Bird))
+        {
+            if (words != null) words.enabled = false;            // the hand-over carries the line on
+            StageHandover.Go(SceneFlow.Bird, cam, caption);
+        }
+        else
+        {
+            Debug.LogError("NetFinale: the Overfishing (bird) scene isn't in Build Settings, going to the menu instead.");
+            SceneFlow.LoadMainMenu();
+        }
+    }
+
+    // Puts the bird there, showing this frame, leaning the way it is moving (between these angles).
+    static void Fly(SpriteRenderer bird, Sprite[] frames, int frame, Vector2 at, ref Vector2 last, float lowest, float highest)
+    {
+        Vector2 way = at - last;
+        last = at;
+        bird.transform.position = at;
+        bird.sprite = frames[Mathf.Clamp(frame, 0, frames.Length - 1)];
+        float tilt = way.sqrMagnitude > 0.00001f ? Mathf.Clamp(Mathf.Atan2(way.y, way.x) * Mathf.Rad2Deg, lowest, highest) : 0f;
+        bird.transform.rotation = Quaternion.Slerp(bird.transform.rotation, Quaternion.Euler(0f, 0f, tilt), 1f - Mathf.Exp(-10f * Time.deltaTime));
+    }
+
+    static Sprite[] BirdFrames()
+    {
+        var frames = new Sprite[7];
+        for (int i = 0; i < frames.Length; i++)
+        {
+            Sprite[] found = Resources.LoadAll<Sprite>("Bird/bird_" + i);
+            if (found.Length == 0) return null;
+            frames[i] = found[0];
+        }
+        return frames;
+    }
+
+    // The bird dives in from above on the left, snatches the fish where it is held, gulps it and climbs away
+    // to the right. Drawn on the finale's own screen layer, so it passes in front of the net.
+    IEnumerator Swoop(Sprite[] frames)
+    {
+        Image bird = UIKit.Image("Bird", canvas.transform, Color.white);
+        bird.sprite = frames[3];
+        RectTransform rect = bird.rectTransform;
+        rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
+        rect.sizeDelta = new Vector2(birdSize, birdSize * frames[3].rect.height / frames[3].rect.width);
+        black.transform.SetAsLastSibling();
+
+        Camera cam = Camera.main;
+        RectTransform screen = (RectTransform)canvas.transform;
+        Vector2 half = screen.rect.size * 0.5f;
+        Vector2 fish = Vector2.zero;
+        if (cam != null)
+        {
+            Vector2 onScreen = cam.WorldToScreenPoint(player.transform.position);
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(screen, onScreen, null, out fish);
+        }
+        // The beak, from the bird's middle, as a share of its size.
+        var beak = new Vector2(0.43f * rect.sizeDelta.x, -0.14f * rect.sizeDelta.y);
+        Vector2 meet = fish - beak;
+        Vector2 from = new Vector2(Mathf.Min(meet.x - 760f, -half.x - birdSize), half.y + birdSize * 0.6f);
+        Vector2 to = new Vector2(Mathf.Max(meet.x + 900f, half.x + birdSize), half.y + birdSize * 0.8f);
+
+        AudioManager.Sfx("predator_alert", 0.5f, 0.02f);
+        const float grab = 0.5f;                           // the share of the swoop at which it takes the fish
+        bool taken = false;
+        Vector2 last = from;
+        for (float t = 0f; t < swoopSeconds; t += Time.deltaTime)
+        {
+            float k = t / swoopSeconds;
+            Vector2 at;
+            if (k < grab)
+            {   // down: faster and faster, levelling out onto the fish
+                float u = k / grab; u *= u;
+                at = Bezier(from, new Vector2(meet.x - 340f, meet.y - 60f), meet, u);
+            }
+            else
+            {   // a moment's tug, then up and away
+                float u = Mathf.Clamp01((k - grab - 0.08f) / (1f - grab - 0.08f)); u *= u;
+                at = Bezier(meet, new Vector2(meet.x + 380f, meet.y - 40f), to, u);
+                if (u <= 0f) at += new Vector2(Mathf.Sin(t * 60f) * 12f, Mathf.Cos(t * 47f) * 9f);
+            }
+            Vector2 way = at - last;
+            last = at;
+            rect.anchoredPosition = at;
+            float tilt = way.sqrMagnitude > 1f ? Mathf.Clamp(Mathf.Atan2(way.y, way.x) * Mathf.Rad2Deg, -45f, 35f) : 0f;
+            rect.localRotation = Quaternion.Slerp(rect.localRotation, Quaternion.Euler(0f, 0f, tilt), 1f - Mathf.Exp(-14f * Time.deltaTime));
+            bird.sprite = k < grab + 0.08f ? frames[3] : frames[(int)(t / 0.09f) % frames.Length];     // wings back to dive, then beating
+
+            if (!taken && k >= grab)
+            {
+                taken = true;
+                foreach (SpriteRenderer r in player.GetComponentsInChildren<SpriteRenderer>()) r.enabled = false;
+                AudioManager.Sfx("shark_chomp", 0.7f, 0.03f);
+                AudioManager.Sfx("splash_in", 0.9f, 0.04f);
+                HurtFlash.Play();
+                if (cam != null) NetFX.RopeBurst(player.transform.position, new Color(0.92f, 0.97f, 1f, 1f), 26, 1f);
+            }
+            if (taken)
+            {
+                float shake = Mathf.Clamp01(1f - (k - grab) * 4f);
+                netRect.anchoredPosition = new Vector2(Mathf.Sin(t * 50f) * 30f * shake, Mathf.Cos(t * 41f) * 20f * shake);
+            }
+            yield return null;
+        }
+        AudioManager.Sfx("splash_out", 0.7f, 0.04f);
+        Destroy(bird.gameObject);
+    }
+
+    static Vector2 Bezier(Vector2 a, Vector2 b, Vector2 c, float t) =>
+        a * ((1f - t) * (1f - t)) + b * (2f * (1f - t) * t) + c * (t * t);
 
     void BuildUi()
     {

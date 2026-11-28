@@ -257,6 +257,30 @@ public class ChaseShark : MonoBehaviour
         UpdateDanger();
         CheckBite();
         TearNets();
+        SmashThings();
+    }
+
+    // ------------------------------------------------------------------ smashing
+
+    [Header("Smashing")]
+    [Tooltip("Everything else the shark swims into breaks too: seaweed, trash, sand mounds, coral on the floor.")]
+    public bool smashesThings = true;
+    [Tooltip("Half the height of the part of it that breaks things (world units).")]
+    public float smashHalfHeight = 0.7f;
+    [Tooltip("The sound of something breaking (a name in Resources/SFX).")]
+    public string smashSound = "net_shark_break";
+    [Range(0f, 1f)] public float smashVolume = 0.7f;
+
+    void SmashThings()
+    {
+        if (!smashesThings || level == null || mode == Mode.Hidden) return;
+        Vector2 mouth = MouthWorld;
+        float left = chaseCamera.Left - 1f;
+        if (mouth.x < left) return;                        // not on screen yet
+        Rect body = Rect.MinMaxRect(left, mouth.y - smashHalfHeight, mouth.x + 0.15f, mouth.y + smashHalfHeight);
+        if (level.Smash(body, mouth) == 0) return;
+        AudioManager.Sfx(smashSound, smashVolume, 0.08f, 0.18f);
+        if (mode == Mode.Cruise && !mouthOpen) Chomp(0.15f);
     }
 
     // ------------------------------------------------------------------ nets

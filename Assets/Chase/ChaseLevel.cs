@@ -810,6 +810,36 @@ public class ChaseLevel : MonoBehaviour
         return -sr.sprite.bounds.min.y * Mathf.Abs(sr.transform.lossyScale.y);
     }
 
+    // ------------------------------------------------------------------ smashing
+    // Breaks whatever stands inside this part of the water: seaweed, trash, sand mounds, coral decor.
+    // (Nets are the shark's own business: NetTrap.Tear.) Returns how many broke.
+    public int Smash(Rect area, Vector2 blow)
+    {
+        int broken = 0;
+        for (int i = spawned.Count - 1; i >= 0; i--)
+        {
+            Transform t = spawned[i];
+            if (t == null || t.GetComponent<NetTrap>() != null) continue;
+            SpriteRenderer[] parts = t.GetComponentsInChildren<SpriteRenderer>();
+            bool hit = false;
+            foreach (SpriteRenderer r in parts)
+            {
+                if (!r.enabled || r.name == "Outline") continue;
+                Bounds b = r.bounds;
+                Vector3 half = b.extents * 0.7f;           // the picture itself, not its empty corners
+                if (b.center.x - half.x < area.xMax && b.center.x + half.x > area.xMin &&
+                    b.center.y - half.y < area.yMax && b.center.y + half.y > area.yMin) { hit = true; break; }
+            }
+            if (!hit) continue;
+            foreach (SpriteRenderer r in parts) if (r.name != "Outline") ShatterFX.Burst(r, blow);
+            spawned.RemoveAt(i);
+            t.gameObject.SetActive(false);                 // gone at once (it can't be eaten now)
+            Destroy(t.gameObject);
+            broken++;
+        }
+        return broken;
+    }
+
     // ------------------------------------------------------------------ cleanup
 
     void Cleanup()

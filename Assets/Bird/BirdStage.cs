@@ -41,6 +41,31 @@ public class BirdStage : MonoBehaviour
     [Tooltip("Endless: how quickly coverage approaches the cap (metres).")]
     public float endlessHalf = 500f;
     [Range(0.5f, 1f)] public float endCoverage = 0.97f;
+    [Header("Ending: time swipes (story)")]
+    [Tooltip("The flight you control ends with the sea only partly in oil. Then, as a cutscene, days and nights " +
+             "swipe past: each leaves more oil, with a little flying in between, until there is no clean water left. " +
+             "Then you have the bird again, over a sea with nothing to eat. Off: the sea fills as you fly.")]
+    public bool timeSkips = true;
+    [Tooltip("Share of the sea in oil when the flight you control ends.")]
+    [Range(0.3f, 0.75f)] public float flownOil = 0.5f;
+    [Tooltip("How many swipes bring the rest.")]
+    public int swipes = 3;
+    [Tooltip("Seconds one swipe takes (night, then morning), and the flying seen between swipes.")]
+    public float swipeSeconds = 1.7f;
+    public float flyBetween = 2f;
+    [Tooltip("Metres to the canister covered by all the swipes together (the journey's distance; see JourneyHud).")]
+    public float skipMetres = 7400f;
+    [Tooltip("Seconds after you get the bird back before the oiled sea starts to starve it.")]
+    public float drainDelay = 1.2f;
+    float swipedOil, skippedMetres, drainFrom;
+    bool swiped;
+    public bool Skipping { get; private set; }               // the cutscene of swipes is playing
+    // Metres of the journey covered in this stage: flown (a metre each world unit) and swiped past.
+    public float Travelled => Mathf.Max(0f, camX - startX) + skippedMetres;
+    // How far the flight you control goes: as far as it did when the sea filled on the way.
+    float FlightLength => storyMeters * successCoverage;
+    // How worn the journey is, for the bird's speed and hunger: as the flight always had it.
+    float Wear => story ? Mathf.Min(camX / storyMeters, successCoverage) : coverageNow;
     [Header("Flight")]
     public float minSpeed = 5.6f;
     public float maxSpeed = 9f;
@@ -113,6 +138,10 @@ public class BirdStage : MonoBehaviour
     private float baseFlyHeight;
     private WaterSurface water;
     private Image[] divePips; private Image breathFill, breathBack;
+    private Canvas hudCanvas;
+    [Header("Dive pips")]
+    [Tooltip("Show the dive pips under the HP bar too (they always ride under the bird).")]
+    public bool divesOnHud = false;
     private Sprite pixel, ring;
     private Sprite[] birdFrames;
     private RectTransform progressFill, progressBird;
@@ -185,7 +214,7 @@ public class BirdStage : MonoBehaviour
         }
         AudioClip theme = Resources.Load<AudioClip>("Music/bird_theme");   // the bird stage's own music
         if (theme != null) AudioManager.EnsureMusic(theme, 0.6f, 1.2f); else AudioManager.PlayAmbience();
-        if (BubbleWipe.Exists) StartCoroutine(BubbleWipe.Get().Reveal(0.9f));   // arriving from the net cutscene
+        if (BubbleWipe.Exists && !StageHandover.Arriving) StartCoroutine(BubbleWipe.Get().Reveal(0.9f));   // arriving from elsewhere with a wipe
         StartCoroutine(Tutorial());
         float total = 0f;
         foreach (Species s in species) total += s.weight;
@@ -194,7 +223,8 @@ public class BirdStage : MonoBehaviour
         // Dev: start close to the end.
         if (SceneFlow.DevBirdNearEnd)
         {
-            camX = story ? 0.85f * storyMeters : -endlessHalf * Mathf.Log(1f - 0.85f / endlessCap);
+            if (story && timeSkips) camX = 0.93f * FlightLength;     // just before the swipes
+            else camX = story ? 0.85f * storyMeters : -endlessHalf * Mathf.Log(1f - 0.85f / endlessCap);
         }
         startX = camX;
     }
@@ -371,7 +401,7 @@ public class BirdStage : MonoBehaviour
         back.pixelPerfect = false;
         darken = UIKit.Image("Darken", back.transform, new Color(0f, 0f, 0f, 0f));
         UIKit.Stretch(darken.rectTransform);
-        Canvas ui = UIKit.NewCanvas("Bird HUD", 100, transform);
+        Canvas ui = hudCanvas = UIKit.NewCanvas("Bird HUD", 100, transform);
         // HP bar (the reused one).
         Sprite[] hp = Resources.LoadAll<Sprite>("Bird/hp");
         System.Array.Sort(hp, (a, b) => string.CompareOrdinal(a.name, b.name));
@@ -391,25 +421,26 @@ public class BirdStage : MonoBehaviour
         hpBar.health = health;
         hpBar.states = hp;
         go.SetActive(true);
-        // Meters under the HP bar (and under the hunger bar), labelled so they read at a glance:
-        //   DIVES     one pip per swoop; an empty pip refills
-        //   BREATH    how long you can hold Space to stay underwater
-        //   SEA OIL   how much of the sea is oil (was a bar in the middle of the screen)
-        RectTransform panel = UIKit.Rect("Meters", ui.transform);
-        panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(0f, 1f);
-        panel.anchoredPosition = new Vector2(46f, -190f);
-        panel.sizeDelta = new Vector2(420f, 130f);
-        divePips = new Image[3];
-        MeterLabel(panel, "DIVES", 0);
-        for (int i = 0; i < divePips.Length; i++)
+        // The DIVES pips ride under the bird, where the player is looking (BuildBreathBar). Dives On Hud puts
+        // them back under the HP bar.
+        if (divesOnHud)
         {
-            Image pipBack = UIKit.Image("Pip", panel, new Color(0.03f, 0.08f, 0.17f, 0.85f));
-            pipBack.rectTransform.anchorMin = pipBack.rectTransform.anchorMax = pipBack.rectTransform.pivot = new Vector2(0f, 1f);
-            pipBack.rectTransform.anchoredPosition = new Vector2(150f + i * 46f, -2f);
-            pipBack.rectTransform.sizeDelta = new Vector2(38f, 22f);
-            divePips[i] = UIKit.Image("Fill", pipBack.rectTransform, new Color(0.3f, 0.7f, 1f, 1f));
-            divePips[i].rectTransform.anchorMin = Vector2.zero; divePips[i].rectTransform.anchorMax = Vector2.one;
-            divePips[i].rectTransform.offsetMin = new Vector2(3f, 3f); divePips[i].rectTransform.offsetMax = new Vector2(-3f, -3f);
+            RectTransform panel = UIKit.Rect("Meters", ui.transform);
+            panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(0f, 1f);
+            panel.anchoredPosition = new Vector2(46f, -190f);
+            panel.sizeDelta = new Vector2(420f, 130f);
+            divePips = new Image[3];
+            MeterLabel(panel, "DIVES", 0);
+            for (int i = 0; i < divePips.Length; i++)
+            {
+                Image pipBack = UIKit.Image("Pip", panel, new Color(0.03f, 0.08f, 0.17f, 0.85f));
+                pipBack.rectTransform.anchorMin = pipBack.rectTransform.anchorMax = pipBack.rectTransform.pivot = new Vector2(0f, 1f);
+                pipBack.rectTransform.anchoredPosition = new Vector2(150f + i * 46f, -2f);
+                pipBack.rectTransform.sizeDelta = new Vector2(38f, 22f);
+                divePips[i] = UIKit.Image("Fill", pipBack.rectTransform, new Color(0.3f, 0.7f, 1f, 1f));
+                divePips[i].rectTransform.anchorMin = Vector2.zero; divePips[i].rectTransform.anchorMax = Vector2.one;
+                divePips[i].rectTransform.offsetMin = new Vector2(3f, 3f); divePips[i].rectTransform.offsetMax = new Vector2(-3f, -3f);
+            }
         }
         // (The sea's oil is shown by the stage progress track along the top now.)
         if (story && showStageProgress) BuildStageProgress(ui.transform);
@@ -631,13 +662,61 @@ public class BirdStage : MonoBehaviour
         breathBg.sprite = pixel; breathBg.sortingLayerName = "Default"; breathBg.sortingOrder = 30;
         breathFg = new GameObject("Breath Fill").AddComponent<SpriteRenderer>();
         breathFg.sprite = pixel; breathFg.sortingLayerName = "Default"; breathFg.sortingOrder = 31;
+        for (int i = 0; i < pipBacks.Length; i++)
+        {
+            pipRims[i] = BarPiece("Dive Pip Edge", 58);
+            pipBacks[i] = BarPiece("Dive Pip", 59);
+            pipFills[i] = BarPiece("Dive Pip Fill", 60);
+        }
+    }
+
+    // The dive pips, one per swoop, just under where the breath bar shows: bright when ready, the next one
+    // filling up. They sit back (fainter) while all are ready.
+    readonly SpriteRenderer[] pipRims = new SpriteRenderer[3], pipBacks = new SpriteRenderer[3], pipFills = new SpriteRenderer[3];
+    float pipAlpha;
+    const float PipsW = 1.05f, PipGap = 0.09f, PipH = 0.17f;
+
+    SpriteRenderer BarPiece(string name, int order)
+    {
+        SpriteRenderer r = new GameObject(name).AddComponent<SpriteRenderer>();
+        r.sprite = pixel; r.sortingLayerName = "Default"; r.sortingOrder = order;
+        r.color = Color.clear;
+        return r;
+    }
+
+    void UpdateDivePips(float dt)
+    {
+        if (pipBacks[0] == null || bird == null) return;
+        int full = bird.DivesFull, count = pipBacks.Length;
+        bool show = !bird.IsDead && bird.inputEnabled;
+        pipAlpha = Mathf.MoveTowards(pipAlpha, !show ? 0f : full >= count ? 0.75f : 1f, dt / 0.2f);
+        float width = (PipsW - PipGap * (count - 1)) / count;
+        Vector3 at = bird.transform.position + new Vector3(-PipsW * 0.5f, -0.86f, 0f);
+        for (int i = 0; i < count; i++)
+        {
+            float k = i < full ? 1f : i == full ? Mathf.Clamp01(bird.NextDive01) : 0f;
+            Vector3 middle = at + new Vector3(i * (width + PipGap) + width * 0.5f, 0f, 0f);
+            pipRims[i].transform.position = middle;                          // a pale edge, to stand out on water and oil
+            pipRims[i].transform.localScale = new Vector3(width + 0.085f, PipH + 0.085f, 1f);
+            pipRims[i].color = new Color(0.9f, 0.97f, 1f, 0.9f * pipAlpha);
+            pipBacks[i].transform.position = middle;
+            pipBacks[i].transform.localScale = new Vector3(width + 0.045f, PipH + 0.045f, 1f);
+            Color back = i == 0 && full == 0 ? new Color(0.55f, 0.1f, 0.18f) : (Color)UIKit.Ink;   // none left: it warns
+            back.a = 0.95f * pipAlpha;
+            pipBacks[i].color = back;
+            pipFills[i].transform.position = middle + new Vector3(-width * 0.5f * (1f - k), 0f, 0f);
+            pipFills[i].transform.localScale = new Vector3(Mathf.Max(0.001f, width * k), PipH - 0.02f, 1f);
+            Color c = i < full ? new Color(0.45f, 1f, 0.95f) : new Color(0.3f, 0.55f, 0.95f);
+            c.a = (k > 0f ? 1f : 0f) * pipAlpha;
+            pipFills[i].color = c;
+        }
     }
 
     void UpdateBreathBar(float dt)
     {
         if (breathBg == null || bird == null) return;
         float b = bird.Breath01;
-        bool show = !bird.IsDead && (b < 0.995f || bird.IsHolding);
+        bool show = !bird.IsDead && bird.inputEnabled && (b < 0.995f || bird.IsHolding);
         breathAlpha = Mathf.MoveTowards(breathAlpha, show ? 1f : 0f, dt / 0.25f);
         Vector3 at = bird.transform.position + new Vector3(0f, -0.62f, 0f);
         breathBg.transform.position = at;
@@ -670,7 +749,7 @@ public class BirdStage : MonoBehaviour
         }
         holdHintAlpha = Mathf.MoveTowards(holdHintAlpha, show ? 1f : 0f, dt * 5f);
         holdHint.color = new Color(1f, 1f, 1f, holdHintAlpha * (0.75f + 0.25f * Mathf.Sin(Time.time * 8f)));
-        Vector2 sp = cam.WorldToScreenPoint(bird.transform.position + new Vector3(0f, -0.95f, 0f));
+        Vector2 sp = cam.WorldToScreenPoint(bird.transform.position + new Vector3(0f, -1.25f, 0f));
         RectTransform cr = (RectTransform)holdHint.canvas.transform;
         if (RectTransformUtility.ScreenPointToLocalPointInRectangle(cr, sp, null, out Vector2 lp)) holdHint.rectTransform.anchoredPosition = lp;
         if (everHeld && holdHintAlpha <= 0f) { Destroy(holdHint.canvas.gameObject); holdHint = null; }
@@ -781,7 +860,7 @@ public class BirdStage : MonoBehaviour
         bird.waitAtBottom = false;
         Time.timeScale = 1f;
         yield return WaitReal(1.6f);
-        ShowCard("DIVES", "Each swoop uses one DIVE pip (top left). They refill while you fly.");
+        ShowCard("DIVES", "Each swoop uses one pip under the bird. They refill while you fly.");
         yield return WaitReal(3.5f);
         HideCard();
         for (float t = 0f; t < 30f && fishEaten == 0 && !bird.IsDead; t += Time.deltaTime) yield return null;
@@ -809,6 +888,7 @@ public class BirdStage : MonoBehaviour
     // ------------------------------------------------------------------ running
     float ComputeCoverage()
     {
+        if (story && timeSkips) return Mathf.Clamp01(Mathf.Min(camX / FlightLength, 1f) * flownOil + swipedOil);
         if (story) return Mathf.Clamp01(camX / storyMeters);
         return endlessCap * (1f - Mathf.Exp(-camX / endlessHalf));
     }
@@ -818,9 +898,16 @@ public class BirdStage : MonoBehaviour
         float dt = Time.deltaTime;
         if (dt <= 0f) { if (wings != null && wings.isPlaying) wings.Pause(); return; }   // paused: no flapping
         coverageNow = ComputeCoverage();
+        if (story && timeSkips && !swiped && camX >= FlightLength &&
+            !bird.IsDead && !bird.IsDiving && !bird.IsUnderwater && Time.timeScale > 0.99f &&
+            (cardRect == null || !cardRect.gameObject.activeSelf))          // not over a tutorial card
+        {
+            swiped = true;
+            StartCoroutine(Swipes());
+        }
         runTime += dt;
         // Flight.
-        float want = bird.IsDead ? 0f : Mathf.Lerp(minSpeed, maxSpeed, coverageNow) * Mathf.SmoothStep(0f, 1f, runTime / 2f);
+        float want = bird.IsDead ? 0f : Mathf.Lerp(minSpeed, maxSpeed, Wear) * Mathf.SmoothStep(0f, 1f, runTime / 2f);
         speed = Mathf.MoveTowards(speed, want, (bird.IsDead ? 10f : 6f) * dt);
         camX += speed * dt;
         // Camera dips when the bird dives, so the dive reveals more sea.
@@ -851,11 +938,11 @@ public class BirdStage : MonoBehaviour
         // Hunger bites harder when oiled and when the sea is nearly gone.
         // Hunger bites harder and more often as the sea fills with oil (and when the bird is oiled), so HP
         // runs out around the time the sea is gone instead of staying full.
-        health.decayInterval = Mathf.Lerp(hungerIntervalClean, hungerIntervalOiled, coverageNow);
-        health.decayAmount = baseHunger * (1f + 0.5f * bird.Oiled01) * (1f + 0.8f * coverageNow);
+        health.decayInterval = Mathf.Lerp(hungerIntervalClean, hungerIntervalOiled, Wear);
+        health.decayAmount = baseHunger * (1f + 0.5f * bird.Oiled01) * (1f + 0.8f * Wear);
         // A fully oiled sea: nothing left to eat, the bird dies within a few seconds.
         // (in 5 HP bites, so the hurt flash and the -HP numbers don't fire every frame)
-        if (story && !bird.IsDead && coverageNow >= successCoverage)
+        if (story && !bird.IsDead && !Skipping && Time.time >= drainFrom && coverageNow >= successCoverage)
         {
             fullOilDebt += fullOilDrain * dt;
             if (fullOilDebt >= 5f) { health.Damage(5f, "Hunger"); fullOilDebt -= 5f; }
@@ -886,6 +973,7 @@ public class BirdStage : MonoBehaviour
             }
         }
         UpdateBreathBar(dt);
+        UpdateDivePips(dt);
         UpdateHoldHint(dt);
         UpdateStageProgress(dt);
         UpdateStageAudio(dt);
@@ -1074,6 +1162,73 @@ public class BirdStage : MonoBehaviour
             r.sr.color = c;
         }
     }
+    // ------------------------------------------------------------------ the swipes
+    // A cutscene: the bird flies on by itself while days swipe past, each leaving more of the sea in oil.
+    IEnumerator Swipes()
+    {
+        Skipping = true;
+        bird.inputEnabled = false;                      // (the hunger clock waits too)
+        if (hudCanvas != null) hudCanvas.enabled = false;
+        Canvas bars = UIKit.NewCanvas("Cutscene Bars", 250, transform);
+        var edges = new RectTransform[2];
+        for (int i = 0; i < 2; i++)
+        {
+            edges[i] = UIKit.Image("Bar", bars.transform, Color.black).rectTransform;
+            edges[i].anchorMin = new Vector2(0f, i); edges[i].anchorMax = new Vector2(1f, i);
+            edges[i].pivot = new Vector2(0.5f, i);
+            edges[i].sizeDelta = Vector2.zero;
+        }
+        for (float t = 0f; t < flyBetween * 0.7f; t += Time.deltaTime)
+        {
+            foreach (RectTransform r in edges) r.sizeDelta = new Vector2(0f, 90f * Mathf.SmoothStep(0f, 1f, t / 0.5f));
+            yield return null;
+        }
+
+        int count = Mathf.Max(1, swipes);
+        float step = (1f - flownOil) / count;
+        for (int i = 0; i < count; i++)
+        {
+            TimeSkipView view = TimeSkipView.Create(transform);
+            AudioManager.Sfx("card_show", 0.5f, 0.05f);
+            float oilFrom = flownOil + step * i, metresFrom = skippedMetres;
+            bool turned = false;
+            float length = Mathf.Max(0.6f, swipeSeconds);
+            for (float t = 0f; t < length; t += Time.deltaTime)
+            {
+                float k = t / length;
+                // Night sweeps over, holds a moment, and morning sweeps it off.
+                float day = k < 0.42f ? k / 0.42f * 0.5f : k < 0.58f ? 0.5f : 0.5f + (k - 0.58f) / 0.42f * 0.5f;
+                if (!turned && k >= 0.46f)
+                {   // under cover of night the oil has spread
+                    turned = true;
+                    swipedOil = step * (i + 1);
+                    oil.Snap(Mathf.Clamp01(flownOil + swipedOil));
+                }
+                float roll = Mathf.SmoothStep(0f, 1f, k);
+                skippedMetres = metresFrom + skipMetres / count * roll;
+                float fade = Mathf.Clamp01(Mathf.Min(t / 0.25f, (length - t) / 0.25f));
+                view.Show(day, fade, JourneyHud.MetresText, Mathf.Clamp01(oilFrom + step * roll));
+                yield return null;
+            }
+            skippedMetres = metresFrom + skipMetres / count;
+            swipedOil = step * (i + 1);
+            Destroy(view.gameObject);
+            // The bird flies on a little over what's left.
+            for (float t = 0f; t < flyBetween; t += Time.deltaTime) yield return null;
+        }
+        swipedOil = 1f - flownOil;
+        for (float t = 0f; t < 0.5f; t += Time.deltaTime)
+        {
+            foreach (RectTransform r in edges) r.sizeDelta = new Vector2(0f, 90f * Mathf.SmoothStep(0f, 1f, 1f - t / 0.5f));
+            yield return null;
+        }
+        Destroy(bars.gameObject);
+        if (hudCanvas != null) hudCanvas.enabled = true;
+        bird.inputEnabled = true;                       // yours again: and there is nothing left to eat
+        drainFrom = Time.time + drainDelay;
+        Skipping = false;
+    }
+
     // ------------------------------------------------------------------ the end
     void OnDied()
     {
@@ -1086,7 +1241,7 @@ public class BirdStage : MonoBehaviour
     }
     IEnumerator StoryEnding()
     {
-        yield return new WaitForSecondsRealtime(1.6f);
+        yield return new WaitForSecondsRealtime(3f);            // it plunges, and comes up to float
         Canvas c = UIKit.NewCanvas("Bird Ending", 600, transform);
         c.pixelPerfect = false;
         Image black = UIKit.Image("Black", c.transform, new Color(0f, 0f, 0f, 0f));

@@ -71,6 +71,8 @@ public class FishHealth : MonoBehaviour
         return true;
     }
     private bool dead;
+    // Set during a cutscene: nothing can hurt it.
+    [System.NonSerialized] public bool invulnerable;
 
     public float Current => currentHealth;
     public float Max => maxHealth;
@@ -158,7 +160,7 @@ public class FishHealth : MonoBehaviour
 
     private void ApplyDamage(float amount, bool fromDecay, string cause)
     {
-        if (dead || amount <= 0f) return;
+        if (dead || invulnerable || amount <= 0f) return;
 
         float before = currentHealth;
         SetHealth(currentHealth - amount);

@@ -82,6 +82,16 @@ public class OilSurface : MonoBehaviour
         rows.Add(nearRow);
     }
 
+    // All at once, while a time skip's night hides it: the sea shows this much oil now.
+    public void Snap(float to)
+    {
+        coverage = shownCover = Mathf.Clamp01(to);
+        float chance = coverage >= 0.97f ? 1f : Mathf.Clamp01((coverage - 0.25f) * 1.35f);
+        foreach (Row row in rows)
+            foreach (Cell c in row.cells.Values)
+                if (!c.oil && Random.value < chance) { Convert(row, c); c.fade = 1f; }
+    }
+
     // The y of the middle of the near row: where the bird enters the water.
     public float EntryY => nearRow != null ? nearRow.y : 0f;
 

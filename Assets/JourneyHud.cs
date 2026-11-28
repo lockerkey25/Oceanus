@@ -2,22 +2,29 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
-// The journey card, top right in every story stage: how far it still is to the canister in Oceanus's
-// heart (one number that only ever counts down, from the first stage to 0 on reaching her), and how
-// much of this stage is left. It stays quiet in its corner so that the one bright marker out in the
-// water (a stage's current sub-goal, ReefQuests) never competes with it.
+// The journey: how far it still is to the canister in Oceanus's heart. One number that only ever counts
+// down, from the first stage to 0 on reaching her, shown under the floating canister marker
+// (CanisterGoal).
+//   - Swimming and flying count at their real size: one world unit is about a metre (the shark is a few
+//     long), so a stage you play through covers a few hundred metres.
+//   - The long way is covered where the story skips ahead: the bird's flight ends in days and nights
+//     swiping past (BirdStage), and the whale carries you almost all the rest.
+// Show Card also puts it on a card top right with blocks for the stage's progress.
 public class JourneyHud : MonoBehaviour
 {
     public static bool Enabled = true;      // off: the old floating canister marker (CanisterGoal) in the fish stages
+    public static bool ShowCard = false;    // the card; off: the floating marker in every stage instead
 
-    // Metres to the canister at the start and end of each stage, in story order.
+    // Metres to the canister at the start of each stage, in story order, and the least it can show by its
+    // end (the next stage's start, so it never has to jump back up).
     static readonly string[] Stages = { SceneFlow.Chase, SceneFlow.Game, SceneFlow.Bird, SceneFlow.Whale, SceneFlow.Oceanus };
-    static readonly int[] From = { 12000, 9000, 5000, 800, 400 };
-    static readonly int[] To = { 9000, 5000, 800, 400, 0 };         // the last 400 m are the dive down to her
+    static readonly int[] From = { 12000, 11650, 11400, 3600, 40 };
+    static readonly int[] To = { 11650, 11400, 3600, 40, 0 };       // the last 40 m are the dive down to her
     const int Segments = 10;
 
     int stage;
     float shown, furthest;
+    float swum, lastX = float.NaN, startX = float.NaN;
     CanvasGroup group;
     Text distance;
     Image[] blocks;
@@ -45,15 +52,16 @@ public class JourneyHud : MonoBehaviour
         new GameObject("Journey Card").AddComponent<JourneyHud>().stage = i;
     }
 
-    // The distance showing now, for the bird stage's floating canister marker (CanisterGoal).
+    // The distance showing now, for the floating canister marker (CanisterGoal).
     public static int Metres { get; private set; }
+    public static string MetresText => Metres.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + " m";
 
     void Start()
     {
         shown = From[stage];
         Metres = From[stage];
         // The bird stage has its own progress track and shows the canister as a floating marker, so no card.
-        if (Stages[stage] == SceneFlow.Bird) return;
+        if (!ShowCard || Stages[stage] == SceneFlow.Bird) return;
         Canvas canvas = UIKit.NewCanvas("Journey", 100, transform);
         RectTransform root = UIKit.Rect("Card", canvas.transform);
         root.anchorMin = root.anchorMax = root.pivot = Vector2.one;
@@ -131,19 +139,43 @@ public class JourneyHud : MonoBehaviour
         }
     }
 
+    // Metres covered in this stage so far.
+    float Covered(bool playing)
+    {
+        switch (stage)
+        {
+            case 0:                                   // the chase: every metre the swim carries you on
+                Camera view = Camera.main;            // (the screen scrolls along with the fish)
+                if (view == null || chaseFish == null || chaseFish.IsDead) return swum;
+                float x = view.transform.position.x;
+                if (!float.IsNaN(lastX) && x > lastX && x - lastX < 1.5f) swum += x - lastX;
+                lastX = x;                            // (a bigger jump is the level starting over)
+                return swum;
+            case 1:                                   // the reef: the furthest you have got to the right
+                if (reefFish == null) return swum;
+                if (float.IsNaN(startX)) { if (!playing) return 0f; startX = reefFish.transform.position.x; }
+                swum = Mathf.Max(swum, reefFish.transform.position.x - startX);
+                return swum;
+            case 2: return bird != null ? bird.Travelled : 0f;
+            case 3: return (From[stage] - To[stage]) * furthest;      // the whale carries you as you talk
+            default: return 0f;
+        }
+    }
+
     void Update()
     {
         float progress = Progress(out bool playing);
         furthest = Mathf.Max(furthest, progress);            // swimming back doesn't add distance
-        float target = Mathf.Lerp(From[stage], To[stage], furthest);
+        float target = Mathf.Max(To[stage], From[stage] - Covered(playing));
         // At Oceanus the distance is the dive's: it reaches 0 as you reach her, and stays there.
         if (Stages[stage] == SceneFlow.Oceanus)
             target = shown = dive != null ? Mathf.Lerp(From[stage], 0f, dive.Progress) : boss != null ? 0f : From[stage];
+        if (bird != null && bird.Skipping) shown = target;                        // the time skip rolls it itself
         shown = Mathf.MoveTowards(shown, target, Mathf.Max(60f, Mathf.Abs(shown - target) * 2f) * Time.unscaledDeltaTime);
         Metres = Mathf.RoundToInt(shown);
         if (group == null) return;
         group.alpha = Mathf.MoveTowards(group.alpha, playing && Time.timeScale > 0f ? 1f : 0f, 3f * Time.unscaledDeltaTime);
-        distance.text = Mathf.RoundToInt(shown).ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + " m";
+        distance.text = MetresText;
         if (blocks == null) return;
         for (int i = 0; i < Segments; i++)
         {

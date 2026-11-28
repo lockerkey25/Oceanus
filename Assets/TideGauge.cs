@@ -19,7 +19,7 @@ public class TideGauge : MonoBehaviour
     const float CentreX = 17f, CentreY = 17f;      // the porthole, in gauge pixels from the top left
 
     [Tooltip("How hard the heart thumps (0 = still).")]
-    public float beatPunch = 0.26f;
+    public float beatPunch = 0.22f;
 
     public System.Func<float> health;              // 0..1
     public System.Func<float> shield;              // 0..1, or null for none
@@ -451,8 +451,8 @@ public class TideGauge : MonoBehaviour
     {
         System.Array.Clear(heartPx, 0, heartPx.Length);
         if (animal == null) animal = AnimalOf(owner);
-        const float middle = HeartSize * 0.5f, reach = 8.9f;
-        Color fill = hurt > 0.55f ? Color.white : healed > 0.4f ? new Color(0.6f, 1f, 0.75f) : Color.Lerp(new Color(0.55f, 0.42f, 0.66f), new Color(1f, 0.38f, 0.56f), Mathf.Clamp01(shown * 2.2f));
+        const float middle = HeartSize * 0.5f, reach = 10.3f;       // roomy enough to show round the animal
+        Color fill = hurt > 0.55f ? Color.white : healed > 0.4f ? new Color(0.85f, 1f, 0.92f) : Color.Lerp(new Color(0.55f, 0.42f, 0.66f), new Color(1f, 0.38f, 0.56f), Mathf.Clamp01(shown * 2.2f));
         bool Within(int x, int y)
         {
             float u = (x + 0.5f - middle) / reach, v = -(y + 0.5f - middle - 0.4f) / reach;

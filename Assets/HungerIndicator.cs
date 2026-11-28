@@ -6,7 +6,8 @@ using UnityEngine.UI;
 //   The bar is made of chunky pixel blocks inside a black outline, with a little fish skeleton
 //   at its left end. It shows how long until the next hunger bite (the 5 HP drain): the blocks
 //   go out one by one, the fish loses HP, and they light up again. Eating food refills it at once
-//   (FishHealth, Food Refills Hunger) with a green flash. When it is nearly empty the blocks blink
+//   (FishHealth, Food Refills Hunger) with a green flash. It is green while there is plenty, turns the
+//   red of the "-5 Hunger" number as it runs low, and flashes that red on a bite. Nearly empty it blinks
 //   and "HUNGRY!" shows, so players see that hunger is why their HP is dropping.
 // It only reads FishHealth. Not in any scene: it builds itself when the Reef or the chase loads.
 public class HungerIndicator : MonoBehaviour
@@ -30,8 +31,10 @@ public class HungerIndicator : MonoBehaviour
     [Tooltip("The warning starts when this share of the timer is left.")]
     [Range(0.05f, 0.6f)] public float warnAt = 0.3f;
     public Color fullColor = new Color(0.62f, 0.96f, 0.72f, 1f);
-    public Color midColor = new Color(1f, 0.93f, 0.55f, 1f);
-    public Color lowColor = new Color(1f, 0.58f, 0.52f, 1f);
+    [Tooltip("The same red as the floating damage numbers (HpPopups).")]
+    public Color lowColor = new Color(1f, 0.22f, 0.2f, 1f);
+    [Tooltip("Share of the timer left at which it starts turning from green to red (all red at Warn At).")]
+    [Range(0.1f, 1f)] public float redFrom = 0.6f;
     public Color backColor = new Color(0.85f, 0.95f, 1f, 0.3f);
     public Color outlineColor = new Color(32f / 255f, 34f / 255f, 189f / 255f, 1f);
     [Tooltip("How fast the bar fills back up after eating (bars per second).")]
@@ -222,10 +225,10 @@ public class HungerIndicator : MonoBehaviour
         eatFlash = Mathf.MoveTowards(eatFlash, 0f, 2.5f * dt);
         shown = f > shown ? Mathf.MoveTowards(shown, f, refillSpeed * dt) : f;   // visible refill after food
 
-        Color c = shown > 0.5f ? Color.Lerp(midColor, fullColor, (shown - 0.5f) / 0.5f) : Color.Lerp(lowColor, midColor, shown / 0.5f);
+        Color c = Color.Lerp(lowColor, fullColor, Mathf.InverseLerp(warnAt, redFrom, shown));
         bool warn = f < warnAt || health.Fraction < 0.3f;
-        if (warn) c = Color.Lerp(c, Color.white, (0.5f + 0.5f * Mathf.Sin(now * 14f)) * 0.4f);
-        if (flash > 0f) c = Color.Lerp(c, Color.white, flash);                       // hunger bite
+        if (warn) c = Color.Lerp(c, Color.white, (0.5f + 0.5f * Mathf.Sin(now * 14f)) * 0.22f);
+        if (flash > 0f) c = Color.Lerp(c, lowColor, flash);                          // hunger bite
         if (eatFlash > 0f) c = Color.Lerp(c, new Color(0.45f, 1f, 0.55f, 1f), eatFlash);   // food refill
 
         // Blocks light up from the left; the one being used up is the last lit block.
