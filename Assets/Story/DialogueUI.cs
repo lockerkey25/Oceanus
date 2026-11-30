@@ -8,6 +8,7 @@ using UnityEngine.UI;
 // types out, a bobbing arrow when it's waiting, and choice bubbles above it.
 //   Space / Enter / click : finish the line, then go on
 //   W S / arrows / mouse  : pick a choice; Space / Enter / click (or 1, 2, 3) to take it
+// A speaker with a voice (DialogueVoice) sounds out the text as it types.
 // Art: Resources/Dialogue/box, namebox, choice, choice_selected, arrow (drawn at 1/5 size).
 public class DialogueUI : MonoBehaviour
 {
@@ -18,6 +19,8 @@ public class DialogueUI : MonoBehaviour
     Canvas canvas;
     RectTransform root, namePlate, arrow, choiceRoot;
     Text nameText, body, popup;
+    AudioSource mouth;
+    readonly Dictionary<string, DialogueVoice> voices = new Dictionary<string, DialogueVoice>();
     float pausedAt = -10f;
 
     class Choice { public RectTransform rt; public RawImage face; public Text label; }
@@ -61,6 +64,8 @@ public class DialogueUI : MonoBehaviour
 
     void Build()
     {
+        mouth = gameObject.AddComponent<AudioSource>();
+        mouth.playOnAwake = false;
         canvas = UIKit.NewCanvas("Dialogue Canvas", 300, transform);
         RawImage box = Picture("Box", canvas.transform, Art(flat ? "box_flat" : "box"));
         if (flat) arrowY = 40f;
@@ -119,8 +124,16 @@ public class DialogueUI : MonoBehaviour
                (mouse != null && mouse.leftButton.wasPressedThisFrame);
     }
 
+    DialogueVoice VoiceOf(string id)
+    {
+        if (string.IsNullOrEmpty(id)) return null;
+        if (!voices.TryGetValue(id, out DialogueVoice v)) voices[id] = v = DialogueVoice.For(id);
+        return v;
+    }
+
     // Shows one box of text and waits for the player. speaker null or empty = no name plate.
-    public IEnumerator Say(string speaker, string text)
+    // voiceId: whose voice sounds it out (the speaker's name in the script), or null for none.
+    public IEnumerator Say(string speaker, string text, string voiceId = null)
     {
         root.gameObject.SetActive(true);
         bool named = !string.IsNullOrEmpty(speaker);
@@ -130,14 +143,29 @@ public class DialogueUI : MonoBehaviour
         arrow.gameObject.SetActive(false);
 
         // Type it out. The rest is already laid out but invisible, so words don't jump between lines.
-        float shown = 0f;
+        DialogueVoice voice = VoiceOf(voiceId);
+        float speed = voice != null ? voice.style.charsPerSecond : charsPerSecond;
+        bool acting = false;                    // inside *asterisks*: not spoken
+        float shown = 0f, rest = 0f;
         yield return null;   // let the press that ended the last box go by
         while (shown < text.Length)
         {
             if (!Paused)
             {
-                if (Confirm()) break;
-                shown += charsPerSecond * Time.deltaTime;
+                if (Confirm()) { mouth.Stop(); break; }
+                if (rest > 0f) rest -= Time.deltaTime;
+                else
+                {
+                    int from = (int)shown;
+                    shown = Mathf.Min(text.Length, shown + speed * Time.deltaTime);
+                    for (int i = from; voice != null && i < (int)shown; i++)
+                    {
+                        if (text[i] == '*') acting = !acting;
+                        else if (!acting && char.IsLetterOrDigit(text[i])) voice.Speak(mouth);
+                        float pause = voice.RestAfter(text, i);
+                        if (pause > 0f) { shown = i + 1; rest = pause; }
+                    }
+                }
             }
             int n = Mathf.Min(text.Length, (int)shown);
             body.text = text.Substring(0, n) + "<color=#00000000>" + text.Substring(n) + "</color>";

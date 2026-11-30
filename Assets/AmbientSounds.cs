@@ -20,7 +20,7 @@ public class AmbientSounds : MonoBehaviour
     public float rumbleShare = 0.6f;
     [Tooltip("Volume of the Reef-only water ambience overlay (reefloop_ files), relative to the other loops.")]
     public float reefOverlayShare = 1.4f;
-    private bool inReef;
+    private bool inReef, randomCalls = true;
     public float fadeSeconds = 3f;
     [Header("Per scene loudness")]
     public float menuLevel = 0.8f;
@@ -91,6 +91,11 @@ public class AmbientSounds : MonoBehaviour
             else if (c.name.StartsWith("shot_")) shots.Add(c);
             else if (c.name.StartsWith("deep_")) deeps.Add(c);
         }
+        foreach (string call in new[] { "whale_high", "whale_low" })   // the newer calls join the rare ones
+        {
+            AudioClip c = Resources.Load<AudioClip>("SFX/" + call);
+            if (c != null) whales.Add(c);
+        }
         loops = new AudioSource[loopClips.Count];
         loopShare = shares.ToArray();
         for (int i = 0; i < loops.Length; i++)
@@ -112,6 +117,8 @@ public class AmbientSounds : MonoBehaviour
     void SetScene(string sceneName)
     {
         inReef = sceneName == SceneFlow.Game;
+        // The Whale and Oceanus scenes call their own whales.
+        randomCalls = sceneName != SceneFlow.Whale && sceneName != SceneFlow.Oceanus;
         if (sceneName == SceneFlow.Intro) levelTarget = 0f;            // the cutscene has its own sound
         else if (sceneName == SceneFlow.Chase) levelTarget = chaseLevel;
         else if (SceneFlow.IsMainMenu(sceneName)) levelTarget = menuLevel;
@@ -152,7 +159,14 @@ public class AmbientSounds : MonoBehaviour
         if (now >= nextWhale && whales.Count > 0)
         {
             nextWhale = now + Random.Range(whaleEvery.x, whaleEvery.y);
-            PlayOne(whales[Random.Range(0, whales.Count)], whaleVolume, 0.04f);
+            AudioClip call = whales[Random.Range(0, whales.Count)];
+            // The newer calls are recorded louder; they go through the whale's single voice.
+            if (randomCalls && !WhaleCry.Playing)
+            {
+                if (call.name == "whale_high" || call.name == "whale_low")
+                    WhaleCry.Play(call.name, whaleVolume * levelTarget, Random.Range(-0.8f, 0.8f), true);
+                else PlayOne(call, whaleVolume, 0.04f);
+            }
         }
     }
 

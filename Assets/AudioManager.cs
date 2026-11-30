@@ -55,7 +55,7 @@ public class AudioManager : MonoBehaviour
     // Below this slider value we treat the channel as fully off (-80 dB = silent).
     const float MinVolume = 0.0001f;
 
-    private AudioSource musicSource;
+    private LoopingSource musicSource;     // one track at a time, looped without an audible seam
     private AudioSource[] sfxSources;
     private int nextVoice;
 
@@ -98,11 +98,8 @@ public class AudioManager : MonoBehaviour
 
     void BuildSources()
     {
-        // One looping source for music.
-        musicSource = gameObject.AddComponent<AudioSource>();
-        musicSource.loop = true;
-        musicSource.playOnAwake = false;
-        musicSource.outputAudioMixerGroup = musicGroup;
+        // One looping source for music (see LoopingSource: loop points are in Resources/AudioLoops.txt).
+        musicSource = LoopingSource.Create("Music", transform, musicGroup);
 
         // A small pool of one-shot sources so overlapping effects don't cut each other off.
         int voices = Mathf.Max(1, sfxVoices);
@@ -212,7 +209,6 @@ public class AudioManager : MonoBehaviour
 
         musicSource.clip = clip;
         musicSource.volume = BaseMusicVolume;
-        musicSource.loop = true;
         musicSource.Play();
     }
 
@@ -263,7 +259,6 @@ public class AudioManager : MonoBehaviour
         if (Instance.musicFade != null) { Instance.StopCoroutine(Instance.musicFade); Instance.musicFade = null; }
         Instance.musicSource.clip = c;
         Instance.musicSource.volume = Instance.BaseMusicVolume;
-        Instance.musicSource.loop = true;
         Instance.musicSource.Play();
     }
     // Fades the music out and stops it. With thenAmbience, the reef ambience fades in afterwards.
@@ -288,6 +283,31 @@ public class AudioManager : MonoBehaviour
         musicSource.volume = BaseMusicVolume;
         musicFade = null;
     }
+    // A track in Resources/Music, by file name.
+    public static AudioClip Track(string name) => Resources.Load<AudioClip>("Music/" + name);
+
+    // The Oceanus dive: the music sinks with you, a little lower and slower, and muffled by the water.
+    // 0 = as written, 1 = the bottom. Cleared by itself when the track changes.
+    public static void SetMusicDepth(float depth)
+    {
+        if (Instance == null || Instance.musicSource == null) return;
+        float d = Mathf.Clamp01(depth);
+        Instance.musicSource.pitch = Mathf.Lerp(1f, DeepPitch, d);
+        Instance.musicSource.Muffle(d <= 0f ? 22000f : Mathf.Exp(Mathf.Lerp(Mathf.Log(14000f), Mathf.Log(DeepCutoff), d)));
+    }
+    public static float DeepPitch = 0.93f, DeepCutoff = 1100f;
+
+    // Turns the music down for a moment (a whale calling). 1 = normal; eases there.
+    private float duckTarget = 1f;
+    private int duckFrame = -1;
+    public void DuckMusic(float to) { duckTarget = to; duckFrame = Time.frameCount; }
+    void Update()
+    {
+        if (musicSource == null) return;
+        if (Time.frameCount - duckFrame > 2) duckTarget = 1f;
+        musicSource.duck = Mathf.MoveTowards(musicSource.duck, duckTarget, Time.unscaledDeltaTime * 1.2f);
+    }
+
     // The theme used for the title card (same track as the main menu for now).
     public static AudioClip TitleTheme => Resources.Load<AudioClip>("Music/menu_theme");
     System.Collections.IEnumerator FadeMusicRoutine(AudioClip clip, float outSeconds, float inSeconds)
@@ -302,7 +322,6 @@ public class AudioManager : MonoBehaviour
         if (!musicSource.isPlaying || musicSource.clip != clip)
         {
             musicSource.clip = clip;
-            musicSource.loop = true;
             musicSource.Play();
         }
         for (float t = 0f; t < inSeconds; t += Time.unscaledDeltaTime)

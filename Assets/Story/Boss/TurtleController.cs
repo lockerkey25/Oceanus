@@ -3,22 +3,37 @@ using UnityEngine.InputSystem;
 
 // The player in the Oceanus fight: the turtle.
 //   WASD / arrows swim, SPACE dashes (nothing can hurt it mid-dash, and a dash pops bubbles).
+//   It is a turtle: slow, heavy to get going, with a short lunge that takes a while to come back.
 //   Damage comes off the shield first, then health (FishHealth, so the shared Game Over menu opens).
-public class TurtleController : MonoBehaviour
+//   Jellyfish give shield back; a plastic bag takes some and slows it (OceanusSnacks). HP never comes back.
+//   Art: Resources/Oceanus/turtle_swim_0..3 (the stroke) and turtle_dash, made by Tools/export_turtle.py.
+public class TurtleController : MonoBehaviour, IDashCooldown
 {
     [Header("Swimming")]
-    public float speed = 5.2f;
-    public float acceleration = 24f;
-    public float dashSpeed = 14f;
-    public float dashTime = 0.2f;
-    public float dashCooldown = 0.65f;
+    public float speed = 3.4f;             // was 5.2
+    public float acceleration = 11f;       // was 24
+    public float dashSpeed = 8.5f;         // was 14
+    public float dashTime = 0.28f;         // was 0.2: about 2.4 units (was 2.8)
+    public float dashCooldown = 1.8f;      // was 0.65
+    [Tooltip("Speed it keeps as the lunge ends, as a share of its top speed (1 = no extra glide).")]
+    public float dashCarry = 1.2f;         // it used to coast on at full lunge speed
+    [Tooltip("How hard a hit shoves it.")]
+    public float knockback = 5f;           // was 7: it also takes longer to stop now
     [Header("Defence")]
     public float maxShield = 50f;
     [Tooltip("Seconds it can't be hurt again after a hit.")]
     public float hurtGrace = 1.3f;
     [Tooltip("Size for hits, in world units.")]
     public float radius = 0.3f;
-    public float width = 1.05f;
+    [Tooltip("Share of its speed left while it chokes on a plastic bag.")]
+    public float chokedSpeed = 0.55f;
+    [Tooltip("Length of its body (tail to nose), world units.")]
+    public float width = 1.3f;
+    [Header("Animation")]
+    [Tooltip("Frames per second of the stroke: drifting, and at full speed.")]
+    public Vector2 strokeRate = new Vector2(2.2f, 5f);
+    [Tooltip("Seconds the dash picture stays after the lunge, as it glides.")]
+    public float glideTime = 0.15f;
 
     public float Shield { get; private set; }
     public FishHealth Health { get; private set; }
@@ -33,12 +48,26 @@ public class TurtleController : MonoBehaviour
     public event System.Action Hurt;
 
     SpriteRenderer sprite;
+    Sprite[] stroke;
+    Sprite lunge;
+    float strokeAt, glideLeft;
+    // The drawing is 105 x 80 with the body 80 pixels long; the middle of the shell is the pivot.
+    const float BodyPixels = 80f;
+    static readonly Vector2 Pivot = new Vector2(52f / 105f, 42f / 80f);
     Vector2 velocity, dashDirection;
-    float dashLeft, cooldown, graceUntil, deadTime;
+    float dashLeft, cooldown, graceUntil, deadTime, chokedUntil;
+    public bool Choked => Time.time < chokedUntil;
     int facing = 1;
     Vector2 bounds = new Vector2(8.4f, 4.6f);
 
     public Vector2 Position => transform.position;
+
+    // IDashCooldown: the shared dash bar under the player reads these.
+    public float DashCooldownFraction => dashCooldown > 0f ? Mathf.Clamp01(cooldown / dashCooldown) : 0f;
+    public int DashCount { get; private set; }
+    [Header("HUD")]
+    [Tooltip("The dash cooldown bar under the turtle (same bar as the fish stages).")]
+    public bool dashBar = true;
 
     public static TurtleController Create(Vector2 at, Transform parent)
     {
@@ -51,16 +80,36 @@ public class TurtleController : MonoBehaviour
     void Awake()
     {
         sprite = LitSprites.Apply(gameObject.AddComponent<SpriteRenderer>());
-        Texture2D art = Resources.Load<Texture2D>("Oceanus/turtle");
-        if (art != null)
+        var frames = new System.Collections.Generic.List<Sprite>();
+        for (int i = 0; ; i++)
         {
-            art.filterMode = FilterMode.Point;
-            sprite.sprite = Sprite.Create(art, new Rect(0, 0, art.width, art.height), new Vector2(0.5f, 0.5f), art.width / width, 0, SpriteMeshType.FullRect);
+            Sprite s = Frame("turtle_swim_" + i);
+            if (s == null) break;
+            frames.Add(s);
         }
+        if (frames.Count == 0) Debug.LogError("TurtleController: Resources/Oceanus/turtle_swim_0.png is missing.");
+        stroke = frames.ToArray();
+        lunge = Frame("turtle_dash");
+        if (stroke.Length > 0) sprite.sprite = stroke[0];
         sprite.sortingOrder = 55;
         Health = gameObject.AddComponent<FishHealth>();
         Health.decayOverTime = false;
         Shield = maxShield;
+        if (dashBar)
+        {
+            DashCooldownBar bar = gameObject.AddComponent<DashCooldownBar>();
+            bar.addDashSprite = false;                         // the fish's dash sprite swap isn't for the turtle
+            bar.size = new Vector2(width * 0.6f, 0.08f);
+            bar.gapBelow = -0.05f;                             // under the reach of the front flipper
+        }
+    }
+
+    Sprite Frame(string name)
+    {
+        Texture2D art = Resources.Load<Texture2D>("Oceanus/" + name);
+        if (art == null) return null;
+        art.filterMode = FilterMode.Point;
+        return Sprite.Create(art, new Rect(0, 0, art.width, art.height), Pivot, BodyPixels / width, 0, SpriteMeshType.FullRect);
     }
 
     void Update()
@@ -68,7 +117,7 @@ public class TurtleController : MonoBehaviour
         float dt = Time.deltaTime;
         if (dt <= 0f) return;
         Camera cam = Camera.main;
-        if (cam != null) bounds = new Vector2(cam.orthographicSize * cam.aspect - width * 0.5f, cam.orthographicSize - 0.45f);
+        if (cam != null) bounds = new Vector2(cam.orthographicSize * cam.aspect - width * 0.5f, cam.orthographicSize - 0.6f);
 
         if (IsDead)
         {
@@ -98,20 +147,27 @@ public class TurtleController : MonoBehaviour
         }
         if (move.x > 0.1f) facing = 1; else if (move.x < -0.1f) facing = -1;
 
+        float vigour = Choked ? chokedSpeed : 1f;
         cooldown -= dt;
         if (free && !autoTarget.HasValue && kb != null && kb.spaceKey.wasPressedThisFrame && cooldown <= 0f)
         {
             dashDirection = move.sqrMagnitude > 0.01f ? move.normalized : new Vector2(facing, 0f);
             dashLeft = dashTime;
             cooldown = dashCooldown;
+            DashCount++;
             AudioManager.PlayDash();
         }
 
-        if (dashLeft > 0f && free) { dashLeft -= dt; velocity = dashDirection * dashSpeed; }
+        if (dashLeft > 0f && free)
+        {
+            dashLeft -= dt;
+            velocity = dashDirection * dashSpeed * vigour;
+            if (dashLeft <= 0f) velocity = dashDirection * speed * dashCarry * vigour;     // the water stops it
+        }
         else
         {
             dashLeft = 0f;
-            Vector2 want = move * speed;
+            Vector2 want = move * speed * vigour;
             velocity = Vector2.MoveTowards(velocity, want, acceleration * dt);
         }
         if (!trapped)
@@ -123,12 +179,24 @@ public class TurtleController : MonoBehaviour
         }
         SwimSounds.Tick(free && move != Vector2.zero && dashLeft <= 0f, velocity.magnitude / speed);
 
+        // The stroke, quicker the faster it goes (and frantic in a bubble); the flat pose for the lunge.
+        if (dashLeft > 0f) glideLeft = glideTime; else glideLeft -= dt;
+        float effort = trapped ? 1.4f : Mathf.Clamp01(velocity.magnitude / Mathf.Max(0.1f, speed));
+        if (glideLeft > 0f && lunge != null) { sprite.sprite = lunge; strokeAt = 0f; }
+        else if (stroke.Length > 0)
+        {
+            strokeAt += dt * Mathf.LerpUnclamped(strokeRate.x, strokeRate.y, effort);
+            sprite.sprite = stroke[(int)strokeAt % stroke.Length];
+        }
+
         // Faces the way it swims, tipping up and down, with a gentle paddle.
         sprite.flipX = facing < 0;
         float tilt = Mathf.Clamp(velocity.y / speed, -1f, 1f) * 28f * facing + Mathf.Sin(Time.time * 3.2f) * 3f;
         transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.Euler(0f, 0f, tilt), 10f * dt);
         bool blink = Time.time < graceUntil && Mathf.Sin(Time.time * 30f) > 0f;
-        sprite.color = blink ? new Color(1f, 0.45f, 0.55f, 0.55f) : Color.white;
+        sprite.color = blink ? new Color(1f, 0.45f, 0.55f, 0.55f)
+                     : Choked ? Color.Lerp(Color.white, new Color(0.66f, 0.55f, 0.85f), 0.6f + 0.4f * Mathf.Sin(Time.time * 14f))
+                     : Color.white;
     }
 
     // Carried along by a bubble.
@@ -138,15 +206,43 @@ public class TurtleController : MonoBehaviour
         velocity = Vector2.zero;
     }
 
+    // A jellyfish: shield back. False if there was no room for it.
+    public bool Nourish(float amount)
+    {
+        if (IsDead || Shield >= maxShield - 0.5f) return false;
+        float gained = Mathf.Min(amount, maxShield - Shield);
+        Shield += gained;
+        HpPopups popups = GetComponent<HpPopups>();
+        if (popups != null) popups.ShowShieldGain(gained, "Jellyfish");
+        return true;
+    }
+
+    // A plastic bag: costs shield (never HP) and slows it for a moment.
+    public void Choke(float shieldLoss, float seconds)
+    {
+        if (IsDead) return;
+        float lost = Mathf.Min(Shield, shieldLoss);
+        Shield -= lost;
+        chokedUntil = Time.time + seconds;
+        HpPopups popups = GetComponent<HpPopups>();
+        if (popups != null && lost > 0f) popups.ShowShield(lost, "Plastic bag");
+        NetFX.Popup(transform.position + Vector3.up * 0.8f, "SLOWED!", new Color(0.86f, 0.62f, 1f));
+        HurtFlash.Play();
+    }
+
     // Returns true if it landed. The shield takes damage first.
     public bool Hit(float damage, Vector2 from, string cause)
     {
         if (Untouchable) return false;
-        graceUntil = Time.time + hurtGrace;
+        graceUntil = Time.time + hurtGrace * BossAssist.Ease(BossAssist.grace);
+        damage = Mathf.Max(1f, Mathf.Round(damage * BossAssist.Ease(BossAssist.damage)));
         Vector2 away = (Position - from).sqrMagnitude > 0.01f ? (Position - from).normalized : Vector2.down;
-        velocity = away * 7f;
+        velocity = away * knockback;
         float absorbed = Mathf.Min(Shield, damage);
         Shield -= absorbed;
+        // Damage details: what the shield soaked up (blue), then any HP lost (red, from FishHealth).
+        HpPopups popups = GetComponent<HpPopups>();
+        if (popups != null && absorbed > 0f) popups.ShowShield(absorbed, cause);
         if (damage - absorbed > 0f) Health.Damage(damage - absorbed, cause);
         AudioManager.Sfx("predator_bite", 0.8f, 0.08f, 0.2f);
         HurtFlash.Play();

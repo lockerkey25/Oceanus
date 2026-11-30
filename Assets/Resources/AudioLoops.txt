@@ -1,0 +1,25 @@
+# Where each looping sound goes round (read by LoopingSource). A track plays from its beginning; shortly
+# before "end" a second copy starts at "start" and the two cross-fade over "fade" seconds.
+# Times in seconds. "even" = use an even-power fade (for sounds that don't match each other, like waves).
+# A clip not listed here loops whole. If you swap a track for another under the same name, change its line
+# (or delete it). The long decimals matter: the two copies line up to the sample.
+#
+# name              start    end       fade  curve
+
+# Main menu, shark chase, bird stage (the last two ended in 8 seconds of silence).
+menu_theme          47.50    201.10    0.20
+chase_theme         11.00    102.110181 0.25
+bird_theme          18.00    123.36585  1.00
+
+# Whale and dive (placeholders). Loop points found where the track repeats itself.
+whale_theme          2.00     62.928231 0.25
+whale_ending_good   11.00     86.287551 0.25
+whale_ending_bad     0.05    103.38    0.05
+dive_theme           3.00     91.036259 0.25
+
+# The underwater ambience on the music channel (it ended in 2 seconds of silence).
+underwater_background_ambience  1.50  46.80  1.50  even
+
+# Bird stage sounds.
+ocean_waves          1.50    131.40    1.50  even
+wings_flapping       0.15      5.40    0.06  even

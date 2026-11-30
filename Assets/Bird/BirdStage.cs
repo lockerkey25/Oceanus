@@ -617,7 +617,7 @@ public class BirdStage : MonoBehaviour
     [Header("Sounds")]
     [Range(0f, 1f)] public float wavesVolume = 0.45f;
     [Range(0f, 1f)] public float wingsVolume = 0.35f;
-    AudioSource waves, wings;
+    LoopingSource waves, wings;
     float wingsLevel;
 
     void BuildStageAudio()
@@ -627,13 +627,13 @@ public class BirdStage : MonoBehaviour
         if (waves != null) { waves.time = Random.value * waves.clip.length; waves.Play(); }
     }
 
-    AudioSource MakeLoop(string resource)
+    LoopingSource MakeLoop(string resource)
     {
         AudioClip clip = Resources.Load<AudioClip>(resource);
         if (clip == null) return null;
-        AudioSource a = gameObject.AddComponent<AudioSource>();
-        a.clip = clip; a.loop = true; a.playOnAwake = false; a.volume = 0f;
-        if (AudioManager.Instance != null) a.outputAudioMixerGroup = AudioManager.Instance.SfxGroup;
+        LoopingSource a = LoopingSource.Create(clip.name, transform,
+                                               AudioManager.Instance != null ? AudioManager.Instance.SfxGroup : null);
+        a.clip = clip; a.volume = 0f;
         return a;
     }
 

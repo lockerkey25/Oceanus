@@ -96,7 +96,7 @@ public class OceanusStage : MonoBehaviour
         BuildMotes();
         new GameObject("Pause Menu").AddComponent<PauseMenu>();
 
-        AudioManager.PlayAmbience();
+        if (!(!revealed && fight && descent)) AudioManager.PlayAmbience();   // the dive brings its own music
         if (BubbleWipe.Exists) StartCoroutine(BubbleWipe.Get().Reveal(0.9f));
         StartCoroutine(Run());
     }

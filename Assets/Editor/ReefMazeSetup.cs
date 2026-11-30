@@ -432,7 +432,7 @@ public static class ReefMazeSetup
             imp.wrapMode = TextureWrapMode.Clamp;
             imp.mipmapEnabled = false;
             imp.alphaIsTransparency = true;
-            imp.textureCompression = TextureImporterCompression.Uncompressed;
+            imp.textureCompression = TextureImporterCompression.CompressedHQ;   // BC7: about a quarter of the memory, looks the same (heights must be multiples of 4)
             imp.maxTextureSize = 2048;  // tiles are at most 2048 px
             var settings = new TextureImporterSettings();
             imp.ReadTextureSettings(settings);

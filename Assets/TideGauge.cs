@@ -291,17 +291,16 @@ public class TideGauge : MonoBehaviour
         "..kkkwwwkk...",
         ".....kkk.....",
     };
-    static readonly string[] TurtleShape =
+    static readonly string[] TurtleShape =       // the leatherback, mid-stroke
     {
-        "....kkkk.....",
-        "..kkGGGGkk...",
-        ".kGGlGGlGGk..",
-        ".kGlGGlGGGkkk",
-        "kkGGGlGGGklkk",
-        "klkkkkkkkklll",
-        ".kk.kllk.kkk.",
-        "...kllk.kllk.",
-        "...kkk...kk..",
+        "....bbbbb....",
+        "..bbbbbbbbb..",
+        "mbppppppppkmm",
+        "mbbbbbbbbbkmk",
+        ".bpppppbkkppp",
+        "..bbbbkmmk...",
+        ".mm...kmm....",
+        "mm....mm.....",
     };
 
     // The picture for whoever this is, with a blue outline all the way round.
@@ -482,8 +481,9 @@ public class TideGauge : MonoBehaviour
                     case 'o': c = new Color32(255, 150, 52, 255); break;
                     case 'y': c = new Color32(255, 214, 84, 255); break;
                     case 'g': c = new Color32(140, 154, 190, 255); break;
-                    case 'G': c = new Color32(54, 148, 82, 255); break;
-                    case 'l': c = new Color32(164, 226, 104, 255); break;
+                    case 'b': c = new Color32(52, 76, 150, 255); break;       // the turtle's shell,
+                    case 'm': c = new Color32(92, 116, 178, 255); break;      // skin
+                    case 'p': c = new Color32(168, 182, 224, 255); break;     // and pale ridges
                     default: continue;
                 }
                 if (shown <= 0.02f) c = Color.Lerp(c, new Color(0.5f, 0.46f, 0.66f), 0.6f);

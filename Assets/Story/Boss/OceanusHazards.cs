@@ -47,6 +47,11 @@ public class OceanusHazards : MonoBehaviour
     Sprite bubbleSprite, dot;
     Sprite[] lionfish, shark;
 
+    // All eased for a player who keeps dying (BossAssist).
+    float BubbleSpeed => bubbleSpeed * BossAssist.Ease(BossAssist.pace);
+    float PressesNeeded => Mathf.Max(1f, Mathf.Round(bubblePresses * BossAssist.Ease(BossAssist.presses)));
+    float SweepWarning => sweepWarning * BossAssist.Ease(BossAssist.warning);
+
     public void Init(TurtleController player)
     {
         turtle = player;
@@ -114,17 +119,17 @@ public class OceanusHazards : MonoBehaviour
         {
             if (t >= nextBubble)
             {
-                nextBubble = t + Random.Range(bubbleEvery.x, bubbleEvery.y) * Mathf.Lerp(1f, 0.7f, Progress);
+                nextBubble = t + Random.Range(bubbleEvery.x, bubbleEvery.y) * Mathf.Lerp(1f, 0.7f, Progress) * BossAssist.Ease(BossAssist.spacing);
                 SpawnBubble();
             }
             if (t >= nextFish)
             {
-                nextFish = t + Mathf.Lerp(fishEvery.x, fishEvery.y, Progress) * Random.Range(0.8f, 1.25f);
+                nextFish = t + Mathf.Lerp(fishEvery.x, fishEvery.y, Progress) * Random.Range(0.8f, 1.25f) * BossAssist.Ease(BossAssist.spacing);
                 SpawnFish();
             }
             if (Progress >= sharkFrom && t >= nextShark)
             {
-                nextShark = t + sharkEvery * Random.Range(0.85f, 1.2f);
+                nextShark = t + sharkEvery * Random.Range(0.85f, 1.2f) * BossAssist.Ease(BossAssist.spacing);
                 StartCoroutine(SharkCharge());
             }
         }
@@ -141,7 +146,7 @@ public class OceanusHazards : MonoBehaviour
                                          : new Vector2(Random.value < 0.5f ? -half.x - 0.8f : half.x + 0.8f, Random.Range(-half.y, 0f));
         SpriteRenderer r = NewSprite("Bubble", bubbleSprite, 57);
         r.transform.position = at;
-        bubbles.Add(new Bubble { t = r.transform, r = r, velocity = (turtle.Position - at).normalized * bubbleSpeed });
+        bubbles.Add(new Bubble { t = r.transform, r = r, velocity = (turtle.Position - at).normalized * BubbleSpeed });
     }
 
     void UpdateBubbles(float dt)
@@ -155,7 +160,7 @@ public class OceanusHazards : MonoBehaviour
             float wobble = 1f + Mathf.Sin(b.age * 5f) * 0.05f;
             if (b == holding) { UpdateTrapped(b, dt); continue; }
             // Follows lazily, so it can be out-swum.
-            Vector2 want = (turtle.Position - (Vector2)b.t.position).normalized * bubbleSpeed;
+            Vector2 want = (turtle.Position - (Vector2)b.t.position).normalized * BubbleSpeed;
             b.velocity = Vector2.MoveTowards(b.velocity, want, 0.7f * dt);
             b.t.position += (Vector3)(b.velocity + new Vector2(Mathf.Sin(b.age * 2f) * 0.35f, 0f)) * dt;
             b.t.localScale = new Vector3(wobble, 2f - wobble, 1f) * 1.15f;
@@ -176,7 +181,7 @@ public class OceanusHazards : MonoBehaviour
         lastPress = Time.time;
         turtle.trapped = true;
         AudioManager.Sfx("bump_dash", 0.9f, 0.05f, 0.2f);
-        NetStruggleUI.ShowCustom(turtle.transform, () => struggle / Mathf.Max(1, bubblePresses), 310);
+        NetStruggleUI.ShowCustom(turtle.transform, () => struggle / PressesNeeded, 310);
     }
 
     void UpdateTrapped(Bubble b, float dt)
@@ -194,7 +199,7 @@ public class OceanusHazards : MonoBehaviour
             AudioManager.Sfx("ui_hover", 0.55f, 0.15f);
         }
         else if (Time.time - lastPress > 0.4f) struggle = Mathf.Max(0f, struggle - 2f * dt);
-        if (struggle >= bubblePresses) { Release(); Pop(b); }
+        if (struggle >= PressesNeeded) { Release(); Pop(b); }
     }
 
     void Release()
@@ -225,7 +230,7 @@ public class OceanusHazards : MonoBehaviour
         Vector2 at = new Vector2(side * (half.x + 1.2f), Random.Range(-half.y * 0.9f, half.y * 0.6f));
         Vector2 aim = turtle.Position + Random.insideUnitCircle * 0.8f - at;
         aim.y = Mathf.Clamp(aim.y, -Mathf.Abs(aim.x) * 0.5f, Mathf.Abs(aim.x) * 0.5f);   // mostly sideways
-        Add("Lionfish", lionfish, at, aim.normalized * fishSpeed * Mathf.Lerp(1f, 1.3f, Progress), fishDamage, 0.45f, 0.7f);
+        Add("Lionfish", lionfish, at, aim.normalized * fishSpeed * Mathf.Lerp(1f, 1.3f, Progress) * BossAssist.Ease(BossAssist.pace), fishDamage, 0.45f, 0.7f);
         AudioManager.Sfx("predator_alert", 0.35f, 0.05f, 1f);
     }
 
@@ -253,14 +258,15 @@ public class OceanusHazards : MonoBehaviour
             marks.Add(m); effects.Add(m.gameObject);
         }
         AudioManager.Sfx("shark_growl", 0.7f, 0.03f);
-        for (float t = 0f; t < 1.15f; t += Time.deltaTime)
+        float warned = 1.15f * BossAssist.Ease(BossAssist.warning);
+        for (float t = 0f; t < warned; t += Time.deltaTime)
         {
             Color c = warningColor; c.a = Mathf.Sin(t * 22f) > -0.2f ? 0.85f : 0.15f;
             foreach (SpriteRenderer m in marks) if (m != null) m.color = c;
             yield return null;
         }
         foreach (SpriteRenderer m in marks) if (m != null) Destroy(m.gameObject);
-        Add("Shark", shark, new Vector2(side * (half.x + 3f), y), new Vector2(-side * 12f, 0f), sharkDamage, 0.7f, 0f);
+        Add("Shark", shark, new Vector2(side * (half.x + 3f), y), new Vector2(-side * 12f * BossAssist.Ease(BossAssist.pace), 0f), sharkDamage, 0.7f, 0f);
         AudioManager.Sfx("shark_lunge", 0.8f, 0.04f);
     }
 
@@ -336,7 +342,8 @@ public class OceanusHazards : MonoBehaviour
             }
         }
 
-        for (float t = 0f; t < sweepWarning; t += Time.deltaTime)
+        float warned = SweepWarning;
+        for (float t = 0f; t < warned; t += Time.deltaTime)
         {
             float blink = Mathf.Sin(t * (14f + 20f * t)) > 0f ? 1f : 0.35f;
             Shape(startAngle, 0f, 0.28f * blink, t);
@@ -401,9 +408,10 @@ public class OceanusHazards : MonoBehaviour
         AudioManager.Sfx("predator_alert", 0.6f, 0.02f);
 
         Color glow = warningColor;
-        for (float t = 0f; t < sweepWarning; t += Time.deltaTime)
+        float warned = SweepWarning;
+        for (float t = 0f; t < warned; t += Time.deltaTime)
         {
-            float k = t / sweepWarning;
+            float k = t / warned;
             float fade = Mathf.SmoothStep(0f, 1f, k * 3f);
             float pulse = 0.5f - 0.5f * Mathf.Cos(k * Mathf.PI * 6f);          // three smooth swells
             Color c = warningColor;

@@ -16,6 +16,8 @@ public class HpPopups : MonoBehaviour
     public Color damageColor = new Color(1f, 0.22f, 0.2f, 1f);
     [Tooltip("Number and cause text for healing.")]
     public Color healColor = new Color(0.35f, 0.95f, 0.35f, 1f);
+    [Tooltip("Number and cause text for damage the turtle's shield took (Oceanus stage).")]
+    public Color shieldColor = new Color(0.45f, 0.8f, 1f, 1f);
     [Tooltip("Dark edge round the text so it reads over water and rock.")]
     public Color outlineColor = new Color(32f / 255f, 34f / 255f, 189f / 255f, 0.95f);
     [Tooltip("Size of the number, in reference pixels (1080 tall screen).")]
@@ -42,6 +44,7 @@ public class HpPopups : MonoBehaviour
         public float age, amount;
         public string causeText;
         public float slot;
+        public Color color;
     }
 
     private FishHealth health;
@@ -65,14 +68,30 @@ public class HpPopups : MonoBehaviour
         if (canvas != null) Destroy(canvas.gameObject);
     }
 
-    void Show(float delta, string cause)
+    void Show(float delta, string cause) => Show(delta, cause, delta < 0f ? damageColor : healColor);
+
+    // Damage the shield soaked up (the turtle): same popup, in the shield colour, "(SHIELD)" after the cause.
+    public void ShowShield(float damage, string cause)
+    {
+        if (damage <= 0f) return;
+        Show(-damage, (string.IsNullOrEmpty(cause) ? "Hit" : cause) + " (Shield)", shieldColor);
+    }
+
+    // Shield coming back (the turtle's jellyfish).
+    public void ShowShieldGain(float amount, string cause)
+    {
+        if (amount <= 0f) return;
+        Show(amount, (string.IsNullOrEmpty(cause) ? "Food" : cause) + " (Shield)", shieldColor);
+    }
+
+    void Show(float delta, string cause, Color c)
     {
         if (Mathf.Approximately(delta, 0f)) return;
         if (string.IsNullOrEmpty(cause)) cause = delta > 0f ? "Heal" : "Hurt";
 
         // Same cause, same direction, a moment ago: add to that popup instead of stacking a new one.
         foreach (Pop p in pops)
-            if (p.age < mergeWindow && p.causeText == cause && Mathf.Sign(p.amount) == Mathf.Sign(delta))
+            if (p.age < mergeWindow && p.causeText == cause && Mathf.Sign(p.amount) == Mathf.Sign(delta) && p.color == c)
             {
                 p.amount += delta;
                 p.label.text = Label(p.amount, p.causeText);
@@ -80,7 +99,7 @@ public class HpPopups : MonoBehaviour
             }
 
         EnsureCanvas();
-        Pop pop = new Pop { amount = delta, causeText = cause };
+        Pop pop = new Pop { amount = delta, causeText = cause, color = c };
         pop.root = UIKit.Rect("HP Popup", canvas.transform);
         pop.root.anchorMin = pop.root.anchorMax = new Vector2(0.5f, 0.5f);
         pop.root.sizeDelta = popupSize;
@@ -88,8 +107,7 @@ public class HpPopups : MonoBehaviour
         pop.group.blocksRaycasts = false;
         pop.group.interactable = false;
 
-        // One line: the number, then the cause in smaller letters, both in the damage/heal colour.
-        Color c = delta < 0f ? damageColor : healColor;
+        // One line: the number, then the cause in smaller letters, both in the damage/heal (or shield) colour.
         pop.label = UIKit.Text("Label", pop.root, Label(delta, cause), numberSize, c);
         pop.label.supportRichText = true;
         UIKit.Center(pop.label.rectTransform, new Vector2(400f, 40f), Vector2.zero);

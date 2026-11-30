@@ -15,8 +15,14 @@ using UnityEngine.UI;
 public class OceanusPhase1 : MonoBehaviour
 {
     [Header("Quick time event")]
-    [Tooltip("Keys asked for: the outer knot of a strand, plus one for each layer further in.")]
+    [Tooltip("Letters in the word for the outer knot of a strand, plus one for each layer further in.")]
     public int firstKnotKeys = 3;
+    [Tooltip("Word list in Resources (one word per line, # starts a comment). Words are picked by length.")]
+    public string wordFile = "Oceanus/untangle_words";
+    [Tooltip("Seconds lost for a wrong letter (the word is kept, so a typo doesn't start it over).")]
+    public float wrongLetterPenalty = 0.4f;
+    [Tooltip("Knots that ask for this many letters or more take any word of at least this length (no exact length).")]
+    public int openLengthFrom = 4;
     public float secondsPerKey = 0.95f;
     public float extraSeconds = 1.2f;
     [Header("Reach")]
@@ -48,6 +54,8 @@ public class OceanusPhase1 : MonoBehaviour
     OceanusRig rig;
     TurtleController turtle;
     OceanusHazards hazards;
+    OceanusSnacks snacks;
+    BossBar bossBar;
     int freed;
     bool playing, busy;
 
@@ -81,7 +89,10 @@ public class OceanusPhase1 : MonoBehaviour
         turtle.safe = true;
         hazards = gameObject.AddComponent<OceanusHazards>();
         hazards.Init(turtle);
+        snacks = gameObject.AddComponent<OceanusSnacks>();
+        snacks.Init(turtle);
         GameOverMenu.CreateRuntime(turtle.Health);
+        turtle.Health.OnDied += BossAssist.Died;           // keep dying and the fight eases
         BuildHud();
         turtle.Hurt += () => { if (rig != null) rig.Anger(0.35f); };
 
@@ -90,6 +101,8 @@ public class OceanusPhase1 : MonoBehaviour
         playing = true;
         turtle.safe = false;
         hazards.Begin();
+        snacks.Begin();
+        if (bossBar != null) bossBar.Appear();
 
         while (freed < knots.Count) yield return null;
 
@@ -97,6 +110,8 @@ public class OceanusPhase1 : MonoBehaviour
         playing = false;
         turtle.safe = true;
         hazards.End();
+        snacks.End();
+        BossAssist.Clear();
         if (prompt != null) prompt.gameObject.SetActive(false);
         AudioManager.FadeOutMusic(2.5f, true);
         AudioManager.Sfx("level_clear", 0.9f, 0f);
@@ -322,12 +337,14 @@ public class OceanusPhase1 : MonoBehaviour
         Camera cam = Camera.main;
         float edgeY = OceanusStage.ViewSize - 0.65f, edgeX = OceanusStage.ViewSize * (cam != null ? cam.aspect : 16f / 9f) - 0.65f;
         float seen = rig.Revealed, time = Time.time;
+        float underBar = BossBar.Enabled ? OceanusStage.ViewSize - 1.75f : edgeY;      // the middle ones stay clear of her bar
         foreach (Knot k in knots)
         {
             if (k.free) continue;
             Vector3 at = rig.ArtToWorld(k.art, 3);
             // The hair swings wide: a knot near the edge stays on screen.
-            at = new Vector3(Mathf.Clamp(at.x, -edgeX, edgeX), Mathf.Clamp(at.y, -edgeY, edgeY), at.z);
+            at = new Vector3(Mathf.Clamp(at.x, -edgeX, edgeX),
+                             Mathf.Clamp(at.y, -edgeY, Mathf.Abs(at.x) < BossBar.HalfWidthWorld ? underBar : edgeY), at.z);
             k.shake = Mathf.MoveTowards(k.shake, 0f, Time.deltaTime * 3f);
             k.root.position = at + (Vector3)(Random.insideUnitCircle * 0.08f * k.shake);
             bool open = Reachable(k);
@@ -381,7 +398,11 @@ public class OceanusPhase1 : MonoBehaviour
             healthFill = Bar("HP", 48f, new Color(0.96f, 0.42f, 0.62f, 1f));
         }
 
+        // Her bar, top centre: what is left of the trash. (BossBar.Enabled off: the old count at the bottom.)
+        if (BossBar.Enabled) bossBar = BossBar.Create(hud.transform, () => 1f - StoryProgress, knots.Count, "OCEANUS", 1, 2);
+
         counter = UIKit.Text("Knots", hud.transform, "", 28, Color.white);
+        counter.enabled = bossBar == null;
         counter.rectTransform.anchorMin = counter.rectTransform.anchorMax = new Vector2(0.5f, 0f);
         counter.rectTransform.sizeDelta = new Vector2(600f, 40f);
         counter.rectTransform.anchoredPosition = new Vector2(0f, 48f);
@@ -448,10 +469,11 @@ public class OceanusPhase1 : MonoBehaviour
         Text title = UIKit.Text("Title", face.rectTransform, "UNTANGLE HER HAIR", 40, new Color(0.8f, 0.75f, 1f));
         UIKit.Center(title.rectTransform, new Vector2(1180f, 60f), new Vector2(0f, 185f));
         Text body = UIKit.Text("Body", face.rectTransform,
-            "Trash is knotted into Oceanus's hair.\n\nPress E by a glinting piece, then follow the keys.\nOuter pieces come first.\n\n" +
-            "A freed side strand lashes out. Dodge it, her creatures\nand her bubbles. Caught in a bubble? Mash SPACE.", 22, Color.white, TextAnchor.MiddleCenter, true);
-        body.lineSpacing = 1.35f;
-        UIKit.Center(body.rectTransform, new Vector2(1180f, 300f), new Vector2(0f, -10f));
+            "Trash is knotted into Oceanus's hair.\n\nPress E by a glinting piece, then type the word.\nOuter pieces come first.\n\n" +
+            "A freed side strand lashes out. Dodge it, her creatures\nand her bubbles. Caught in a bubble? Mash SPACE.\n\n" +
+            "Eat jellyfish to restore your shield.\nPlastic bags look like them.", 22, Color.white, TextAnchor.MiddleCenter, true);
+        body.lineSpacing = 1.2f;
+        UIKit.Center(body.rectTransform, new Vector2(1180f, 360f), new Vector2(0f, -22f));
         ContinueIndicator.AddTo(face.rectTransform, UIKit.PixelFont());
         float shown = Time.unscaledTime;
         yield return null;
@@ -518,6 +540,54 @@ public class OceanusPhase1 : MonoBehaviour
         }
     }
 
+    // ------------------------------------------------------------------ the word list
+    // Resources/Oceanus/untangle_words.txt: one word per line, letters only (anything else is dropped),
+    // "#" starts a comment. Add or remove words freely; a knot asks for a word of its length, or the
+    // closest length the list has.
+    static List<string> words;
+    static readonly string[] FallbackWords = { "SEA", "REEF", "WAVE", "CORAL", "OCEAN", "PLASTIC" };
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetWords() => words = null;   // re-read the file every Play (domain reload is off)
+
+    string PickWord(int length)
+    {
+        if (words == null)
+        {
+            words = new List<string>();
+            TextAsset file = Resources.Load<TextAsset>(wordFile);
+            if (file != null)
+                foreach (string raw in file.text.Split('\n'))
+                {
+                    string line = raw;
+                    int hash = line.IndexOf('#');
+                    if (hash >= 0) line = line.Substring(0, hash);
+                    var clean = new System.Text.StringBuilder();
+                    foreach (char ch in line.ToUpperInvariant()) if (ch >= 'A' && ch <= 'Z') clean.Append(ch);
+                    if (clean.Length > 0) words.Add(clean.ToString());
+                }
+            if (words.Count == 0) { Debug.LogWarning("OceanusPhase1: no words in Resources/" + wordFile + ".txt, using a few defaults."); words.AddRange(FallbackWords); }
+        }
+        var pool = new List<string>();
+        // From 4 letters up there is no exact length: any word of 4 letters or more can come up.
+        if (length >= openLengthFrom)
+            foreach (string w in words) if (w.Length >= openLengthFrom) pool.Add(w);
+        if (pool.Count == 0)
+        {
+            int best = int.MaxValue;
+            foreach (string w in words) best = Mathf.Min(best, Mathf.Abs(w.Length - length));
+            foreach (string w in words) if (Mathf.Abs(w.Length - length) == best) pool.Add(w);
+        }
+        return pool[Random.Range(0, pool.Count)];
+    }
+
+    // The letter key pressed this frame (A-Z), or '\0'.
+    static char LetterPressed(Keyboard kb)
+    {
+        for (int i = 0; i < 26; i++)
+            if (kb[(Key)((int)Key.A + i)].wasPressedThisFrame) return (char)('A' + i);
+        return '\0';
+    }
+
     // ------------------------------------------------------------------ the quick time event
     IEnumerator Untangle(Knot k)
     {
@@ -528,10 +598,9 @@ public class OceanusPhase1 : MonoBehaviour
         System.Action broken = () => hit = true;
         turtle.Hurt += broken;
 
-        int count = firstKnotKeys + k.depth;
-        string[] letters = { "W", "A", "S", "D" };
-        var keys = new int[count];
-        for (int i = 0; i < count; i++) keys[i] = Random.Range(0, 4);
+        // A word from the dictionary file to type, longer for knots deeper in the hair.
+        string word = PickWord(firstKnotKeys + k.depth);
+        int count = word.Length;
 
         qteRoot = UIKit.Rect("Quick Time Event", hud.transform);
         qteRoot.anchorMin = qteRoot.anchorMax = new Vector2(0.5f, 0.5f);
@@ -540,7 +609,7 @@ public class OceanusPhase1 : MonoBehaviour
         for (int i = 0; i < count; i++)
         {
             faces[i] = UIKit.Box("Key", qteRoot, new Vector2(76f, 72f), new Vector2((i - (count - 1) * 0.5f) * 96f, 0f), UIKit.Navy, 5f, out Image b);
-            marks[i] = UIKit.Text("Letter", faces[i].rectTransform, letters[keys[i]], 30, Color.white);
+            marks[i] = UIKit.Text("Letter", faces[i].rectTransform, word[i].ToString(), 30, Color.white);
             UIKit.Stretch(marks[i].rectTransform);
         }
         Image back = UIKit.Image("Timer Back", qteRoot, new Color(0.05f, 0.04f, 0.22f, 0.95f));
@@ -549,7 +618,7 @@ public class OceanusPhase1 : MonoBehaviour
         fill.rectTransform.anchorMin = Vector2.zero; fill.rectTransform.anchorMax = Vector2.one;
         fill.rectTransform.offsetMin = new Vector2(3f, 3f); fill.rectTransform.offsetMax = new Vector2(-3f, -3f);
 
-        float total = extraSeconds + secondsPerKey * count, left = total;
+        float total = (extraSeconds + secondsPerKey * count) * BossAssist.Ease(BossAssist.typing), left = total;
         int done = 0;
         float wrong = 0f;
         bool letGo = false;
@@ -562,13 +631,10 @@ public class OceanusPhase1 : MonoBehaviour
                 Keyboard kb = Keyboard.current;
                 if (kb != null)
                 {
-                    int pressed = kb.wKey.wasPressedThisFrame || kb.upArrowKey.wasPressedThisFrame ? 0
-                                : kb.aKey.wasPressedThisFrame || kb.leftArrowKey.wasPressedThisFrame ? 1
-                                : kb.sKey.wasPressedThisFrame || kb.downArrowKey.wasPressedThisFrame ? 2
-                                : kb.dKey.wasPressedThisFrame || kb.rightArrowKey.wasPressedThisFrame ? 3 : -1;
+                    char pressed = LetterPressed(kb);
                     if (kb.spaceKey.wasPressedThisFrame) letGo = true;
-                    else if (pressed == keys[done]) { done++; k.shake = 1f; AudioManager.Sfx("ui_hover", 0.7f, 0.05f, 0.02f); }
-                    else if (pressed >= 0) { done = 0; wrong = 1f; AudioManager.Sfx("eat_trash", 0.6f, 0.05f, 0.1f); }
+                    else if (pressed == word[done]) { done++; k.shake = 1f; AudioManager.Sfx("ui_hover", 0.7f, 0.05f, 0.02f); }
+                    else if (pressed != '\0') { left -= wrongLetterPenalty; wrong = 1f; AudioManager.Sfx("eat_trash", 0.6f, 0.05f, 0.1f); }
                 }
             }
             wrong = Mathf.MoveTowards(wrong, 0f, Time.deltaTime * 4f);

@@ -29,6 +29,9 @@ These were asked for directly by the user, sometimes more than once after they w
 
 - **No canister marker or distance in Endless mode** (`CanisterGoal` is not created when `SceneFlow.Endless`).
 
+**Distance counter (whole story)**
+- **Keep the journey counter** (`JourneyHud`): one countdown across the story, 12,000 m at the shark chase, 11,650 Reef, 11,400 bird (time skips drop it to 3,600), whale to 40 m, the dive to 0, at real scale (1 unit = 1 m). The user chose this over the older per-stage numbers (Reef ~6,000, bird ~5,000): do not bring those back. `CanisterGoal.reefGoal` / `reefMetresPerUnit` and `BirdStage.metresPerUnit` are only fallbacks / the Endless score.
+
 **Main menu**
 - **Continue + stage select:** a first-time player sees START GAME (intro, then the chase). Once they have been into the story, START GAME becomes CONTINUE (back to the last story stage loaded, saved by `SceneFlow` on every story scene load; the stage is shown beside it, e.g. "STAGE 2 - CORAL REEF", and under the title in the canister menu). Once stage 1 is completed a STAGE SELECT option is added under it (copied from the START button at runtime by `MainMenu.EnsureStoryOptions`), opening the SELECT STAGE map (`EndlessMenu.storyMode`): stage 1 always open, each later stage once the one before it is completed. `MainMenu.continueOption` off = the old START GAME that opened the stage select.
 
@@ -141,7 +144,7 @@ Each one finds what it needs in `Awake` (`FindAnyObjectByType<PlayerMovement>()`
 
 ### Coral Reef
 - Map: `Assets/ReefMaze/` generated art (rock, decor with painted corals, back) + `ReefMaze_Colliders.json`, built by `Editor/ReefMazeSetup.cs`. Camera bounds object `CameraBounds` (about x -23..23, y -21..11). Player start (-50, 1.5) at the left end, where the seafloor is in view (scene position and `TitleCardSequence.dropX` -50; the camera clamps to x about -51 there). Map now spans about x -56.4..53.4. Sky tiles up to y about 11; water level 3.095.
-- `EcosystemKeeper`: spawns hiding corals (15), predators, prey; predators keep `minPredatorDistanceFromPlayer` 7. `Pred` / `Prey`: wander freely (`limitWander` off), prey flees to shelters; **predator bite = `biteDamageFraction` 0.6 of max HP**, then it leaves the player alone for `biteCooldown` 3.5 s; predators never enter hiding corals (`ShelterZones`), `ItemSpawner` never places trash inside them.
+- `EcosystemKeeper`: spawns hiding corals (15), predators, prey; predators keep `minPredatorDistanceFromPlayer` 7. `Pred` / `Prey`: wander freely (`limitWander` off), prey flees to shelters; **predator bite = `biteDamage` 40 HP** (user decision, 2026-11-27), then it leaves the player alone for `biteCooldown` 3.5 s; predators never enter hiding corals (`ShelterZones`), `ItemSpawner` never places trash inside them.
 - `ShelterDecay` (classmate's, extended): hiding coral fades to grey, then shatters. Added: gradual colour drift, pop + crumbs at the turn, shrink + edge crumbling + flicker, small remaining-life bar when the fish is near.
 - `ReefTutorial`: pausing cards for predators and microplastics ("Will chase you. Hide in coral reefs." / "Decreases HP."). Uses `FlashHighlight`.
 - `PredatorWarning`: vignette and range rings around predators; alert sound `predator_alert.wav` (Bubbly_06).
@@ -162,7 +165,7 @@ Each one finds what it needs in `Awake` (`FindAnyObjectByType<PlayerMovement>()`
 - Editor setup menus (`Assets/Editor/`): `ChaseSetup`, `MainMenuSetup`, `GameOverMenuSetup`, `AudioSetup`, `CatalogEndlessSetup`, `ReefFixesSetup`, `ReefMazeSetup`, `OceanusDevToggles`, `WaterSetup`, `SpawnerSetup`, `TrashTypesSetup`, `OceanusFixes`, `CoralLayerFix`, `HPBarSetup`, `SpriteBorderSync`. These rebuild scenes; running them overwrites hand edits, so avoid unless needed.
 
 ### Audio
-- `AudioManager` (persistent singleton, mixer groups, saved volumes). Music: one looping source. API: `PlayMusic`, `FadeMusicTo`, `EnsureMusic`, `FadeOutMusic(seconds, thenAmbience)`, `PlayChaseMusic`, `MusicLocked` (the Reef locks it so `MusicStarter` can't swap the title theme out), `Sfx(name, volume, pitchJitter, minGap)` loads `Resources/SFX/<name>.wav`.
+- `AudioManager` (persistent singleton, mixer groups, saved volumes). Music: one `LoopingSource` (seamless loops, points in `Resources/AudioLoops.txt`). API: `PlayMusic`, `FadeMusicTo`, `EnsureMusic`, `FadeOutMusic(seconds, thenAmbience)`, `PlayChaseMusic`, `MusicLocked` (the Reef locks it so `MusicStarter` can't swap the title theme out), `Sfx(name, volume, pitchJitter, minGap)` loads `Resources/SFX/<name>.wav`.
 - Tracks: `Resources/Music/menu_theme.mp3` (also the title theme and the whole Reef stage), `chase_theme.mp3` (F-Zero GX/AX "Time For Kill", a **copyright placeholder**, played at gain 0.55 via `AudioManager.ChaseMusicGain`). All music loops.
 - SFX in `Resources/SFX/`; level_clear was boosted +4 dB. Ambient water layers and one-shots in `Resources/Ambient/` (`loop_`, `shot_`, `whale_` prefixes), played by `AmbientSounds`.
 - Source packs live in `~/Downloads/Oceanus Assets/` (ESM Ocean Game pack, music, art). The pack is licensed; keep it out of public repos if that matters.
@@ -263,7 +266,7 @@ Last result: **0 errors** (about 85 C# files). It does not compile shaders, run 
 | Shark lunge pace, easy start, ramp | `ChaseDirector` (Inspector) |
 | Shark telegraph/surge/recoil, pixel marker | `ChaseShark` |
 | Hunger rate, grace, food refill | `FishHealth` |
-| Predator bite damage and cooldown | `Pred` (`biteDamageFraction`, `biteCooldown`) |
+| Predator bite damage and cooldown | `Pred` (`biteDamage` 40, `biteCooldown`) |
 | Dash, double dash, buffer | `PlayerMovement` / `PlayerMovement_chase` |
 | Fish collision bounce | `FishCollisions` |
 | Net distance and look | `NetFinale` |
@@ -271,6 +274,14 @@ Last result: **0 errors** (about 85 C# files). It does not compile shaders, run 
 | Outline thickness/opacity | `ItemOutlines` |
 | Coral decay timers and cues | `ShelterDecay` (classmate's file; keep edits additive) |
 | Chase music loudness | `AudioManager.ChaseMusicGain` |
+| Loop points of every music track and loop | `Resources/AudioLoops.txt` |
+| Talking voices (speed, spacing, volume) | `DialogueVoice.styles`; sounds in `Resources/Voice/` |
+| Whale scene calls and music cues | `Resources/Dialogue/whale.txt` (`@sound`, `@music`) |
+| Dive sound levels and how muffled the music gets | `DiveAmbience`; `AudioManager.DeepPitch`, `DeepCutoff` |
+| Turtle speed, dash, cooldown | `TurtleController` |
+| Shield pickups: how often, how much | `OceanusSnacks` |
+| How much the boss fight eases after repeated deaths | `BossAssist` (`enabled`, `freeDeaths`, `steps`, multipliers) |
+| Oceanus's bar | `BossBar` (`Enabled` off = the old KNOTS count) |
 | Coral facts text | `ReefCoralGuide.kinds` |
 | Painted-coral positions | `Resources/ReefCorals.json` |
 | Hunger card text | `HungerIndicator.cardTitle` / `cardBody` |
@@ -348,7 +359,8 @@ Kept by both assistants. One line per change: date, what changed, where. Anythin
   - Bird ending (`BirdStage.Swipes`, `Bird/TimeSkipView.cs`): the flight you control keeps the original length (`storyMeters * successCoverage`) and ends at `flownOil` (0.5) sea oil. Then a cutscene (bars, no HUD): `swipes` (3) day-night clock wipes, one at a time with flying between, each adding oil and dropping the metres, until the sea is all oil. Control returns, the sea starves the bird (`drainDelay`), it **plunges** in and floats up. A dead bird always shows `bird_0`. Speed and hunger follow the original curve (`Wear`). **Not mid-flight** (asked for: it broke the flow).
   - Dive pips ride **under the bird** (`BirdStage.UpdateDivePips`; `divesOnHud` off).
   - Shark chase: the shark breaks everything it touches (`ChaseShark.SmashThings`, `ChaseLevel.Smash`, `Chase/ShatterFX.cs`; `smashSound` is a **stand-in**, `net_shark_break`).
-  - Reef ending: after the lost struggle a seabird swoops in and eats the netted fish (`NetFinale.Swoop`, `birdEats`), then the placeholder card. The fish is `invulnerable` during the ending.
+  - Reef ending (`NetFinale.InTheSea`, `Nets/TrawlNet.cs`, `StageHandover.cs`): a world-space bag net closes round the fish, SPACE struggle, it is **hauled to the surface**, a seabird (world sprite, bird-stage size) dives and eats it, the camera climbs to the bird stage's opening framing and the scene **crossfades** into it, no cutscene (the story line shows as a caption). `inWorld` off = the old screen net and card. The fish is `invulnerable` during it; Cinemachine is switched off at the catch.
+  - Reef sub-goals skip anything done before it was asked for (`ReefQuests`). Seaweed sway skips the outline copies (named "Outline").
   - Phase 1: only the two side strands lash when a knot is freed; the three upward ones (top, upper pair) never swing (`Strand.lashes`).
   - Hunger bubbles: green, turning the `HpPopups` damage red as the timer runs low.
   - Blue outlines: `Tools/blue_outlines.py` (`--restore` undoes), `UIKit.Ink`, `BlueInk` for scene UI. Completed reef corals: `Tools/fix_reef_corals.py` (`--restore`).
@@ -365,4 +377,19 @@ Kept by both assistants. One line per change: date, what changed, where. Anythin
 
 ## Colour rule
 - Shadows are never grey or black: `Assets/ShadowTint.cs` + `Resources/Shaders/OceanusShadowTint.shader` lift darks to blue-violet over every scene and menu.
-
+- 2026-11-27 User decision: keep the `JourneyHud` journey counter (12,000 m to 0 across the story); it replaces the per-stage Reef ~6,000 / bird ~5,000 numbers (section 0).
+- 2026-11-28 Memory: long audio set to Streaming (music: bird/chase themes; loops: loop_bubbles, loop_rumble, deep_rumble, reefloop_underwater, underwater_ambience_loop; Bird/ocean_waves); SFX over 1 MB set to Compressed In Memory (chase_start, catalog_add, level_clear, shark_passby, achievement, shark_growl, shark_lunge, splash_in, coral_break, lose_level, shark_open, card_show). Short SFX stay Decompress On Load.
+- 2026-11-28 Memory: the 12 Reef map tiles (`Assets/ReefMaze/`) use High Quality compression (BC7 on desktop) instead of none (~134 MB -> ~34 MB). The 4 Back tiles were padded from 1406 to 1408 px tall with 2 transparent rows at the top (compressed formats need sizes divisible by 4; the bottom-left pivot keeps them in place). If the tiles are regenerated, keep heights a multiple of 4 and the import set to High Quality.
+- 2026-11-28 Oceanus (turtle) stage: dash cooldown bar under the turtle (`TurtleController` implements `IDashCooldown`, adds `DashCooldownBar`, `dashBar` switch) and damage details: shield hits pop up in blue as "-N CAUSE (SHIELD)" (`HpPopups.ShowShield`), HP hits in red as before.
+- 2026-11-28 Oceanus phase 1 knots: the quick time event asks you to type a word (A-Z keys) from `Resources/Oceanus/untangle_words.txt` (one per line, # comments, editable) instead of random WASD; length = `firstKnotKeys` + knot depth (closest length if none); a wrong letter costs `wrongLetterPenalty` 0.4 s instead of restarting; SPACE still lets go (`OceanusPhase1.PickWord`, `LetterPressed`).
+- 2026-11-28 Untangle words: knots asking for 4+ letters take any word of 4 letters or more (no exact length or upper limit; `OceanusPhase1.openLengthFrom` 4). Outer knots still use 3-letter words.
+- 2026-11-28 Voices (Undertale / Deltarune style): `Story/DialogueVoice.cs` repeats one very short sound per typed letter; speaker `whale` uses a 68 ms slice of the user's `whale_cut.mov`, `mc` three synthesised bubble "blu"s. Silent on spaces, punctuation and text between *asterisks*; short rests at , . ! ?. A speaker with no `Resources/Voice/<name>_N` file is silent.
+- 2026-11-28 Seamless loops: `LoopingSource.cs` cross-fades two copies at the points in `Resources/AudioLoops.txt` (the chase, bird and underwater ambience files ended in seconds of silence).
+- 2026-11-28 Music (**copyright placeholders**, OMORI soundtrack, replace before any release): `whale_theme`, `whale_ending_good`, `whale_ending_bad` (cued by `@music` in `whale.txt`; "ending" uses the karma rule of `StoryEndings`), `dive_theme` (descent; pitched down and low-pass filtered with depth, no filter in web builds). Dive layers: `Story/DiveAmbience.cs`.
+- 2026-11-28 Whale calls `SFX/whale_high`, `whale_low` play through one voice (`WhaleCry`): they never stack, duck the music, and sit under speech.
+- 2026-11-28 Generated sounds come from `Tools/make_audio.py`; turtle frames from `Tools/export_turtle.py` (the final leatherback drawing: 4 swim frames and a dash frame; old `turtle.png` kept, unused).
+- 2026-11-28 User decision: turtles are slow: speed 3.4 (was 5.2), softer dash (8.5 for 0.28 s, little glide), cooldown 1.8 s (was 0.65). Shield amount unchanged.
+- 2026-11-28 User picked **jellyfish vs bags** for the turtle's shield (`Story/Boss/OceanusSnacks.cs`): a jellyfish +10 shield (left alone when full), a look-alike plastic bag -10 shield and slowed 2 s, never HP. First one is a jellyfish, never more than two of a kind running. Art `Resources/Oceanus/jelly_*`, `bag_*` from `Tools/make_pickups.py` (placeholders). User said not to worry about it being too easy: the fight is hard.
+- Test runs on a scratch copy must be silent and must patch `companyName` in `Assets/Settings/Build Profiles/*.asset` too (the web profile overrides it, so tests were writing to the real saved game).
+- 2026-11-28 User decision: the boss fight eases for a player who keeps dying (`BossAssist`): nothing after the first death, then three steps to damage x0.65, attacks 1.45x further apart, 0.82x speed, longer warnings, fewer bubble presses, 1.35x typing time, more jellyfish. Not shown on screen. Cleared on winning or at the main menu. Boss fight only.
+- 2026-11-28 Oceanus bar (`Story/Boss/BossBar.cs`), user request: top centre, blue water in a glass tube like `TideGauge`, no portrait, mirrored, drains from both ends, one notch per knot, "OCEANUS" in it and "PHASE 1 / 2" under it. It replaces the bottom KNOTS count; middle knots are kept lower so it doesn't cover them.

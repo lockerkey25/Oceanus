@@ -12,6 +12,8 @@ using UnityEngine.UI;
 //   3. She emerges slowly out of the dark (OceanusStage), seen close up, and the darkness lifts.
 //   4. A conversation (Resources/Dialogue/oceanus.txt); the camera pulls back to show all of her, and
 //      the turtle moves off to start the fight.
+// Sound: its own music (Resources/Music/dive_theme) sinks with you, muffled and lower the deeper you go,
+// over DiveAmbience; both die away as the turtle moves off.
 public class OceanusDescent : MonoBehaviour
 {
     [Header("Dive")]
@@ -50,6 +52,7 @@ public class OceanusDescent : MonoBehaviour
     float scroll, flow;                    // how fast the world is rising past, and how far it has
     float gloom;                           // 0..1: how much of the darkness is showing
     float glowing;
+    DiveAmbience sounds;
 
     class Drift { public SpriteRenderer r; public float speed, x, alpha; public bool wall, trash; }
     readonly List<Drift> drifts = new List<Drift>();
@@ -168,7 +171,9 @@ public class OceanusDescent : MonoBehaviour
         hint.rectTransform.anchoredPosition = new Vector2(0f, 90f);
         Outline o = hint.gameObject.AddComponent<Outline>();
         o.effectColor = UIKit.Ink; o.effectDistance = new Vector2(3f, -3f);
-        AudioManager.PlayAmbience();
+        AudioClip theme = AudioManager.Track("dive_theme");
+        if (theme != null) AudioManager.FadeMusicTo(theme, 0.3f, 2.5f); else AudioManager.PlayAmbience();
+        sounds = DiveAmbience.Create();
         bool deepSound = false;
 
         while (Progress < 1f)
@@ -184,6 +189,9 @@ public class OceanusDescent : MonoBehaviour
             if (at.y < -0.6f) Turtle.transform.position = new Vector3(at.x, Mathf.MoveTowards(at.y, -0.6f, 8f * Time.deltaTime), 0f);
             gloom = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.35f, 0.95f, Progress));
             glowing = gloom;
+            // The music goes down with you.
+            AudioManager.SetMusicDepth(Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.08f, 1f, Progress)));
+            sounds.Set(Progress, Mathf.InverseLerp(0.8f, 3.3f, scroll));
             if (!deepSound && Progress > 0.6f)
             {
                 deepSound = true;
@@ -202,9 +210,11 @@ public class OceanusDescent : MonoBehaviour
         for (float t = 0f; t < 6f && Vector2.Distance(Turtle.Position, Vector2.zero) > 0.12f; t += Time.deltaTime)
         {
             scroll = Mathf.MoveTowards(scroll, 0f, 1.5f * Time.deltaTime);
+            sounds.Set(1f, Mathf.InverseLerp(0f, 3.3f, scroll));
             yield return null;
         }
         while (scroll > 0.01f) { scroll = Mathf.MoveTowards(scroll, 0f, 1.5f * Time.deltaTime); yield return null; }
+        sounds.Set(1f, 0f);
         yield return closer;
         yield return new WaitForSeconds(0.9f);
     }
@@ -213,6 +223,7 @@ public class OceanusDescent : MonoBehaviour
     // k: 0 to 1 over her emergence.
     public void Lift(float k)
     {
+        AudioManager.SetMusicDepth(Mathf.Lerp(1f, 0.7f, k));      // it opens up a little as she appears
         gloom = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.05f, 0.75f, k));
         glowing = Mathf.Max(gloom, 1f - k);
         // The open water gives way to her as the dark goes.
@@ -237,7 +248,7 @@ public class OceanusDescent : MonoBehaviour
                     if (hers && rig != null) rig.Anger(0.5f);
                     string name = string.IsNullOrEmpty(step.speaker) || step.speaker == "Narrator" ? null
                                 : step.speaker == "MC" ? "YOU" : step.speaker.ToUpperInvariant();
-                    yield return ui.Say(name, step.text);
+                    yield return ui.Say(name, step.text, step.speaker);
                 }
                 else if (step.kind == DialogueScript.Kind.Jump) at = script.IndexOf(step.text);
                 else if (step.kind == DialogueScript.Kind.Choices)
@@ -281,6 +292,8 @@ public class OceanusDescent : MonoBehaviour
     public IEnumerator MoveOff(Vector2 to)
     {
         Turtle.autoTarget = to;
+        AudioManager.FadeOutMusic(1.8f, false);            // the fight brings its own
+        if (sounds != null) sounds.FadeOut(2.5f);
         for (float t = 0f; t < 4f && Vector2.Distance(Turtle.Position, to) > 0.25f; t += Time.deltaTime) yield return null;
         Turtle.autoTarget = null;
     }

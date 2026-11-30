@@ -1,0 +1,64 @@
+# Words for untangling the trash knots in Oceanus's hair (phase 1).
+# One word per line. Letters only: spaces, numbers and punctuation are dropped. Case doesn't matter.
+# Lines starting with # are comments. Add, remove or reorder freely.
+# Outer knots ask for a 3-letter word; deeper knots take ANY word of 4 letters or more (no upper limit).
+# The groups below are only rough: the game measures each word itself.
+
+# 3 letters
+sea
+net
+can
+cup
+oil
+bag
+lid
+
+# 4 letters
+foam
+cord
+rope
+tire
+
+
+# 5 letters
+coral
+whale
+shark
+plank
+glass
+trash
+algae
+drift
+
+# 6 letters
+bottle
+plastic
+turtle
+plankton
+sponge
+anchor
+tangle
+kraken
+seabed
+wrapper
+current
+
+# 7 letters
+dolphin
+seagull
+lobster
+seaweed
+abyssal
+shoreline
+octopus
+pelican
+undertow
+balloon
+cleanup
+
+# 8 letters and more
+microbead
+driftnet
+jellyfish
+barnacle
+starfish

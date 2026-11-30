@@ -9,7 +9,8 @@
 #   -> label            jump
 #   @name Whale = Tubby     the name on the plate from now on
 #   @shake 1.2              shake the screen (seconds)
-#   @sound whale_call       play Resources/SFX/<name>
+#   @sound whale_high       play Resources/SFX/<name> (whale_ calls never sound on top of each other)
+#   @music whale            music: whale, ending (good or bad, by karma so far), good, bad, ambience
 #   @ending                 decide the ending from karma and finish
 #   # comment
 #
@@ -22,10 +23,11 @@ MC: What... Why haven't I reincarnated yet?... Spirit? Hello?
 @sound whale_rumble
 Narrator: *The ground shakes.*
 MC: WOAH. Why is the ground shaking?
-@sound whale_call
+@sound whale_high
 @shake 1.4
 Whale: *whale noises* *the ground shakes*
 MC: WOAHHH
+@music whale
 Whale: Oh sorry, I'll try to be more careful.
 MC: Who are you?
 @name Whale = Tubby
@@ -69,6 +71,7 @@ Whale: [placeholder: Tubby's reply to "I'm sorry."]
 -> scar
 
 = scar
+@sound whale_low
 Narrator: *You notice the scar on the whale's back.*
 
 * Ask about it ++ -> ask
@@ -98,18 +101,22 @@ Whale: [placeholder: Tubby's reply to "please shut up"]
 = story
 Whale: It was from a weapon the humans used to strike me when I was a calf. I was with my mother, you see, in the middle of our migration.
 Whale: I was never one to be scared of predators as I knew my mother would shield me. Heh... It was hard to get past all 100 tons of her! But somehow they did.
+@sound whale_high
 Whale: Right before the net closed in around us she sang to me.
 @sound whale_dive
 @shake 0.8
 Whale: DIVE.
 Whale: So I dove, as fast as I could, my lungs were burning, my vision was blurring, I felt my whole body crumble under the ocean's pressure, struggling to adapt.
 Whale: And then I reached her... Oceanus.
+@music ending
 MC: So she wants to get revenge?
 Whale: [placeholder: something nice - I'm helping you get through this so you can redeem yourself]
 
 = hate
+@music ending
 MC: Don't you hate us?
 Whale: [placeholder: no... Tubby explains why]
 Whale: We're here. Do you know what to do now?
 MC: I know what I have to do...
+@sound whale_low
 @ending

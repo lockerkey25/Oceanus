@@ -8,6 +8,8 @@ using UnityEngine.UI;
 // when it loads. A huge bowhead fills the screen and talks to the player through the dialogue box
 // (Resources/Dialogue/whale.txt). Choices marked ++ add karma. Afterwards the Oceanus phase loads,
 // where the total karma picks one of the two endings (StoryEndings).
+// Sound: the voices (DialogueVoice), the calls (@sound whale_high / whale_low, WhaleCry) and the music
+// (@music whale, @music ending) are all cued from the dialogue file.
 public class WhaleStage : MonoBehaviour
 {
     [Header("Look")]
@@ -187,7 +189,7 @@ public class WhaleStage : MonoBehaviour
             switch (step.kind)
             {
                 case DialogueScript.Kind.Line:
-                    yield return dialogue.Say(NameFor(step.speaker), step.text);
+                    yield return dialogue.Say(NameFor(step.speaker), step.text, step.speaker);
                     break;
                 case DialogueScript.Kind.Jump:
                     at = script.IndexOf(step.text);
@@ -234,12 +236,29 @@ public class WhaleStage : MonoBehaviour
                 shake = shakeLeft = seconds;
                 break;
             case "sound":
-                AudioManager.Sfx(argument, 0.9f, 0.02f);
+                // Calls go through the whale's single voice, so they never pile up.
+                if (argument.StartsWith("whale_") && argument != "whale_rumble") WhaleCry.Play(argument, 0.9f);
+                else AudioManager.Sfx(argument, 0.9f, 0.02f);
+                break;
+            case "music":
+                Music(argument.Trim().ToLowerInvariant());
                 break;
             default:
                 Debug.LogWarning("Dialogue: unknown command @" + name);
                 break;
         }
+    }
+
+    // @music whale | ending | good | bad | ambience. "ending" picks the track for the way the story is
+    // heading, by the same rule as the ending itself: enough karma so far, or not.
+    void Music(string which)
+    {
+        if (which == "ambience") { AudioManager.FadeToAmbience(1f, 1.5f); return; }
+        if (which == "ending") which = Karma.Value >= StoryEndings.goodEndingKarma ? "good" : "bad";
+        string track = which == "whale" ? "whale_theme" : which == "good" ? "whale_ending_good" : which == "bad" ? "whale_ending_bad" : which;
+        AudioClip clip = AudioManager.Track(track);
+        if (clip != null) AudioManager.EnsureMusic(clip, 0.9f, 1.4f);
+        else Debug.LogWarning("Dialogue: no music '" + which + "' in Resources/Music.");
     }
 
     // The conversation is over: on to Oceanus (the endings play there).
@@ -249,6 +268,7 @@ public class WhaleStage : MonoBehaviour
         PauseMenu.Block(true);
         Progress.Complete(SceneFlow.Whale);
         StoryProgress = 1f;                                  // it has carried you as far as it goes
+        AudioManager.FadeOutMusic(1.7f, false);
         yield return Fade(0f, 1f, 1.8f);
         PauseMenu.Block(false);
         if (SceneFlow.CanLoad(SceneFlow.Oceanus)) SceneManager.LoadScene(SceneFlow.Oceanus);   // the screen is black
