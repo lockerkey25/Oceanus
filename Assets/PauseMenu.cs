@@ -7,14 +7,14 @@ using UnityEngine.UI;
 // Press ESC in any stage to pause (in the shark chase only after its tutorial).
 // Minimal on purpose:
 //   RESUME      carries on
+//   OPTIONS     music and sound effects on/off and volume (the same panel and rules as the main menu's)
 //   RESTART     starts this stage again
 //   MAIN MENU   back to the main menu
-// (Volume lives in the main menu's OPTIONS.)
 // W / S or up / down choose, Enter or Space confirm, Esc resumes. Same pixel look as the main menu.
 // Not in any scene: it builds itself when the chase or the Reef loads.
 public class PauseMenu : MonoBehaviour
 {
-    private enum Kind { Resume, Music, Sound, Restart, Menu }
+    private enum Kind { Resume, Music, Sound, Restart, Menu, Options }
     private class Row
     {
         public Kind kind;
@@ -28,8 +28,10 @@ public class PauseMenu : MonoBehaviour
     private static readonly Color Selected = new Color(0.2f, 0.5f, 0.82f, 1f);
 
     private GameObject root;
-    private readonly Row[] rows = new Row[3];
-    private static readonly Kind[] Order = { Kind.Resume, Kind.Restart, Kind.Menu };
+    private GameObject panel;                      // the PAUSED panel, hidden while OPTIONS is up
+    private OptionsMenu options;
+    private readonly Row[] rows = new Row[4];
+    private static readonly Kind[] Order = { Kind.Resume, Kind.Options, Kind.Restart, Kind.Menu };
 
     // Cutscenes (e.g. the Reef's net ending) switch pausing off while they run.
     static bool blocked;
@@ -76,15 +78,16 @@ public class PauseMenu : MonoBehaviour
         RectTransform rt = (RectTransform)root.transform;
         UIKit.Stretch(rt);
         UIKit.Stretch(UIKit.Image("Dim", rt, new Color(0f, 0.03f, 0.08f, 0.7f)).rectTransform);
-        Image face = UIKit.Box("Panel", rt, new Vector2(520f, 440f), Vector2.zero, UIKit.Navy, 8f, out Image border);
+        Image face = UIKit.Box("Panel", rt, new Vector2(520f, 530f), Vector2.zero, UIKit.Navy, 8f, out Image border);
+        panel = border.gameObject;
         Text title = UIKit.Text("Title", face.rectTransform, "PAUSED", 44, Color.white);
-        UIKit.Center(title.rectTransform, new Vector2(460f, 60f), new Vector2(0f, 150f));
+        UIKit.Center(title.rectTransform, new Vector2(460f, 60f), new Vector2(0f, 190f));
 
-        string[] names = { "RESUME", "RESTART", "MAIN MENU" };
+        string[] names = { "RESUME", "OPTIONS", "RESTART", "MAIN MENU" };
         for (int i = 0; i < rows.Length; i++)
         {
             Row r = new Row { kind = Order[i] };
-            Image rowFace = UIKit.Box("Row", face.rectTransform, new Vector2(400f, 70f), new Vector2(0f, 50f - i * 92f), Color.white, 5f, out Image rowBorder);
+            Image rowFace = UIKit.Box("Row", face.rectTransform, new Vector2(400f, 70f), new Vector2(0f, 90f - i * 92f), Color.white, 5f, out Image rowBorder);
             r.rect = rowBorder.rectTransform;
             r.face = rowFace;
             r.arrow = UIKit.Text("Arrow", rowFace.rectTransform, ">", 26, Color.black, TextAnchor.MiddleLeft);
@@ -104,7 +107,72 @@ public class PauseMenu : MonoBehaviour
             }
             rows[i] = r;
         }
+        BuildOptions(rt);
         root.SetActive(false);
+    }
+
+    // The options panel, built here with the same rows as the main menu's, and run by the same script.
+    void BuildOptions(RectTransform parent)
+    {
+        // Inactive while it is put together: OptionsMenu reads its rows as soon as it wakes.
+        GameObject host = UIKit.Rect("Options Menu", parent).gameObject;
+        host.SetActive(false);
+        UIKit.Stretch((RectTransform)host.transform);
+        Image face = UIKit.Box("Panel", host.transform, new Vector2(880f, 610f), Vector2.zero, UIKit.Navy, 8f, out Image border);
+        Text title = UIKit.Text("Title", face.rectTransform, "OPTIONS", 44, Color.white);
+        UIKit.Center(title.rectTransform, new Vector2(780f, 60f), new Vector2(0f, 230f));
+
+        var kinds = new[] { OptionsMenu.RowKind.MusicToggle, OptionsMenu.RowKind.SfxToggle, OptionsMenu.RowKind.MusicVolume,
+                            OptionsMenu.RowKind.SfxVolume, OptionsMenu.RowKind.Back };
+        string[] names = { "MUSIC", "SOUND EFFECTS", "MUSIC VOLUME", "SOUND VOLUME", "BACK" };
+        var list = new OptionsMenu.Row[kinds.Length];
+        for (int i = 0; i < kinds.Length; i++)
+        {
+            bool back = kinds[i] == OptionsMenu.RowKind.Back;
+            bool slider = kinds[i] == OptionsMenu.RowKind.MusicVolume || kinds[i] == OptionsMenu.RowKind.SfxVolume;
+            Image fill = UIKit.Box(names[i], face.rectTransform, new Vector2(back ? 400f : 780f, 70f),
+                                   new Vector2(0f, back ? -220f : 130f - i * 84f), Color.white, 5f, out Image edge);
+            var row = new OptionsMenu.Row { kind = kinds[i], root = edge.rectTransform, fill = fill };
+            Text arrow = UIKit.Text("Arrow", fill.rectTransform, ">", 26, Color.black, TextAnchor.MiddleLeft);
+            UIKit.Stretch(arrow.rectTransform);
+            arrow.rectTransform.offsetMin = new Vector2(18f, 0f);
+            row.arrow = arrow;
+            row.label = UIKit.Text("Label", fill.rectTransform, names[i], 22, Color.black, back ? TextAnchor.MiddleCenter : TextAnchor.MiddleLeft);
+            UIKit.Stretch(row.label.rectTransform);
+            if (!back)
+            {
+                row.label.rectTransform.offsetMin = new Vector2(52f, 0f);
+                row.valueText = UIKit.Text("Value", fill.rectTransform, "", 24, Color.black, TextAnchor.MiddleRight);
+                UIKit.Stretch(row.valueText.rectTransform);
+                row.valueText.rectTransform.offsetMax = new Vector2(-32f, 0f);
+            }
+            if (slider)
+            {
+                Image track = UIKit.Image("Track", fill.rectTransform, new Color(0f, 0f, 0f, 0.28f));
+                UIKit.Center(track.rectTransform, new Vector2(280f, 16f), Vector2.zero);
+                Image level = UIKit.Image("Level", track.rectTransform, UIKit.Navy);
+                UIKit.Stretch(level.rectTransform);
+                Image handle = UIKit.Image("Handle", track.rectTransform, UIKit.Ink);
+                UIKit.Center(handle.rectTransform, new Vector2(16f, 40f), Vector2.zero);
+                row.sliderTrack = track.rectTransform;
+                row.sliderFill = level.rectTransform;
+                row.sliderHandle = handle.rectTransform;
+            }
+            list[i] = row;
+        }
+
+        options = host.AddComponent<OptionsMenu>();
+        options.rows = list;
+        options.panelRoot = border.gameObject;
+        options.selectedFill = Selected;
+        options.Closed += () =>
+        {
+            panel.SetActive(true);
+            openedAt = Time.unscaledTime;          // the press that closed it doesn't act here too
+            Refresh();
+        };
+        border.gameObject.SetActive(false);
+        host.SetActive(true);
     }
 
     void Refresh()
@@ -171,7 +239,7 @@ public class PauseMenu : MonoBehaviour
             if (kb.escapeKey.wasPressedThisFrame && Time.frameCount - lastBlockedFrame > 2 && CanPause()) Open();
             return;
         }
-        if (leaving) return;
+        if (leaving || options.IsOpen) return;     // the options panel reads the keys itself
 
         bool ready = Time.unscaledTime - openedAt > 0.15f;
         if (kb.wKey.wasPressedThisFrame || kb.upArrowKey.wasPressedThisFrame) Select(selected - 1);
@@ -249,6 +317,11 @@ public class PauseMenu : MonoBehaviour
         switch (r.kind)
         {
             case Kind.Resume: Close(); break;
+            case Kind.Options:
+                AudioManager.PlaySelect();
+                panel.SetActive(false);
+                options.Open();
+                break;
             case Kind.Restart: StartCoroutine(Leave(false)); break;
             case Kind.Menu: StartCoroutine(Leave(true)); break;
         }
@@ -267,6 +340,8 @@ public class PauseMenu : MonoBehaviour
         selected = 0;
         if (Mouse.current != null) lastMouse = Mouse.current.position.ReadValue();
         root.SetActive(true);
+        options.Close();
+        panel.SetActive(true);
         Refresh();
         AudioManager.Sfx("card_show", 0.7f, 0.02f);
     }

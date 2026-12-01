@@ -337,14 +337,13 @@ public class OceanusPhase1 : MonoBehaviour
         Camera cam = Camera.main;
         float edgeY = OceanusStage.ViewSize - 0.65f, edgeX = OceanusStage.ViewSize * (cam != null ? cam.aspect : 16f / 9f) - 0.65f;
         float seen = rig.Revealed, time = Time.time;
-        float underBar = BossBar.Enabled ? OceanusStage.ViewSize - 1.75f : edgeY;      // the middle ones stay clear of her bar
         foreach (Knot k in knots)
         {
             if (k.free) continue;
             Vector3 at = rig.ArtToWorld(k.art, 3);
             // The hair swings wide: a knot near the edge stays on screen.
             at = new Vector3(Mathf.Clamp(at.x, -edgeX, edgeX),
-                             Mathf.Clamp(at.y, -edgeY, Mathf.Abs(at.x) < BossBar.HalfWidthWorld ? underBar : edgeY), at.z);
+                             Mathf.Clamp(at.y, -edgeY, BossBar.Enabled ? BossBar.KnotCeiling(at.x, edgeY) : edgeY), at.z);   // clear of her bar
             k.shake = Mathf.MoveTowards(k.shake, 0f, Time.deltaTime * 3f);
             k.root.position = at + (Vector3)(Random.insideUnitCircle * 0.08f * k.shake);
             bool open = Reachable(k);
@@ -399,7 +398,7 @@ public class OceanusPhase1 : MonoBehaviour
         }
 
         // Her bar, top centre: what is left of the trash. (BossBar.Enabled off: the old count at the bottom.)
-        if (BossBar.Enabled) bossBar = BossBar.Create(hud.transform, () => 1f - StoryProgress, knots.Count, "OCEANUS", 1, 2);
+        if (BossBar.Enabled) bossBar = BossBar.Create(hud.transform, () => 1f - StoryProgress, "OCEANUS", 1, 2);
 
         counter = UIKit.Text("Knots", hud.transform, "", 28, Color.white);
         counter.enabled = bossBar == null;

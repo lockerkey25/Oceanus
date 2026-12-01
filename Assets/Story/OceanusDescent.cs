@@ -12,8 +12,9 @@ using UnityEngine.UI;
 //   3. She emerges slowly out of the dark (OceanusStage), seen close up, and the darkness lifts.
 //   4. A conversation (Resources/Dialogue/oceanus.txt); the camera pulls back to show all of her, and
 //      the turtle moves off to start the fight.
-// Sound: its own music (Resources/Music/dive_theme) sinks with you, muffled and lower the deeper you go,
-// over DiveAmbience; both die away as the turtle moves off.
+// Sound: the dive's music (Resources/Music/dive_theme) sinks with you, muffled and lower the deeper you
+// go, over DiveAmbience. The conversation has its own (Music/oceanus_talk); both die away as the turtle
+// moves off.
 public class OceanusDescent : MonoBehaviour
 {
     [Header("Dive")]
@@ -172,7 +173,7 @@ public class OceanusDescent : MonoBehaviour
         Outline o = hint.gameObject.AddComponent<Outline>();
         o.effectColor = UIKit.Ink; o.effectDistance = new Vector2(3f, -3f);
         AudioClip theme = AudioManager.Track("dive_theme");
-        if (theme != null) AudioManager.FadeMusicTo(theme, 0.3f, 2.5f); else AudioManager.PlayAmbience();
+        if (theme != null) AudioManager.FadeMusicTo(theme, 0.2f, 0.2f); else AudioManager.PlayAmbience();
         sounds = DiveAmbience.Create();
         bool deepSound = false;
 
@@ -237,6 +238,8 @@ public class OceanusDescent : MonoBehaviour
         DialogueScript script = DialogueScript.Load("oceanus");
         if (script != null)
         {
+            AudioClip words = AudioManager.Track("oceanus_talk");
+            if (words != null) AudioManager.FadeMusicTo(words, 0.5f, 0.2f);
             DialogueUI ui = DialogueUI.Create(transform, true);
             int at = 0, guard = 0;
             while (at < script.steps.Count && guard++ < 500)

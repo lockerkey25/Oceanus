@@ -257,7 +257,7 @@ public class WhaleStage : MonoBehaviour
         if (which == "ending") which = Karma.Value >= StoryEndings.goodEndingKarma ? "good" : "bad";
         string track = which == "whale" ? "whale_theme" : which == "good" ? "whale_ending_good" : which == "bad" ? "whale_ending_bad" : which;
         AudioClip clip = AudioManager.Track(track);
-        if (clip != null) AudioManager.EnsureMusic(clip, 0.9f, 1.4f);
+        if (clip != null) AudioManager.EnsureMusic(clip, which == "whale" ? 0.35f : 0.7f, 0.2f);     // in at once
         else Debug.LogWarning("Dialogue: no music '" + which + "' in Resources/Music.");
     }
 

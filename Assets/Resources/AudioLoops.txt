@@ -3,22 +3,28 @@
 # Times in seconds. "even" = use an even-power fade (for sounds that don't match each other, like waves).
 # A clip not listed here loops whole. If you swap a track for another under the same name, change its line
 # (or delete it). The long decimals matter: the two copies line up to the sample.
+# "from=4" = the first play begins 4 seconds in.
+# "gain=0.5" = plays at half its recorded loudness (the Options volume applies on top). The music is set so
+# that even at volume 10 it sits well under the sound effects; the tracks come out about equally loud.
 #
 # name              start    end       fade  curve
 
 # Main menu, shark chase, bird stage (the last two ended in 8 seconds of silence).
-menu_theme          47.50    201.10    0.20
-chase_theme         11.00    102.110181 0.25
-bird_theme          18.00    123.36585  1.00
+menu_theme          47.50    201.10    0.20   gain=0.45
+chase_theme         11.00    102.110181 0.25  gain=0.25
+bird_theme          18.00    123.36585  1.00  gain=0.7
 
 # Whale and dive (placeholders). Loop points found where the track repeats itself.
-whale_theme          2.00     62.928231 0.25
-whale_ending_good   11.00     86.287551 0.25
-whale_ending_bad     0.05    103.38    0.05
-dive_theme           3.00     91.036259 0.25
+whale_theme          2.00     62.928231 0.25  gain=0.32
+whale_ending_good   11.00     86.287551 0.25  gain=0.4
+whale_ending_bad     0.05    103.38    0.05   gain=0.75
+dive_theme           3.00     91.036259 0.25  gain=0.9
 
 # The underwater ambience on the music channel (it ended in 2 seconds of silence).
-underwater_background_ambience  1.50  46.80  1.50  even
+underwater_background_ambience  1.50  46.80  1.50  even  gain=0.9
+
+# The talk with Oceanus (placeholder). It creeps in from silence, so it begins 7 seconds in.
+oceanus_talk         7.00    313.00    2.50  even  from=7  gain=0.75
 
 # Bird stage sounds.
 ocean_waves          1.50    131.40    1.50  even

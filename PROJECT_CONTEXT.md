@@ -157,7 +157,7 @@ Each one finds what it needs in `Awake` (`FindAnyObjectByType<PlayerMovement>()`
 ### Shared systems
 - `UIKit`: helpers for pixel UI (`NewCanvas`, `Image`, `Text`, `Box`, `Center`, `Stretch`, `PixelFont()`, `TitleFont()`). Reference resolution 1920x1080, match 0.5. Colours `Navy`, `Blue`, `LightBlue`.
 - `BubbleWipe`: bubble scene transition (`SetBars`, `Cover`, `Reveal`); persists across loads; the Reef or `BubbleRevealOnly` reveals it.
-- `PauseMenu`: Esc in the chase (after the dash lesson) and in the Reef. Rows: RESUME, MUSIC (1 to 10), SOUND (1 to 10), RESTART, MENU. W/S, A/D, Enter/Space, mouse.
+- `PauseMenu`: Esc in every stage (in the chase after the dash lesson). Rows: RESUME, OPTIONS, RESTART, MAIN MENU. OPTIONS: music and sound effects on/off, both volumes (1 to 10), BACK. W/S, A/D, Enter/Space, Esc, mouse.
 - `CanisterGoal`: the **quest marker** (canister picture tilted 45 degrees in a round frame, Genshin style): sticks to the screen edge pointing at `reefGoal` (22, -62) with a distance in the Reef; chase has a fixed offset goal with no distance. The canister is in the Oceanus goddess's heart at the end of the game, so nothing is reachable yet. Picture: `Resources/Goal/canister.png`.
 - `ItemOutlines`: faint green outline on food, red on trash (8 flat-colour copies behind the sprite, 2 screen pixels, unlit flat shader). Microplastics are deliberately **not** outlined (kept faint, alpha raised from 0.14 to 0.26 on the prefab and scene instances). `ItemOutlines.Track(go, colour)` outlines other objects.
 - Catalog: `Catalog`, `CatalogDatabase` (`Resources/CatalogDatabase.asset`), `CatalogUI` (toast + reader, `CardOpened/CardClosed`), `CatalogWatcher`, `CatalogMenu` (full screen list, used by the main menu and the Reef's C key), `Progress`. Five entries: seaweed, trash, microplastics, predator, coral.
@@ -166,7 +166,7 @@ Each one finds what it needs in `Awake` (`FindAnyObjectByType<PlayerMovement>()`
 
 ### Audio
 - `AudioManager` (persistent singleton, mixer groups, saved volumes). Music: one `LoopingSource` (seamless loops, points in `Resources/AudioLoops.txt`). API: `PlayMusic`, `FadeMusicTo`, `EnsureMusic`, `FadeOutMusic(seconds, thenAmbience)`, `PlayChaseMusic`, `MusicLocked` (the Reef locks it so `MusicStarter` can't swap the title theme out), `Sfx(name, volume, pitchJitter, minGap)` loads `Resources/SFX/<name>.wav`.
-- Tracks: `Resources/Music/menu_theme.mp3` (also the title theme and the whole Reef stage), `chase_theme.mp3` (F-Zero GX/AX "Time For Kill", a **copyright placeholder**, played at gain 0.55 via `AudioManager.ChaseMusicGain`). All music loops.
+- Tracks: `Resources/Music/menu_theme.mp3` (also the title theme and the whole Reef stage), `chase_theme.mp3` (F-Zero GX/AX "Time For Kill", a **copyright placeholder**, each track has its own `gain=` in `Resources/AudioLoops.txt`). All music loops.
 - SFX in `Resources/SFX/`; level_clear was boosted +4 dB. Ambient water layers and one-shots in `Resources/Ambient/` (`loop_`, `shot_`, `whale_` prefixes), played by `AmbientSounds`.
 - Source packs live in `~/Downloads/Oceanus Assets/` (ESM Ocean Game pack, music, art). The pack is licensed; keep it out of public repos if that matters.
 
@@ -273,7 +273,7 @@ Last result: **0 errors** (about 85 C# files). It does not compile shaders, run 
 | Quest marker size/goal | `CanisterGoal` |
 | Outline thickness/opacity | `ItemOutlines` |
 | Coral decay timers and cues | `ShelterDecay` (classmate's file; keep edits additive) |
-| Chase music loudness | `AudioManager.ChaseMusicGain` |
+| Loudness of each music track | `gain=` in `Resources/AudioLoops.txt` |
 | Loop points of every music track and loop | `Resources/AudioLoops.txt` |
 | Talking voices (speed, spacing, volume) | `DialogueVoice.styles`; sounds in `Resources/Voice/` |
 | Whale scene calls and music cues | `Resources/Dialogue/whale.txt` (`@sound`, `@music`) |
@@ -281,7 +281,7 @@ Last result: **0 errors** (about 85 C# files). It does not compile shaders, run 
 | Turtle speed, dash, cooldown | `TurtleController` |
 | Shield pickups: how often, how much | `OceanusSnacks` |
 | How much the boss fight eases after repeated deaths | `BossAssist` (`enabled`, `freeDeaths`, `steps`, multipliers) |
-| Oceanus's bar | `BossBar` (`Enabled` off = the old KNOTS count) |
+| Oceanus's bar | `BossBar` (`Enabled` off = the old KNOTS count; size constants at the top) |
 | Coral facts text | `ReefCoralGuide.kinds` |
 | Painted-coral positions | `Resources/ReefCorals.json` |
 | Hunger card text | `HungerIndicator.cardTitle` / `cardBody` |
@@ -356,7 +356,7 @@ Kept by both assistants. One line per change: date, what changed, where. Anythin
   - Game Over tips: text and conditions in `Resources/Tips.txt`, picked by `GameTips`. The Game Over screen stays **black** (asked for).
   - Health: `TideGauge` (porthole heart + water tube; `TideGauge.Enabled` off = old sprites). Hunger shows as bubbles.
   - Markers (2026-11-27): the floating `CanisterGoal` pointer in **every** story stage with the metres under it; the top-right card and stage blocks are off (`JourneyHud.ShowCard`, asked for: it broke immersion). Metres start at 12,000 and count at **real scale** while swimming/flying (1 unit = 1 m); the big jumps are the bird's time skips and the whale (`JourneyHud.From/To`; the dive is the last 40 m). Reef sub-goals: `ReefQuests` + `Resources/Quests.txt`.
-  - Bird ending (`BirdStage.Swipes`, `Bird/TimeSkipView.cs`): the flight you control keeps the original length (`storyMeters * successCoverage`) and ends at `flownOil` (0.5) sea oil. Then a cutscene (bars, no HUD): `swipes` (3) day-night clock wipes, one at a time with flying between, each adding oil and dropping the metres, until the sea is all oil. Control returns, the sea starves the bird (`drainDelay`), it **plunges** in and floats up. A dead bird always shows `bird_0`. Speed and hunger follow the original curve (`Wear`). **Not mid-flight** (asked for: it broke the flow).
+  - Bird ending (`BirdStage.Swipes`, `Bird/TimeSkipView.cs`): the flight you control keeps the original length (`storyMeters * successCoverage`) and ends at `flownOil` (0.5) sea oil. Then a cutscene (bars, no HUD): `swipes` (3) day-night clock wipes drawn as pixel water, under the cinematic bars (the glowing hand was removed at the user's request),, one at a time with flying between, each adding oil and dropping the metres, until the sea is all oil. Control returns, the sea starves the bird (`drainDelay`), it **plunges** in and floats up. A dead bird always shows `bird_0`. Speed and hunger follow the original curve (`Wear`). **Not mid-flight** (asked for: it broke the flow).
   - Dive pips ride **under the bird** (`BirdStage.UpdateDivePips`; `divesOnHud` off).
   - Shark chase: the shark breaks everything it touches (`ChaseShark.SmashThings`, `ChaseLevel.Smash`, `Chase/ShatterFX.cs`; `smashSound` is a **stand-in**, `net_shark_break`).
   - Reef ending (`NetFinale.InTheSea`, `Nets/TrawlNet.cs`, `StageHandover.cs`): a world-space bag net closes round the fish, SPACE struggle, it is **hauled to the surface**, a seabird (world sprite, bird-stage size) dives and eats it, the camera climbs to the bird stage's opening framing and the scene **crossfades** into it, no cutscene (the story line shows as a caption). `inWorld` off = the old screen net and card. The fish is `invulnerable` during it; Cinemachine is switched off at the catch.
@@ -392,4 +392,8 @@ Kept by both assistants. One line per change: date, what changed, where. Anythin
 - 2026-11-28 User picked **jellyfish vs bags** for the turtle's shield (`Story/Boss/OceanusSnacks.cs`): a jellyfish +10 shield (left alone when full), a look-alike plastic bag -10 shield and slowed 2 s, never HP. First one is a jellyfish, never more than two of a kind running. Art `Resources/Oceanus/jelly_*`, `bag_*` from `Tools/make_pickups.py` (placeholders). User said not to worry about it being too easy: the fight is hard.
 - Test runs on a scratch copy must be silent and must patch `companyName` in `Assets/Settings/Build Profiles/*.asset` too (the web profile overrides it, so tests were writing to the real saved game).
 - 2026-11-28 User decision: the boss fight eases for a player who keeps dying (`BossAssist`): nothing after the first death, then three steps to damage x0.65, attacks 1.45x further apart, 0.82x speed, longer warnings, fewer bubble presses, 1.35x typing time, more jellyfish. Not shown on screen. Cleared on winning or at the main menu. Boss fight only.
-- 2026-11-28 Oceanus bar (`Story/Boss/BossBar.cs`), user request: top centre, blue water in a glass tube like `TideGauge`, no portrait, mirrored, drains from both ends, one notch per knot, "OCEANUS" in it and "PHASE 1 / 2" under it. It replaces the bottom KNOTS count; middle knots are kept lower so it doesn't cover them.
+- 2026-11-29 Oceanus bar (`Story/Boss/BossBar.cs`), user request: top centre, long and slim, blue water in a glass tube like `TideGauge`, no portrait, starfish at both ends (decoration symmetrical), **drains normally towards the left** (the user did NOT want the fill symmetrical), **no tick marks** (looked like lab equipment), tab under it "OCEANUS - PHASE 1 / 2". Knots near the top middle are held lower (`BossBar.KnotCeiling`).
+- 2026-11-29 The talk with Oceanus has its own music, `Resources/Music/oceanus_talk.mp3` ("Great One's Nightmare", a Bloodborne-inspired track the user supplied: **copyright placeholder**). Starts with the first line, fades when the turtle moves off. `AudioLoops.txt` has a `from=` option to skip a silent opening.
+- 2026-11-29 Pause menu has OPTIONS (music / sound effects on-off and volume), built in `PauseMenu.BuildOptions` and run by `OptionsMenu`.
+- 2026-11-29 User: music was too loud against the sound effects (the whale theme most). Every track now has a `gain=` that puts it well under the effects even at volume 10; keep new tracks in line. New tracks start at once (short fades; `oceanus_talk` begins 7 s in, past its silent creep).
+- 2026-11-29 User: the bird's time swipe has no glow; it is a pixel water wave (foam, bands, spray, bubbles), and wipes and effects sit behind the cinematic bars (canvas order 240, bars 250).

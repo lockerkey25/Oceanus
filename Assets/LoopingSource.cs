@@ -8,7 +8,7 @@ using UnityEngine.Audio;
 // trail off into silence still go round without a gap. Clips not listed there loop whole.
 public class LoopingSource : MonoBehaviour
 {
-    struct Loop { public float start, end, fade; public bool even; }
+    struct Loop { public float start, end, fade, from, gain; public bool even; }
     static Dictionary<string, Loop> table;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -23,6 +23,7 @@ public class LoopingSource : MonoBehaviour
     int heard;                                    // which voice is the one playing
     double position, lastDsp, seam = -1;          // clip seconds; audio clock; when the other voice starts
     float level = 1f, speed = 1f, cutoff = 22000f, startAt;
+    float trim = 1f;                              // the clip's own loudness, from the table
     [System.NonSerialized] public float duck = 1f;   // turns it down for a moment, over `volume`
 
     public static LoopingSource Create(string name, Transform parent, AudioMixerGroup group)
@@ -77,11 +78,14 @@ public class LoopingSource : MonoBehaviour
         if (song == null) return;
         if (playing && paused) { UnPause(); return; }
         Silence();
-        looped = Table().TryGetValue(song.name, out loop) && loop.end <= song.length + 0.1f;
+        bool listed = Table().TryGetValue(song.name, out loop);
+        looped = listed && loop.end <= song.length + 0.1f;
+        trim = listed ? loop.gain : 1f;
         heard = 0;
         AudioSource a = voices[0];
         a.clip = song; a.loop = !looped; a.pitch = speed;
-        position = Mathf.Clamp(startAt, 0f, Mathf.Max(0f, song.length - 0.1f));
+        float begin = startAt > 0f || !looped ? startAt : loop.from;      // a silent opening can be skipped
+        position = Mathf.Clamp(begin, 0f, Mathf.Max(0f, song.length - 0.1f));
         a.time = (float)position;
         lastDsp = AudioSettings.dspTime + 0.05;
         playing = true; paused = false;
@@ -183,7 +187,7 @@ public class LoopingSource : MonoBehaviour
 
     void Apply()
     {
-        float v = level * duck;
+        float v = level * duck * trim;
         float into = 0f;
         double now = AudioSettings.dspTime;
         if (seam >= 0 && now >= seam) into = Mathf.Clamp01((float)((now - seam) * speed) / Mathf.Max(0.01f, loop.fade));
@@ -194,7 +198,7 @@ public class LoopingSource : MonoBehaviour
         if (voices[1 - heard] != null) voices[1 - heard].volume = v * come;
     }
 
-    // "name  start  end  fade  [even]" per line, times in seconds; # starts a comment.
+    // "name  start  end  fade  [even]  [from=seconds]  [gain=0..1]" per line; # starts a comment.
     static Dictionary<string, Loop> Table()
     {
         if (table != null) return table;
@@ -208,7 +212,11 @@ public class LoopingSource : MonoBehaviour
             if (hash >= 0) line = line.Substring(0, hash);
             string[] part = line.Split(new[] { ' ', '\t', '\r' }, System.StringSplitOptions.RemoveEmptyEntries);
             if (part.Length < 4) continue;
-            var l = new Loop { even = part.Length > 4 && part[4] == "even" };
+            var l = new Loop { gain = 1f };
+            for (int i = 4; i < part.Length; i++)
+                if (part[i] == "even") l.even = true;
+                else if (part[i].StartsWith("from=")) Number(part[i].Substring(5), out l.from);
+                else if (part[i].StartsWith("gain=") && Number(part[i].Substring(5), out float g)) l.gain = Mathf.Clamp01(g);
             if (Number(part[1], out l.start) && Number(part[2], out l.end) && Number(part[3], out l.fade) && l.end - l.fade > l.start)
                 table[part[0]] = l;
             else Debug.LogWarning("AudioLoops: can't read the line for " + part[0]);

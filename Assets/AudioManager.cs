@@ -148,7 +148,7 @@ public class AudioManager : MonoBehaviour
         }
         else
         {
-            if (musicSource != null) musicSource.volume = music * ClipGain(musicSource.clip);
+            if (musicSource != null) musicSource.volume = music;
             if (sfxSources != null)
                 foreach (AudioSource s in sfxSources)
                     if (s != null) s.volume = sfx;
@@ -216,11 +216,8 @@ public class AudioManager : MonoBehaviour
     // Reef's own MusicStarter can't cut the theme off. FadeMusicTo still works.
     public static bool MusicLocked;
     private Coroutine musicFade;
-    private float BaseMusicVolume => (mixer != null ? 1f : (musicEnabled ? musicVolume : 0f)) * ClipGain(musicSource != null ? musicSource.clip : null);
-    // How loud the chase theme is compared to the other music (the Options slider still applies on top).
-    // Lower this if it is too loud, raise it if too quiet.
-    public static float ChaseMusicGain = 0.55f;
-    static float ClipGain(AudioClip clip) => clip != null && clip.name == "chase_theme" ? ChaseMusicGain : 1f;
+    // The Options slider only: how loud each track is by itself is "gain=" in Resources/AudioLoops.txt.
+    private float BaseMusicVolume => mixer != null ? 1f : (musicEnabled ? musicVolume : 0f);
     // Fades the current music out, then the given track in (looping). Ignores MusicLocked.
     public static void FadeMusicTo(AudioClip clip, float outSeconds, float inSeconds)
     {

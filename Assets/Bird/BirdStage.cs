@@ -896,7 +896,12 @@ public class BirdStage : MonoBehaviour
     {
         UpdatePanel();                    // the panel runs while the game is paused
         float dt = Time.deltaTime;
-        if (dt <= 0f) { if (wings != null && wings.isPlaying) wings.Pause(); return; }   // paused: no flapping
+        if (dt <= 0f)                                                                    // paused: no flapping,
+        {                                                                                // but the volume still answers
+            if (wings != null && wings.isPlaying) wings.Pause();
+            if (waves != null && AudioManager.Instance != null) waves.volume = wavesVolume * AudioManager.Instance.SfxBaseVolume;
+            return;
+        }
         coverageNow = ComputeCoverage();
         if (story && timeSkips && !swiped && camX >= FlightLength &&
             !bird.IsDead && !bird.IsDiving && !bird.IsUnderwater && Time.timeScale > 0.99f &&

@@ -2,27 +2,33 @@ using UnityEngine;
 using UnityEngine.UI;
 
 // Oceanus's bar, top centre: how much trash is still caught in her hair. A sister of the player's tide
-// gauge (TideGauge): a glass tube with a blue outline, here full of blue water, with no portrait, the same
-// on both sides, and notched once per piece of trash.
-//   - It drops in and fills from the middle outwards when the fight starts.
-//   - Water ripples at both ends, bubbles drift out, and a slow pulse runs from the middle to the
-//     starfish at either end.
-//   - A piece freed: the bar jolts and flashes, drops fly off both ends and a pale wash drains after
+// gauge (TideGauge): a long, slim glass tube with a blue outline, here full of blue water, with no
+// portrait and a starfish at each end. It empties like any health bar, towards the left.
+//   - It drops in and fills from the left when the fight starts.
+//   - The water's surface ripples, bubbles drift along, and a slow pulse runs to the right-hand starfish.
+//   - A piece freed: the bar jolts and flashes, drops fly off the surface and a pale wash drains after
 //     the water. Near the end the pulse quickens.
-//   - Her name sits in the glass; the tab under it says which phase this is.
+//   - The tab under it carries her name and which phase this is (the glass stays clear, so the last
+//     drop can be seen).
 // Drawn pixel by pixel. Enabled = false shows the old "KNOTS 3/12" count instead.
 public class BossBar : MonoBehaviour
 {
     public static bool Enabled = true;
-    // Half the width it covers, in world units, with room for a knot: knots under it are kept lower.
-    public const float HalfWidthWorld = 4.2f;
 
-    const int W = 200, H = 26;                    // art pixels; 4 screen pixels each, like the tide gauge
+    // How high a knot may sit (world units) at this distance from the middle, so the bar and its tab
+    // don't cover it. `otherwise`: the usual limit.
+    public static float KnotCeiling(float x, float otherwise)
+    {
+        x = Mathf.Abs(x);
+        return x < 2.6f ? Mathf.Min(otherwise, 3.45f) : x < 5.75f ? Mathf.Min(otherwise, 3.8f) : otherwise;
+    }
+
+    const int W = 280, H = 16;                    // art pixels; 4 screen pixels each, like the tide gauge
     const float Scale = 4f;
-    const float X0 = 10f, X1 = W - 10f, Cy = 13f, R = 10f;
+    const float X0 = 10f, X1 = W - 10f, Cy = 8f, R = 6.5f;
+    const float From = X0 + 4f, To = X1 - 3f;     // where the water runs
 
     public System.Func<float> amount;             // 0..1 left
-    int pieces = 12;
 
     Texture2D texture, glowTexture;
     Color32[] px;
@@ -42,7 +48,7 @@ public class BossBar : MonoBehaviour
     static readonly Color32 Deeper = new Color32(24, 28, 92, 255);
     static readonly Color Top = new Color(0.62f, 0.92f, 1f), Bottom = new Color(0.14f, 0.34f, 0.92f);
 
-    public static BossBar Create(Transform canvas, System.Func<float> amount, int pieces, string name, int phase, int phases)
+    public static BossBar Create(Transform canvas, System.Func<float> amount, string name, int phase, int phases)
     {
         RectTransform r = UIKit.Rect("Boss Bar", canvas);
         r.anchorMin = r.anchorMax = new Vector2(0.5f, 1f);
@@ -51,47 +57,42 @@ public class BossBar : MonoBehaviour
         r.anchoredPosition = new Vector2(0f, -(8f + H * Scale * 0.5f));
         BossBar bar = r.gameObject.AddComponent<BossBar>();
         bar.amount = amount;
-        bar.pieces = Mathf.Max(1, pieces);
-        bar.Build(name, "PHASE " + phase + " / " + phases);
+        bar.Build(name + " - PHASE " + phase + " / " + phases);
         return bar;
     }
 
-    void Build(string name, string phaseWords)
+    void Build(string tabWords)
     {
         group = gameObject.AddComponent<CanvasGroup>();
         group.alpha = 0f;
         group.blocksRaycasts = false;
         body = (RectTransform)transform;
 
-        glowTexture = new Texture2D(96, 24, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
-        var soft = new Color32[96 * 24];
-        for (int y = 0; y < 24; y++)
-            for (int x = 0; x < 96; x++)
+        glowTexture = new Texture2D(192, 20, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+        var soft = new Color32[192 * 20];
+        for (int y = 0; y < 20; y++)
+            for (int x = 0; x < 192; x++)
             {
-                float cx = Mathf.Clamp(x + 0.5f, 14f, 82f);
-                float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(cx, 12f)) / 12f;
-                soft[y * 96 + x] = new Color32(255, 255, 255, (byte)(255f * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.4f, 1f, d)))));
+                float cx = Mathf.Clamp(x + 0.5f, 12f, 180f);
+                float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(cx, 10f)) / 10f;
+                soft[y * 192 + x] = new Color32(255, 255, 255, (byte)(255f * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.4f, 1f, d)))));
             }
         glowTexture.SetPixels32(soft);
         glowTexture.Apply();
         glow = Layer("Glow", glowTexture);
-        Fill(glow.rectTransform, new Vector2(46f, 30f));
+        Fill(glow.rectTransform, new Vector2(30f, 22f));
 
         texture = new Texture2D(W, H, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
         px = new Color32[W * H];
         view = Layer("Tube", texture);
         Fill(view.rectTransform, Vector2.zero);
 
-        Text title = UIKit.Text("Name", transform, name, 28, Color.white);
-        UIKit.Stretch(title.rectTransform);
-        Edge(title, 3f);
-
-        Image face = UIKit.Box("Phase", transform, new Vector2(230f, 38f), Vector2.zero, UIKit.Navy, 4f, out Image border);
+        Image face = UIKit.Box("Phase", transform, new Vector2(440f, 34f), Vector2.zero, UIKit.Navy, 4f, out Image border);
         tab = border.rectTransform;
         tab.anchorMin = tab.anchorMax = new Vector2(0.5f, 0f);
         tab.pivot = new Vector2(0.5f, 1f);
-        tab.anchoredPosition = new Vector2(0f, 8f);
-        Text words = UIKit.Text("Words", face.rectTransform, phaseWords, 18, new Color(0.7f, 0.9f, 1f));
+        tab.anchoredPosition = new Vector2(0f, 6f);
+        Text words = UIKit.Text("Words", face.rectTransform, tabWords, 18, new Color(0.75f, 0.92f, 1f));
         UIKit.Stretch(words.rectTransform);
 
         for (int i = 0; i < sparks.Length; i++)
@@ -123,13 +124,6 @@ public class BossBar : MonoBehaviour
         r.offsetMin = -spill; r.offsetMax = spill;
     }
 
-    static void Edge(Text t, float width)
-    {
-        Outline o = t.gameObject.AddComponent<Outline>();
-        o.effectColor = UIKit.Ink;
-        o.effectDistance = new Vector2(width, -width);
-    }
-
     void OnDestroy()
     {
         if (texture != null) Destroy(texture);
@@ -145,7 +139,7 @@ public class BossBar : MonoBehaviour
         bool filling = intro < 1.5f;
         if (filling)
         {
-            // Fills from the middle outwards.
+            // Fills from the left.
             shown = pale = f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.25f, 1.35f, intro));
             last = f;
         }
@@ -177,9 +171,9 @@ public class BossBar : MonoBehaviour
         float back = drop - 1f;
         float landed = 1f + back * back * (2.7f * back + 1.7f);
         float rest = -(8f + H * Scale * 0.5f);
-        body.anchoredPosition = new Vector2(Mathf.Sin(now * 57f) * 12f * hurt * hurt, Mathf.LerpUnclamped(110f, rest, landed));
+        body.anchoredPosition = new Vector2(Mathf.Sin(now * 57f) * 14f * hurt * hurt, Mathf.LerpUnclamped(100f, rest, landed));
         float throb = Mathf.Exp(-sinceBeat * 8f) * (low ? 0.035f : 0.015f);
-        body.localScale = new Vector3(1f + throb + 0.07f * hurt * hurt, 1f + throb * 1.6f + 0.18f * hurt * hurt, 1f);
+        body.localScale = new Vector3(1f + throb * 0.5f + 0.04f * hurt * hurt, 1f + throb * 2f + 0.3f * hurt * hurt, 1f);
 
         Color halo = new Color(0.45f, 0.78f, 1f, (low ? 0.34f : 0.18f) + Mathf.Exp(-sinceBeat * 4f) * (low ? 0.45f : 0.22f));
         if (hurt > 0.05f) halo = Color.Lerp(halo, new Color(1f, 1f, 1f, 0.9f), hurt);
@@ -202,24 +196,19 @@ public class BossBar : MonoBehaviour
         }
     }
 
-    // Drops fly from both ends of the water, mirrored.
+    // Drops fly from the stretch of water that was just lost.
     void Burst(float from, float to)
     {
-        float half = (X1 - X0) * 0.5f - 4f;
-        for (int i = 0; i < 12; i++)
+        for (int i = 0; i < 18; i++)
         {
-            float dx = half * Mathf.Lerp(to, from, Random.value), y = Random.Range(-6f, 6f);
-            var velocity = new Vector2(Random.Range(-6f, 28f), Random.Range(4f, 32f));
-            float size = Random.Range(1f, 2.3f), life = Random.Range(0.45f, 0.8f);
-            Color c = i % 3 == 0 ? Color.white : new Color(0.55f, 0.85f, 1f);
-            for (int side = -1; side <= 1; side += 2)
-            {
-                Spark p = sparks[nextSpark];
-                nextSpark = (nextSpark + 1) % sparks.Length;
-                p.at = new Vector2(side * dx, y);
-                p.velocity = new Vector2(side * velocity.x, velocity.y);
-                p.size = size; p.life = life; p.color = c; p.age = 0f;
-            }
+            Spark p = sparks[nextSpark];
+            nextSpark = (nextSpark + 1) % sparks.Length;
+            p.at = new Vector2(Mathf.Lerp(From, To, Mathf.Lerp(to, from, Random.value)) - W * 0.5f, Random.Range(-4f, 4f));
+            p.velocity = new Vector2(Random.Range(-8f, 26f), Random.Range(4f, 30f));
+            p.size = Random.Range(1f, 2.2f);
+            p.life = Random.Range(0.45f, 0.8f);
+            p.color = i % 3 == 0 ? Color.white : new Color(0.55f, 0.85f, 1f);
+            p.age = 0f;
         }
     }
 
@@ -255,9 +244,8 @@ public class BossBar : MonoBehaviour
     void Draw(float now, bool low)
     {
         System.Array.Clear(px, 0, px.Length);
-        const float mid = W * 0.5f;
-        float half = (X1 - X0) * 0.5f - 4f;                    // the water's reach either side of the middle
-        float surge = sinceBeat * 1.9f;                        // how far out the last pulse has run
+        float surge = sinceBeat * 1.9f;                        // how far along the last pulse has run
+        float reach = Mathf.Lerp(From, To, surge);
         for (int y = 0; y < H; y++)
             for (int x = 0; x < W; x++)
             {
@@ -265,58 +253,55 @@ public class BossBar : MonoBehaviour
                 float cx = Mathf.Clamp(fx, X0 + R, X1 - R);
                 float d = R - Mathf.Sqrt((fx - cx) * (fx - cx) + (fy - Cy) * (fy - Cy));
                 if (d < 0f) continue;
-                if (d < 1.5f) { Set(x, y, hurt > 0.5f ? (Color32)Color.white : Ink); continue; }
-                if (d < 2.4f) { Set(x, y, fy < Cy ? Rim : RimDark); continue; }
+                if (d < 1.4f) { Set(x, y, hurt > 0.5f ? (Color32)Color.white : Ink); continue; }
+                if (d < 2.3f) { Set(x, y, fy < Cy ? Rim : RimDark); continue; }
 
-                float dx = Mathf.Abs(fx - mid);                // everything inside is measured from the middle
-                float v = Mathf.Clamp01((fy - (Cy - R + 2.4f)) / ((R - 2.4f) * 2f));          // 0 top .. 1 bottom
+                float v = Mathf.Clamp01((fy - (Cy - R + 2.3f)) / ((R - 2.3f) * 2f));          // 0 top .. 1 bottom
                 Color32 empty = v < 0.35f ? Deeper : Deep;
-                float wave = Mathf.Sin(y * 0.75f - now * 5.5f) * (0.7f + hurt * 2.4f);
-                float edge = half * shown + (shown > 0.995f ? 4f : wave);
-                if (shown > 0.001f && dx < edge)
+                // The water, with a surface that leans and ripples.
+                float wave = Mathf.Sin(y * 0.9f - now * 5.5f) * (0.8f + hurt * 2.4f);
+                float edge = Mathf.Lerp(From, To, shown) + (shown > 0.995f ? 4f : wave);
+                if (shown > 0.001f && fx < edge)
                 {
                     Color water = Color.Lerp(Top, Bottom, v);
-                    if (dx >= edge - 1.4f) water = Color.Lerp(water, Color.white, 0.6f);                    // the surface
-                    else if (Mathf.Repeat(dx - now * 6f, 17f) < 3f && v > 0.55f) water = Color.Lerp(water, Color.white, 0.12f);
-                    if (surge <= 1f) water = Color.Lerp(water, Color.white, Mathf.Clamp01(1f - Mathf.Abs(dx - surge * half) / 7f) * 0.45f * (1f - surge * 0.5f));
+                    if (fx >= edge - 1.4f) water = Color.Lerp(water, Color.white, 0.6f);                    // the surface
+                    else if (Mathf.Repeat(fx + now * 6f, 17f) < 3f && v > 0.55f) water = Color.Lerp(water, Color.white, 0.12f);
+                    if (surge <= 1f) water = Color.Lerp(water, Color.white, Mathf.Clamp01(1f - Mathf.Abs(fx - reach) / 8f) * 0.45f * (1f - surge * 0.5f));
                     if (hurt > 0f) water = Color.Lerp(water, Color.white, hurt * 0.55f);
                     Set(x, y, water);
                 }
-                else if (pale > shown && dx < half * pale + wave * 0.5f) Set(x, y, Color.Lerp(empty, new Color(0.92f, 0.96f, 1f), 0.9f));
+                else if (pale > shown && fx < Mathf.Lerp(From, To, pale) + wave * 0.5f) Set(x, y, Color.Lerp(empty, new Color(0.92f, 0.96f, 1f), 0.9f));
                 else Set(x, y, empty);
-
-                // A notch at the top and bottom of the glass for each piece of trash.
-                int notch = Mathf.RoundToInt(dx / half * pieces);
-                if (notch > 0 && notch < pieces && Mathf.Abs(dx - notch * half / pieces) < 0.5f && (v < 0.2f || v > 0.8f))
-                    Blend(x, y, new Color(0.1f, 0.12f, 0.6f, 0.8f));
             }
 
-        // Bubbles drifting out from the middle, in pairs.
-        float depth = (R - 3f) * 2f;
-        for (int i = 0; i < 6; i++)
+        // Bubbles drifting along in the water.
+        for (int i = 0; i < 9; i++)
         {
-            float u = Mathf.Repeat(i * 0.173f + now * (0.03f + 0.008f * i), 1f);
-            float dist = u * (half - 3f);
-            if (dist > half * shown - 3f) continue;
-            int by = (int)(Cy + depth * 0.5f - Mathf.Repeat(i * 3.7f + now * (3f + i % 3), depth));
-            Blend((int)(mid + dist), by, new Color(1f, 1f, 1f, 0.7f));
-            Blend(W - 1 - (int)(mid + dist), by, new Color(1f, 1f, 1f, 0.7f));
+            float u = Mathf.Repeat(i * 0.117f + now * (0.012f + 0.003f * i), 1f);
+            float bx = Mathf.Lerp(From + 2f, To, u);
+            if (bx > Mathf.Lerp(From, To, shown) - 3f) continue;
+            int by = (int)(Cy + 3f - Mathf.Repeat(i * 2.3f + now * (2f + i % 3), 6f));
+            Blend((int)bx, by, new Color(1f, 1f, 1f, 0.75f));
         }
         // Light on the glass.
-        for (int x = (int)(X0 + R); x < W - (int)(X0 + R); x++)
-            Blend(x, (int)(Cy - R + 3.4f), new Color(1f, 1f, 1f, Mathf.Abs(x + 0.5f - mid) % 23f < 19f ? 0.4f : 0.12f));
+        for (int x = (int)(X0 + R); x < (int)(X1 - R); x++)
+            Blend(x, (int)(Cy - R + 2.6f), new Color(1f, 1f, 1f, x % 31 < 25 ? 0.42f : 0.12f));
 
-        // A starfish holding each end, bumped as the pulse arrives.
-        float bump = Mathf.Clamp01(1f - Mathf.Abs(surge - 1.1f) / 0.22f);
-        int sx = 3 - Mathf.RoundToInt(bump * 1.5f), sy = (int)Cy - 4 + Mathf.RoundToInt(Mathf.Sin(now * 1.7f) * 0.6f - bump * 2f);
-        for (int y = 0; y < Starfish.Length; y++)
-            for (int x = 0; x < Starfish[y].Length; x++)
-            {
-                char c = Starfish[y][x];
-                if (c == '.') continue;
-                Color32 colour = c == '#' ? Ink : c == 'o' ? new Color32(255, 158, 92, 255) : new Color32(255, 214, 140, 255);
-                Set(sx + x, sy + y, colour);
-                Set(W - 1 - (sx + x), sy + y, colour);
-            }
+        // A starfish holding each end; the right-hand one is bumped as the pulse arrives.
+        float bob = Mathf.Sin(now * 1.7f) * 0.6f;
+        float bump = shown > 0.02f ? Mathf.Clamp01(1f - Mathf.Abs(surge - 1.08f) / 0.2f) : 0f;
+        for (int side = 0; side < 2; side++)
+        {
+            float push = side == 1 ? bump : 0f;
+            int sx = 3 - Mathf.RoundToInt(push * 1.5f), sy = (int)Cy - 5 + Mathf.RoundToInt(bob - push * 2f);
+            for (int y = 0; y < Starfish.Length; y++)
+                for (int x = 0; x < Starfish[y].Length; x++)
+                {
+                    char c = Starfish[y][x];
+                    if (c == '.') continue;
+                    Color32 colour = c == '#' ? Ink : c == 'o' ? new Color32(255, 158, 92, 255) : new Color32(255, 214, 140, 255);
+                    Set(side == 0 ? sx + x : W - 1 - (sx + x), sy + y, colour);
+                }
+        }
     }
 }
