@@ -28,7 +28,7 @@ public class ReefCoralGuide : MonoBehaviour
         float best = float.MaxValue;
         foreach (Spot s in spots)
         {
-            if (s.fromScene && s.live == null) continue;
+            if (s.Gone) continue;
             if (kind != "any" && s.kind.key != kind) continue;
             float d = Vector2.Distance(from, s.center) + (kind != "any" && s.center.x < from.x - 4f ? 15f : 0f);
             if (d < best) { best = d; centre = s.center; size = s.size; }
@@ -138,11 +138,14 @@ public class ReefCoralGuide : MonoBehaviour
         public Text letter;
         public float pop;             // 0 = far, 1 = in reach (the bubble swells a little)
         public SpriteRenderer art;    // what the coral is drawn by (its own sprite, or the decor tile)
+        public PaintedCoralLife life; // a painted coral wears down and dies
+        public bool Gone => (fromScene && live == null) || (life != null && life.Dead);
     }
 
     private SpriteRenderer glow;
     private readonly List<SpriteRenderer> sparkles = new List<SpriteRenderer>();
     private Spot glowSpot;
+    private readonly List<SpriteRenderer> rim = new List<SpriteRenderer>();   // the blue outline of the target coral
     private float glowAlpha;
     private SpriteRenderer behindFish;   // a decor tile: the halo goes on its layer so it never covers the fish
 
@@ -172,7 +175,9 @@ public class ReefCoralGuide : MonoBehaviour
     static string PrefKey(string key) => "Oceanus.CoralRead." + key;
     static bool IsRead(string key) => PlayerPrefs.GetInt(PrefKey(key), 0) == 1;
 
-    int ReadCount()
+    public int KindCount => kinds.Count;
+
+    public int ReadCount()
     {
         int n = 0;
         foreach (Kind k in kinds) if (IsRead(k.key)) n++;
@@ -272,6 +277,12 @@ public class ReefCoralGuide : MonoBehaviour
             if (d.tile >= 0 && d.tile < tileRenderers.Length) s.art = tileRenderers[d.tile];
             if (tex != null)
                 s.picture = Sprite.Create(tex, new Rect(d.px, d.py, d.pw, d.ph), new Vector2(0.5f, 0.5f), TilePPU);
+            if (s.picture != null && s.art != null)
+            {
+                s.life = new GameObject("Coral Life (" + kind.key + ")").AddComponent<PaintedCoralLife>();
+                s.life.transform.SetParent(transform, false);
+                s.life.Init(s.art, s.picture, center, size);
+            }
             spots.Add(s);
         }
     }
@@ -377,7 +388,7 @@ public class ReefCoralGuide : MonoBehaviour
         foreach (Spot s in spots)
         {
             if (s.root == null) continue;
-            bool alive = !s.fromScene || s.live != null;
+            bool alive = !s.Gone;
             float d = Vector2.Distance(p, s.center);
             float radius = Mathf.Max(s.size.x, s.size.y) * 0.5f + reach;
             bool near = d < radius;
@@ -421,6 +432,18 @@ public class ReefCoralGuide : MonoBehaviour
         glow = g.AddComponent<SpriteRenderer>();
         glow.sprite = MakeHaloSprite();
         glow.enabled = false;
+        // Eight copies of the coral's own picture in flat blue just behind it make the outline (2 screen pixels).
+        Shader flat = Resources.Load<Shader>("Shaders/OceanusFlatSprite");
+        Material flatMat = flat != null ? new Material(flat) : null;
+        for (int i = 0; i < 8; i++)
+        {
+            GameObject rg = new GameObject("Coral Outline");
+            rg.transform.SetParent(transform, false);
+            SpriteRenderer rr = rg.AddComponent<SpriteRenderer>();
+            if (flatMat != null) rr.sharedMaterial = flatMat;
+            rr.enabled = false;
+            rim.Add(rr);
+        }
         Sprite star = MakeSparkleSprite();
         for (int i = 0; i < 5; i++)
         {
@@ -444,10 +467,12 @@ public class ReefCoralGuide : MonoBehaviour
         }
         float want = t != null && t == glowSpot ? 1f : 0f;
         glowAlpha = Mathf.MoveTowards(glowAlpha, want, 5f * Time.unscaledDeltaTime);
-        bool on = glowAlpha > 0.001f && glowSpot != null && (!glowSpot.fromScene || glowSpot.live != null);
+        bool on = glowAlpha > 0.001f && glowSpot != null && !glowSpot.Gone;
         glow.enabled = on;
         foreach (SpriteRenderer sp in sparkles) sp.enabled = on;
+        foreach (SpriteRenderer rr in rim) rr.enabled = false;
         if (!on) return;
+        UpdateRim();
 
         float now = Time.unscaledTime;
         Vector2 c = glowSpot.center;
@@ -478,6 +503,35 @@ public class ReefCoralGuide : MonoBehaviour
         }
     }
 
+    static readonly Vector2[] RimDirs =
+    {
+        new Vector2(-1f, 0f), new Vector2(1f, 0f), new Vector2(0f, 1f), new Vector2(0f, -1f),
+        new Vector2(-0.7071f, 0.7071f), new Vector2(0.7071f, 0.7071f), new Vector2(-0.7071f, -0.7071f), new Vector2(0.7071f, -0.7071f),
+    };
+
+    void UpdateRim()
+    {
+        Spot t = glowSpot;
+        Sprite pic = t.picture;
+        Vector3 pos = new Vector3(t.center.x, t.center.y, 0f), scale = Vector3.one;
+        if (pic != null) { Vector2 b = pic.bounds.size; scale = new Vector3(t.size.x / b.x, t.size.y / b.y, 1f); }
+        else if (t.art != null && t.art.sprite != null) { pic = t.art.sprite; pos = t.art.transform.position; scale = t.art.transform.lossyScale; }
+        if (pic == null || cam == null) return;
+        float reach = 2f * cam.orthographicSize / Mathf.Max(1, Screen.height) * 2.2f;
+        for (int i = 0; i < rim.Count; i++)
+        {
+            SpriteRenderer rr = rim[i];
+            rr.enabled = true;
+            rr.sprite = pic;
+            rr.flipX = t.art != null && t.picture == null && t.art.flipX;
+            rr.transform.position = pos + (Vector3)(RimDirs[i] * reach);
+            rr.transform.localScale = scale;
+            rr.sortingLayerID = glow.sortingLayerID;
+            rr.sortingOrder = glow.sortingOrder + 1;
+            rr.color = new Color(UIKit.Ink.r, UIKit.Ink.g, UIKit.Ink.b, glowAlpha);
+        }
+    }
+
     // Draw the halo right behind the coral's own art, and the sparkles right in front of it.
     void PlaceGlow(Spot t)
     {
@@ -488,7 +542,7 @@ public class ReefCoralGuide : MonoBehaviour
         if (under != null)
         {
             glow.sortingLayerID = under.sortingLayerID;
-            glow.sortingOrder = under.sortingOrder - 1;
+            glow.sortingOrder = under.sortingOrder - 2;
             if (under.sharedMaterial != null) glow.sharedMaterial = under.sharedMaterial;
         }
         foreach (SpriteRenderer sp in sparkles)
@@ -675,8 +729,7 @@ public class ReefCoralGuide : MonoBehaviour
         string progress = count >= kinds.Count ? "ALL " + kinds.Count + " CORALS FOUND!" : "DISCOVERED " + count + " / " + kinds.Count;
         Text prog = UIKit.Text("Progress", f, progress, 20, new Color(1f, 0.9f, 0.4f, 1f), TextAnchor.MiddleLeft);
         UIKit.Center(prog.rectTransform, new Vector2(520f, 30f), new Vector2(-320f, -280f));
-        Text close = UIKit.Text("Close", f, "[F] CLOSE", 20, UIKit.LightBlue, TextAnchor.MiddleRight);
-        UIKit.Center(close.rectTransform, new Vector2(400f, 30f), new Vector2(400f, -280f));
+        CloseButton.Add(border.rectTransform, () => { if (cardRoot != null) CloseCard(); });
 
         if (firstTime)
         {

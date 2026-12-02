@@ -15,9 +15,16 @@ using UnityEngine.UI;
 //     a placeholder card; the ending chosen by karma (StoryEndings) follows.
 public class OceanusStage : MonoBehaviour
 {
+    // How much bigger Oceanus is than everything else, compared with the original layout (1 = as first made).
+    // The camera takes in this much more of the sea and she is drawn this much larger, so she still fills
+    // the screen while the turtle, trash, snacks and creatures all look this much smaller. Her hair, lights
+    // and the camera moves scale with it, and so do speeds, so everything crosses the screen in the same
+    // time as before. The one number to tune.
+    public const float WorldScale = 1.3f;
+
     // Half the height of the view in the fight. The picture and lights are sized by this, so the camera can
     // zoom in on her (the conversation) without them resizing to fit.
-    public const float ViewSize = 5f;
+    public const float ViewSize = 5f * WorldScale;
 
     [Header("Fight")]
     [Tooltip("Off: no phase 1, just her appearance and then the ending.")]
@@ -122,8 +129,8 @@ public class OceanusStage : MonoBehaviour
         }
         global.color = ambientColor;
         global.intensity = 0f;
-        key = PointLight("Key Light", keyColor, 19f, 5f);
-        under = PointLight("Under Light", underColor, 12f, 4f);
+        key = PointLight("Key Light", keyColor, 19f * WorldScale, 5f * WorldScale);
+        under = PointLight("Under Light", underColor, 12f * WorldScale, 4f * WorldScale);
     }
 
     Light2D PointLight(string name, Color color, float radius, float height)
@@ -133,7 +140,7 @@ public class OceanusStage : MonoBehaviour
         l.color = color;
         l.intensity = 0f;
         l.pointLightOuterRadius = radius;
-        l.pointLightInnerRadius = 1f;
+        l.pointLightInnerRadius = WorldScale;
         l.falloffIntensity = 0.55f;
         int[] layers = new int[SortingLayer.layers.Length];
         for (int i = 0; i < layers.Length; i++) layers[i] = SortingLayer.layers[i].id;
@@ -159,7 +166,7 @@ public class OceanusStage : MonoBehaviour
             float size = near ? Random.Range(0.12f, 0.22f) : far ? 0.03f : 0.06f;
             r.transform.localScale = new Vector3(size, size, 1f);
             r.transform.position = new Vector3(Random.Range(-halfW, halfW), Random.Range(-halfH, halfH), 0f);
-            motes.Add(new Mote { r = r, speed = Random.Range(0.12f, 0.5f) * (near ? 1.8f : far ? 0.5f : 1f),
+            motes.Add(new Mote { r = r, speed = Random.Range(0.12f, 0.5f) * (near ? 1.8f : far ? 0.5f : 1f) * WorldScale,
                                  phase = Random.value * 6.28f, alpha = near ? Random.Range(0.08f, 0.2f) : Random.Range(0.15f, 0.55f) });
         }
     }
@@ -197,7 +204,7 @@ public class OceanusStage : MonoBehaviour
         {
             // Starts high above and comes down, then drifts slowly from side to side.
             key.intensity = keyLight * first * (0.95f + 0.05f * Mathf.Sin(t * 1.7f));
-            key.transform.position = new Vector3(Mathf.Sin(t * 0.27f) * halfW * 0.7f, Mathf.Lerp(halfH + 5f, halfH * 0.55f, first), 0f);
+            key.transform.position = new Vector3(Mathf.Sin(t * 0.27f) * halfW * 0.7f, Mathf.Lerp(halfH + 5f * WorldScale, halfH * 0.55f, first), 0f);
         }
         if (under != null)
         {
@@ -209,7 +216,7 @@ public class OceanusStage : MonoBehaviour
         {
             Vector3 p = m.r.transform.position;
             p.y += m.speed * Time.deltaTime;
-            p.x += Mathf.Sin(t * 0.8f + m.phase) * 0.12f * Time.deltaTime;
+            p.x += Mathf.Sin(t * 0.8f + m.phase) * 0.12f * WorldScale * Time.deltaTime;
             if (p.y > halfH + 0.2f) p = new Vector3(Random.Range(-halfW, halfW), -halfH - 0.2f, 0f);
             m.r.transform.position = p;
             m.r.color = new Color(0.82f, 0.94f, 1f, m.alpha * motesAlpha);
@@ -261,6 +268,10 @@ public class OceanusStage : MonoBehaviour
         rig.dim = dive != null ? dive.deepWater : Color.black;
         rig.gameObject.SetActive(false);                          // not there yet
         dive.Build();
+        yield return StoryCard.Show(this, "oceanus.dive", "THE DIVE",
+            "You are a turtle now.\n\nSwim with WASD or the arrow keys, and dash with SPACE.\n" +
+            "Keep swimming down: the light fades, but Oceanus is waiting.\n\n" +
+            "Let go and you only sink slowly.");
         yield return dive.Dive();
 
         rig.gameObject.SetActive(true);

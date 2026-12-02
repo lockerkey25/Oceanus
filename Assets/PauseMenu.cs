@@ -80,6 +80,7 @@ public class PauseMenu : MonoBehaviour
         UIKit.Stretch(UIKit.Image("Dim", rt, new Color(0f, 0.03f, 0.08f, 0.7f)).rectTransform);
         Image face = UIKit.Box("Panel", rt, new Vector2(520f, 530f), Vector2.zero, UIKit.Navy, 8f, out Image border);
         panel = border.gameObject;
+        CloseButton.Add(border.rectTransform, Close, 56f, 18f);   // the X resumes
         Text title = UIKit.Text("Title", face.rectTransform, "PAUSED", 44, Color.white);
         UIKit.Center(title.rectTransform, new Vector2(460f, 60f), new Vector2(0f, 190f));
 

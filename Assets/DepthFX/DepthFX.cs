@@ -31,6 +31,7 @@ public class DepthFX : MonoBehaviour
     public Shader planeShader;
     public Shader occluderShader;
     public Shader layersShader;
+    public Shader distortionShader;
 
     [Header("World")]
     [Tooltip("Water surface height. Read from WaterSurface if there is one.")]
@@ -47,6 +48,9 @@ public class DepthFX : MonoBehaviour
     public bool parallaxRidges = false;
     [Tooltip("Dark procedural kelp in front of the fish (prototype; off by default).")]
     public bool foregroundKelp = false;
+    [Tooltip("Under the water line the picture wobbles a little, like looking through moving water (whole-pixel steps).")]
+    public bool waterDistortion = true;
+    [Range(0f, 0.01f)] public float distortionStrength = 0.0007f;
     public bool godRays = true;
     public bool caustics = true;
     public bool depthTint = true;
@@ -93,6 +97,10 @@ public class DepthFX : MonoBehaviour
 
     [Header("Light")]
     [Range(0f, 2f)] public float raysIntensity = 0.25f;
+    [Tooltip("The terrain where a ray lands is lit too (a bright pool on the floor). 0 = off. Needs Ray Shadows, which draws the terrain mask.")]
+    [Range(0f, 3f)] public float raysFloorGlow = 1.4f;
+    [Tooltip("Tint of the shafts. Never pure white: the light has travelled through water.")]
+    public Color raysColor = new Color(0.42f, 0.74f, 0.98f, 1f);
     [Tooltip("How much the god rays fade as the camera goes deeper (0 = never).")]
     [Range(0f, 1f)] public float raysDepthFade = 0.85f;
     [Tooltip("Rays spread out from one light above the screen (dramatic) instead of falling in parallel.")]
@@ -165,7 +173,8 @@ public class DepthFX : MonoBehaviour
     // ------------------------------------------------------------------ runtime
     Camera cam;
     readonly List<Layer> layers = new List<Layer>();
-    Transform raysQuad, causticsQuad, tintQuad, planeQuad;
+    Transform raysQuad, causticsQuad, tintQuad, planeQuad, distortQuad;
+    Material distortMat;
     Material raysMat, causticsMat, tintMat, planeMat;
     ParticleSystem snowFar, snowNear;
     Light2D globalLight, diver, spot;
@@ -269,10 +278,20 @@ public class DepthFX : MonoBehaviour
             causticsMat.SetFloat("_SurfaceY", surfaceY);
             causticsQuad = MakeQuad("Caustics", causticsMat, frontSortingLayer, 10);
         }
+        if (waterDistortion && VisualSettings.WaterFXOn)
+        {
+            if (distortionShader == null) distortionShader = Resources.Load<Shader>("Shaders/OceanusDistortion") ?? Shader.Find("Oceanus/DepthFX/Distortion");
+            if (distortionShader != null)
+            {
+                distortMat = new Material(distortionShader);
+                distortQuad = MakeQuad("Water Distortion", distortMat, frontSortingLayer, -2000);   // first on the overlay layer
+            }
+        }
         if (godRays && raysShader != null)
         {
             raysMat = new Material(raysShader);
             raysMat.SetFloat("_Intensity", raysIntensity);
+            raysMat.SetColor("_Color", raysColor);
             raysQuad = MakeQuad("God Rays", raysMat, frontSortingLayer, 20);
             if (rayShadows)
             {
@@ -489,6 +508,12 @@ public class DepthFX : MonoBehaviour
             l.m.SetFloat("_ScrollX", (cp.x * l.depth - mx) / l.tileWorld);
         }
 
+        if (distortQuad != null)
+        {
+            distortQuad.position = new Vector3(cp.x, cp.y, 0f); distortQuad.localScale = new Vector3(w * 1.02f, h * 1.02f, 1f);
+            distortMat.SetFloat("_Strength", distortionStrength);
+            distortMat.SetFloat("_SurfaceY", surfaceY);
+        }
         if (causticsQuad != null)
         {
             causticsQuad.position = new Vector3(cp.x, cp.y, 0f); causticsQuad.localScale = new Vector3(w * 1.05f, h * 1.05f, 1f);
@@ -503,6 +528,7 @@ public class DepthFX : MonoBehaviour
             raysQuad.position = new Vector3(cp.x, top - rh * 0.5f, 0f);
             raysQuad.localScale = new Vector3(w * 1.2f, rh, 1f);
             raysMat.SetFloat("_ScrollX", 0f);
+            raysMat.SetColor("_Color", raysColor);
             raysMat.SetFloat("_Intensity", raysIntensity * (1f - depth01 * raysDepthFade));
             raysMat.SetFloat("_Fan", raysFan ? 1f : 0f);
             raysMat.SetVector("_Source", new Vector4(raysSource.x, raysSource.y, 0f, 0f));
@@ -518,6 +544,7 @@ public class DepthFX : MonoBehaviour
             raysMat.SetFloat("_PixelWorld", raysPixel);
             raysMat.SetFloat("_WaveFocus", raysWaveFocus);
             raysMat.SetFloat("_ShadowDensity", rayShadowDensity);
+            raysMat.SetFloat("_FloorGlow", raysFloorGlow * 0.32f);   // not faded by depth: the floor is always deep
             bool shadows = rayShadows && occMat != null && RenderShadowMask(w, h);
             raysMat.SetFloat("_ShadowOn", shadows ? 1f : 0f);
             if (shadows) raysMat.SetTexture("_ShadowMask", shadowRT);
@@ -613,7 +640,7 @@ public class DepthFX : MonoBehaviour
         for (int i = 0; i < N; i++) waveRow[i] = Mathf.FloatToHalf(ws.HeightAt(left + width * (i + 0.5f) / N));
         waveTex.SetPixelData(waveRow, 0);
         waveTex.Apply(false);
-        foreach (Material m in new[] { planeMat, raysMat, causticsMat })
+        foreach (Material m in new[] { planeMat, raysMat, causticsMat, distortMat })
         {
             if (m == null) continue;
             m.SetTexture("_WaveTex", waveTex);

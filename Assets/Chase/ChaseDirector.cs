@@ -22,17 +22,16 @@ using UnityEngine.SceneManagement;
 [DefaultExecutionOrder(-60)]  // sets the scroll speed before the camera moves
 public class ChaseDirector : MonoBehaviour
 {
-    // True after the tutorial has played, so "try again" skips it. Cleared every time the
-    // game is started fresh (START GAME / the intro), so the tutorial follows the cutscene.
-    static bool tutorialDone;
-    public static void ResetTutorial() { tutorialDone = false; netCardShown = false; }
-    static bool netCardShown;   // the NETS! card shows once per play session (and again after START GAME)
+    // True once the tutorial has played: from then on every visit to the stage skips it (see Tutorials).
+    static bool tutorialDone => Tutorials.Seen("chase");
+    public static void ResetTutorial() => Tutorials.Forget("chase", "chase.net");
+    static bool netCardShown => Tutorials.Seen("chase.net");   // the NETS! card shows once, ever
     public static bool NetCardShown => netCardShown;   // the Reef skips its own net card if this one was seen
 
     // The project has domain reload off (faster Play), so statics survive between Play
     // sessions. Clear this one each time Play is pressed.
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetOnPlay() { tutorialDone = false; pauseAllowed = false; netCardShown = false; }
+    static void ResetOnPlay() { pauseAllowed = false; }
 
     // Esc pauses only once the dash has been taught (and not during the ending or after a death).
     static bool pauseAllowed;
@@ -75,7 +74,7 @@ public class ChaseDirector : MonoBehaviour
     [Tooltip("Blinks per second for the trash during the trash lesson. Lower = slower.")]
     public float trashFlashRate = 1.2f;
     [Tooltip("Flash color for trash in the trash lesson.")]
-    public Color trashFlashColor = new Color(1f, 0.1f, 0.1f, 1f);
+    public Color trashFlashColor = UIKit.Danger;
     [Tooltip("Flash color for seaweed in the food lesson.")]
     public Color foodFlashColor = new Color(0.25f, 1f, 0.35f, 1f);
     [Tooltip("How dark the scene gets around the trash during the trash lesson (0 = no dim, 1 = black).")]
@@ -94,6 +93,11 @@ public class ChaseDirector : MonoBehaviour
     public int warmUpFakes = 2;
     [Tooltip("Seconds between practice lunges.")]
     public float warmUpGap = 3.5f;
+    [Tooltip("The practice lunges after the fakes still lock on to the fish, but the jaws stop this far short of it " +
+             "(world units; the X on the screen shows where). 0 = they reach the fish.")]
+    public float warmUpRealShortfall = 0.7f;
+    [Tooltip("Extra warning before those lunges, in seconds: a slight lag between the lock-on and the strike.")]
+    public float warmUpRealLag = 0.25f;
 
     [Header("Easy start (so the first moments are forgiving)")]
     [Tooltip("Seconds after the tutorial with no lunges at all.")]
@@ -148,6 +152,8 @@ public class ChaseDirector : MonoBehaviour
     [Tooltip("How close the fish must get to the coral's centre to hide in it.")]
     public float coralReachRadius = 0.8f;
     public Color coralFlashColor = new Color(1f, 0.85f, 0.1f, 1f);
+    [Tooltip("The shark's last snap stops at the coral's near edge; this much of the coral's width it may overlap.")]
+    [Range(0f, 0.4f)] public float coralBiteOverlap = 0.12f;
 
     [Header("Ending: Cutscene (placeholder)")]
     [Tooltip("Scene loaded after the cutscene.")]
@@ -179,6 +185,11 @@ public class ChaseDirector : MonoBehaviour
     float tutorialTime;
 
     // How far through the stage the player is, 0 to 1, for the journey card (the tutorial counts as the first part).
+    // For the shelter marker: how long until the coral appears (-1 = not counting), the coral once it is there,
+    // and whether this run has a shelter at all (the story's, not Endless's).
+    public bool HasShelter => !endless && shelterTime > 0f && stage < Stage.Cutscene;
+    public float ShelterCountdown => HasShelter && stage == Stage.Endless ? Mathf.Max(0f, shelterTime - endlessTime) : -1f;
+    public Transform ShelterCoral => coral;
     public float StoryProgress
     {
         get
@@ -292,7 +303,7 @@ public class ChaseDirector : MonoBehaviour
             yield return DashLesson();
             if (netsInTutorial && netTutorial && netStartSeconds > 0f) yield return TutorialNet();
             yield return WarmUp();
-            tutorialDone = true;
+            Tutorials.Mark("chase");
             pauseAllowed = true;            // the tutorial is over: Esc can pause now
         }
         else
@@ -383,6 +394,55 @@ public class ChaseDirector : MonoBehaviour
         {
             ui.SetDanger(shark.Danger);
             if (showDistance) ui.SetDistance(chaseCamera.Center.x - distanceStartX);
+        }
+        UpdateCloseCall();
+        if (endless && showDistance && stage == Stage.Endless) UpdateDistanceRewards();
+    }
+
+    // ------------------------------------------------------------------ feel: combos, close calls, distance
+
+    [Header("Combos")]
+    [Tooltip("A lunge that snaps shut this close to the fish (world units, mouth to fish) without biting is a CLOSE! call.")]
+    public float closeCallDistance = 1.5f;
+    [Tooltip("Seconds a combo stays alive without a new hit.")]
+    public float comboWindow = 4f;
+    private float pendingSnap = -1f, lastBite = -10f;
+    private int lastHundred, oldBest = -1;
+    private bool bestBeaten;
+
+    bool CombosOn => stage == Stage.Endless || stage == Stage.Tutorial;
+
+    // The shark's lunge snapped shut: a moment later (the bite, if any, lands that same frame) check whether it
+    // missed by a hair.
+    void UpdateCloseCall()
+    {
+        if (pendingSnap < 0f || Time.time - pendingSnap < 0.05f) return;
+        float at = pendingSnap;
+        pendingSnap = -1f;
+        if (lastBite >= at - 0.01f || player.IsDead || !CombosOn || !shark.biteEnabled) return;
+        if (Vector2.Distance(shark.MouthWorld, player.transform.position) > closeCallDistance) return;
+        ComboMeter.Hit("CLOSE!", player.transform.position, comboWindow, ComboMeter.Hot);
+        GameFeel.HitStop(0.05f);
+    }
+
+
+    // Endless: a chime and a pop of the counter every 100 m, and NEW BEST! the moment you pass your record.
+    void UpdateDistanceRewards()
+    {
+        int metres = Mathf.Max(0, Mathf.FloorToInt(chaseCamera.Center.x - distanceStartX));
+        if (oldBest < 0) { oldBest = Progress.BestDistance(SceneFlow.Chase); lastHundred = metres / 100; }
+        if (metres / 100 > lastHundred)
+        {
+            lastHundred = metres / 100;
+            ui.PulseDistance();
+            AudioManager.SfxPitched("ui_select", 0.8f, 1.5f);
+        }
+        if (!bestBeaten && oldBest > 0 && metres > oldBest)
+        {
+            bestBeaten = true;
+            ui.PulseDistance();
+            ComboMeter.Banner("NEW BEST!", ComboMeter.Gold);
+            AudioManager.Sfx("achievement", 0.8f, 0f);
         }
     }
 
@@ -671,11 +731,13 @@ public class ChaseDirector : MonoBehaviour
             shark.biteEnabled = !fake;
             shark.StartLunge(new ChaseShark.LungeOptions
             {
-                overshoot = fake ? -1.4f : 0f,          // fakes stop short of the fish; real ones aim at it
+                // Fakes stop well short of the fish. The ones after them lock on just the same but still fall a
+                // little short (the X shows where), and wait a moment longer before they strike.
+                overshoot = fake ? -1.4f : -warmUpRealShortfall,
                 ignoreMaxReach = true,
-                surgeTime = fake ? 1.0f : 0.6f,         // slower surges, easing off at the end
-                extraTelegraph = fake ? 0.9f : 0.6f,    // more warning
-                aimLag = fake ? 3f : 2f,                // slow to line up: moving up/down dodges easily
+                surgeTime = fake ? 1.0f : 0.7f,         // slower surges, easing off at the end
+                extraTelegraph = fake ? 0.9f : 0.6f + warmUpRealLag,    // more warning
+                aimLag = 3f,                            // slow to line up: moving up/down dodges easily
             });
             while (shark.IsLunging) yield return null;
             shark.biteEnabled = true;
@@ -776,7 +838,7 @@ public class ChaseDirector : MonoBehaviour
     IEnumerator NetLesson(NetTrap net)
     {
         netLessonRunning = true;
-        netCardShown = true;
+        Tutorials.Mark("chase.net");
         player.inputEnabled = false;
         yield return SlowTo(0f, 0.3f);
 
@@ -899,10 +961,14 @@ public class ChaseDirector : MonoBehaviour
 
         yield return new WaitForSeconds(0.6f);
 
-        // The shark lunges at the coral and snaps on nothing.
+        // The shark lunges at the coral and snaps on nothing. Its jaws can't go into the coral, so they stop
+        // just at the coral's near edge (a little overlap, for the art's soft edge).
+        SpriteRenderer coralArt = coral != null ? coral.GetComponent<SpriteRenderer>() : null;
         shark.StartLunge(new ChaseShark.LungeOptions
         {
             overshoot = -0.8f,
+            useStopX = coralArt != null,
+            stopX = coralArt != null ? coralArt.bounds.min.x + coralArt.bounds.size.x * coralBiteOverlap : 0f,
             ignoreMaxReach = true,
             trackDuringSurge = true,
             surgeTime = 0.5f,
@@ -1006,6 +1072,8 @@ public class ChaseDirector : MonoBehaviour
 
     void OnBitten()
     {
+        lastBite = Time.time;
+        ComboMeter.End();   // a bite breaks the combo
         chaseCamera.Shake(0.45f, 0.7f);
         ui.FlashWarning();
         ui.FlashHurt();
@@ -1016,6 +1084,8 @@ public class ChaseDirector : MonoBehaviour
     // Swimming into the shark (not its open jaws): the same as a bite (Touch Capped At Bite).
     void OnTouchedShark()
     {
+        lastBite = Time.time;
+        ComboMeter.End();
         chaseCamera.Shake(0.45f, 0.7f);
         ui.FlashWarning();
         ui.FlashHurt();
@@ -1055,6 +1125,7 @@ public class ChaseDirector : MonoBehaviour
 
     void OnChomped(float strength)
     {
+        if (strength >= 0.9f && shark.IsLunging) pendingSnap = Time.time;
         if (strength >= 0.5f)
         {
             chaseCamera.Shake(0.18f * strength, 0.35f);

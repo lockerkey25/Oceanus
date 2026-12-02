@@ -3161,7 +3161,7 @@ MonoBehaviour:
   topMargin: 0.25
   openWaterTime: 16
   trashFlashRate: 1.2
-  trashFlashColor: {r: 1, g: 0.1, b: 0.1, a: 1}
+  trashFlashColor: {r: 0.93, g: 0.3, b: 0.45, a: 1}
   foodFlashColor: {r: 0.25, g: 1, b: 0.35, a: 1}
   trashDim: 0.7
   dimSortingLayer: overlay
@@ -3864,7 +3864,7 @@ MonoBehaviour:
   aimAtFish: 1
   exitAcceleration: 9
   showLungeLine: 1
-  lungeLineColor: {r: 1, g: 0.15, b: 0.1, a: 0.8}
+  lungeLineColor: {r: 0.93, g: 0.3, b: 0.45, a: 0.9}
   lungeLineThickness: 0.04
   lungeDash: 0.22
   lungeGap: 0.14
@@ -5377,8 +5377,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::DashCooldownBar
   addDashSprite: 1
-  size: {x: 0.5, y: 0.06}
-  gapBelow: 0
+  size: {x: 0.64, y: 0.1}
+  gapBelow: 0.04
   backColor: {r: 0.03, g: 0.08, b: 0.17, a: 0.85}
   fillColor: {r: 0.3, g: 0.7, b: 1, a: 1}
   flashColor: {r: 1, g: 1, b: 1, a: 1}

@@ -27,7 +27,7 @@ public class NetFinale : MonoBehaviour
     [Tooltip("The net also comes as soon as the fish gets this close to the right edge of the map (the right side of CameraBounds), however little it has swum. 0 = off.")]
     public float rightEdgeTrigger = 4f;
     [Header("The net")]
-    public float dropSeconds = 3.2f;
+    public float dropSeconds = 4.4f;
     public Color netTint = new Color(1f, 1f, 1f, 0.92f);
     [Tooltip("How many times the drawn net repeats across the screen (ignored when Resources/Net/net.png is used).")]
     public Vector2 tiling = new Vector2(6f, 3.75f);
@@ -270,28 +270,33 @@ public class NetFinale : MonoBehaviour
         TrawlNet net = TrawlNet.Create();
         AudioManager.Sfx("chase_start", 0.9f, 0f);
 
-        // 1. Down it comes, open, and closes round the fish.
+        // 1. Down it comes, a heavy sheet over the whole screen; then it is gathered up, rolled in from the sides
+        // and the foot, into a bag round the fish.
         Vector2 held = player.transform.position;
         bool caught = false;
         // What steers the camera lets go once the fish is caught: the ending moves it itself.
         CameraFollow follow = cam.GetComponent<CameraFollow>();
         var brain = cam.GetComponent<Unity.Cinemachine.CinemachineBrain>();
-        float drop = Mathf.Max(1f, dropSeconds * 0.75f);
+        float drop = Mathf.Max(1f, dropSeconds);
         Vector2 hold = held;
+        float viewHeight = cam.orthographicSize;
         for (float t = 0f; t < drop; t += Time.deltaTime)
         {
             float k = t / drop;
             if (!caught) held = player.transform.position;
-            float fall = 1f - (1f - k / 0.8f) * (1f - k / 0.8f);
-            Vector2 at = held + new Vector2(0f, 9f * (1f - Mathf.Clamp01(fall)));
-            net.Shape(at, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.62f, 1f, k)), 0f, at.y + 14f, 1f);
-            if (!caught && k > 0.68f)
+            float fall = 1f - (1f - k / 0.34f) * (1f - k / 0.34f);
+            float lift = (viewHeight * 2f + 4f) * (1f - Mathf.Clamp01(fall));        // the sheet starts above the screen
+            Vector2 at = held + new Vector2(0f, lift);
+            net.Cover((Vector2)cam.transform.position + new Vector2(0f, lift), new Vector2(viewHeight * cam.aspect, viewHeight));
+            net.Shape(at, Mathf.SmoothStep(0f, 1f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.32f, 1f, k))), 0f, at.y + 14f, 1f);   // a slow, eased gathering: no jump from sheet to bag
+            if (!caught && k > 0.4f)
             {   // caught: the fish can't act any more
                 caught = true;
                 player.inputEnabled = false;
                 if (health != null) health.decayOverTime = false;
                 hold = held;
                 player.constrainPosition = pos => hold;
+                TrappedFish.CatchFollowers(() => hold);   // the fish you freed are caught with you
                 if (follow != null) follow.enabled = false;
                 if (brain != null) brain.enabled = false;
             }
@@ -336,6 +341,9 @@ public class NetFinale : MonoBehaviour
         float sizeFrom = cam.orthographicSize;
         float haul = Mathf.Clamp(Vector2.Distance(held, top) / 3.6f, 2.4f, 4.8f);
         bool broke = false;
+        // The ship that is hauling it in lies at the surface, its crane out over the net's place.
+        FishingShip ship = Resources.Load<Sprite>("Nets/ship") != null ? FishingShip.Create(new Vector2(top.x + 4.2f, surface)) : null;   // only once the real ship art exists
+        net.hoistAt = () => ship != null ? ship.CraneTip : new Vector2(top.x, surface + 4f);
         AudioManager.Sfx("net_break", 0.35f, 0.02f);               // the ropes take the strain
         for (float t = 0f; t < haul; t += Time.deltaTime)
         {
@@ -407,6 +415,8 @@ public class NetFinale : MonoBehaviour
         if (water != null) water.Splash(top.x, -3f, 1.2f);
         WaterSurface.RaiseCrossed(new Vector2(top.x, surface), new Vector2(0f, -5f), 0.7f, true, true);
         NetFX.RopeBurst(top, new Color(0.84f, 0.68f, 0.42f, 1f), 22, 1.2f);
+        net.hoistAt = null;                                      // the ropes let go
+        TrappedFish.DropFollowers(top);
         for (float t = 0f; t < 0.28f; t += Time.deltaTime)      // a tug
         {
             bird.transform.position = meet + new Vector2(Mathf.Sin(t * 55f) * 0.09f, Mathf.Cos(t * 43f) * 0.06f);
@@ -440,10 +450,11 @@ public class NetFinale : MonoBehaviour
             if (net != null)
             {   // the torn net falls back into the sea
                 float fall = t / 1.4f;
-                net.Shape(top + new Vector2(0f, -2.4f * fall * fall), Mathf.Clamp01(0.7f - fall), 0.3f * (1f - fall), surface + 18f, Mathf.Clamp01(1f - fall));
+                net.Shape(top + new Vector2(0f, -2.4f * fall * fall), Mathf.Lerp(1f, 0.8f, fall), 0.3f * (1f - fall), surface + 18f, Mathf.Clamp01(1f - fall));
                 if (fall >= 1f) { Destroy(net.gameObject); net = null; }
             }
             cam.transform.position = Vector3.Lerp(arrive, leave, Mathf.SmoothStep(0f, 1f, t / (climb + 0.4f)));
+            if (ship != null) ship.velocity = 7f * Mathf.SmoothStep(0f, 1f, t / 1.2f);       // it steams away, to the right
             if (words != null) words.color = new Color(1f, 1f, 1f, Mathf.Clamp01((t - 0.9f) / 0.7f));
             yield return null;
         }
@@ -547,6 +558,7 @@ public class NetFinale : MonoBehaviour
                 AudioManager.Sfx("splash_in", 0.9f, 0.04f);
                 HurtFlash.Play();
                 if (cam != null) NetFX.RopeBurst(player.transform.position, new Color(0.92f, 0.97f, 1f, 1f), 26, 1f);
+                StartCoroutine(SpiritIntoBird(rect, meet + beak));   // the soul slips out of the fish and into the bird: that is why it turns into one
             }
             if (taken)
             {
@@ -557,6 +569,49 @@ public class NetFinale : MonoBehaviour
         }
         AudioManager.Sfx("splash_out", 0.7f, 0.04f);
         Destroy(bird.gameObject);
+    }
+
+    // The main character's spirit (a golden flame) rises out of the fish, hangs there glowing for a moment, then
+    // streaks into the bird that took it.
+    IEnumerator SpiritIntoBird(RectTransform birdRect, Vector2 from)
+    {
+        Image halo = UIKit.Image("Spirit Halo", canvas.transform, new Color(1f, 1f, 1f, 0f));
+        halo.sprite = Spirit.HaloSprite();
+        halo.rectTransform.sizeDelta = new Vector2(49f * 7f, 49f * 7f);
+        Image body = UIKit.Image("Spirit", canvas.transform, new Color(1f, 1f, 1f, 0f));
+        body.sprite = Spirit.BodySprite();
+        body.rectTransform.sizeDelta = new Vector2(11f * 7f, 11f * 7f);
+        black.transform.SetAsLastSibling();
+        Vector2 at = from;
+        for (float t = 0f; t < 0.9f; t += Time.deltaTime)               // out of the fish, hanging there
+        {
+            float k = Mathf.SmoothStep(0f, 1f, t / 0.9f);
+            at = from + new Vector2(Mathf.Sin(t * 5f) * 8f, 70f * k);
+            body.rectTransform.anchoredPosition = halo.rectTransform.anchoredPosition = at;
+            body.color = new Color(1f, 1f, 1f, k);
+            halo.color = new Color(1f, 1f, 1f, k);
+            yield return null;
+        }
+        Vector2 start = at;
+        for (float t = 0f; t < 0.7f; t += Time.deltaTime)               // and into the bird
+        {
+            float k = t / 0.7f; k *= k;
+            Vector2 target = birdRect != null ? birdRect.anchoredPosition : start + Vector2.up * 300f;
+            at = Vector2.Lerp(start, target, k);
+            body.rectTransform.anchoredPosition = halo.rectTransform.anchoredPosition = at;
+            body.rectTransform.localScale = halo.rectTransform.localScale = Vector3.one * (1f - 0.6f * k);
+            yield return null;
+        }
+        for (float t = 0f; t < 0.25f; t += Time.deltaTime)              // a flash as it goes in
+        {
+            float k = t / 0.25f;
+            halo.rectTransform.localScale = Vector3.one * (0.4f + 1.4f * k);
+            halo.color = new Color(1f, 1f, 1f, 1f - k);
+            body.color = new Color(1f, 1f, 1f, 1f - k);
+            if (birdRect != null) halo.rectTransform.anchoredPosition = birdRect.anchoredPosition;
+            yield return null;
+        }
+        Destroy(body.gameObject); Destroy(halo.gameObject);
     }
 
     static Vector2 Bezier(Vector2 a, Vector2 b, Vector2 c, float t) =>

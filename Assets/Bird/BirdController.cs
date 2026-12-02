@@ -3,6 +3,8 @@ using UnityEngine.InputSystem;
 
 // The bird of the Overfishing stage. It flies forward on its own (the camera does the moving);
 // Space makes it swoop down into the water along a parabola and back up, so it can catch fish.
+//   - Underwater, let go of Space and press it again to dive down again from there (deeper each time, down to
+//     Re-Dive Floor). Each one uses some BREATH, so you can keep diving until the breath runs out.
 //   - Each swoop costs stamina (the bar under the bird), which refills while flying.
 //   - Hunger drains its health, like the fish (FishHealth). Catching fish is the only way to eat.
 //   - Swooping through an oil slick oils it: it turns dark, flaps slower, tires faster and swoops
@@ -20,8 +22,8 @@ public class BirdController : MonoBehaviour, IDashCooldown
     [Header("Swoop (the parabola)")]
     [Tooltip("Where the water is entered, in world Y: the near edge of the water surface, seen in perspective.")]
     public float surfaceY = -1.9f;
-    public float diveBottomY = -4.4f;
-    public float diveTime = 1.05f;
+    public float diveBottomY = -6.6f;      // deeper water: fish live at all depths now
+    public float diveTime = 1.35f;
     [Tooltip("How far forward the bird travels during a swoop (it arcs forward and back).")]
     public float forwardLunge = 1.3f;
     [Header("Stamina (shown as DIVES pips under the HP bar: one pip = one swoop)")]
@@ -71,6 +73,20 @@ public class BirdController : MonoBehaviour, IDashCooldown
     // pos, true when entering the water, true when the water there is oily
     public System.Action<Vector2, bool, bool> WaterCrossed;
     public System.Action DiveStarted;
+    // Dived again from underwater (Space released and pressed again).
+    public System.Action ReDived;
+    [Header("Dive again underwater")]
+    [Tooltip("Underwater, releasing Space and pressing it again dives down again from there. Uses breath, not dive pips.")]
+    public bool reDive = true;
+    [Tooltip("How far below where the bird is now a dive-again goes (at least down to the normal swoop bottom).")]
+    public float reDiveDrop = 1.1f;
+    [Tooltip("The deepest a dive-again can go, below the normal swoop bottom.")]
+    public float reDiveFloor = 1.2f;
+    [Tooltip("Breath (seconds) each dive-again uses.")]
+    public float reDiveBreath = 0.3f;
+    private bool releasedSinceDive;
+    private float curDepth = 1f;   // this swoop's depth (a dive-again makes it deeper)
+    private float dxBias;          // keeps the sideways swoop smooth when a dive-again restarts the arc
 
     private SpriteRenderer sr;
     private FishHealth health;
@@ -179,6 +195,11 @@ public class BirdController : MonoBehaviour, IDashCooldown
         }
         else if (diving)
         {
+            // Dive again: Space let go since this dive began, and pressed again while under the water.
+            if (kb != null && !kb.spaceKey.isPressed) releasedSinceDive = true;
+            if (reDive && inputEnabled && !paused && !waitAtBottom && releasedSinceDive && kb != null && kb.spaceKey.wasPressedThisFrame &&
+                crossedDown && !crossedUp && lastY < surfaceY && breath > 0f)
+                ReDive();
             // Hold Space at the bottom of the swoop to stay underwater while there's breath.
             // Holding works from the bottom of the swoop for as long as the bird is still underwater, so
             // letting go on the way down and pressing again still catches it (it stays at that depth).
@@ -189,9 +210,10 @@ public class BirdController : MonoBehaviour, IDashCooldown
             else if (waitAtBottom && diveT >= 0.5f && stillUnder && breath > 0f) diveT = 0.5f;   // tutorial: wait for the hold
             else diveT += dt / diveTime;
             float u = Mathf.Clamp01(diveT);
-            float depth = (flyHeight - diveBottomY) * (1f - 0.25f * Oiled01);          // oil makes the swoop shallower
+            float depth = curDepth;                                                      // set when the swoop starts
             y = flyHeight - depth * 4f * u * (1f - u);                                   // the parabola
-            dx = forwardLunge * Mathf.Sin(Mathf.PI * u);
+            dxBias = Mathf.MoveTowards(dxBias, 0f, 1.2f * dt);
+            dx = forwardLunge * Mathf.Sin(Mathf.PI * u) + dxBias;
             float vy = -depth * 4f * (1f - 2f * u) / diveTime;
             tilt = Mathf.Clamp(vy * 4f, -50f, 40f);
             float worldX = CamX + screenOffsetX + dx;
@@ -236,10 +258,38 @@ public class BirdController : MonoBehaviour, IDashCooldown
         sr.color = c;
     }
 
+    float NormalDepth => (flyHeight - diveBottomY) * (1f - 0.25f * Oiled01);     // oil makes the swoop shallower
+
+    // Dives down again from where the bird is: a new, deeper parabola through this point, so it heads down to
+    // a new bottom (Re-Dive Drop below here, at least the normal bottom, at most Re-Dive Floor below it) and
+    // then comes up. Costs breath.
+    void ReDive()
+    {
+        float normalBottom = flyHeight - NormalDepth;
+        float floor = normalBottom - reDiveFloor * (1f - 0.25f * Oiled01);
+        float bottom = Mathf.Max(floor, Mathf.Min(lastY - reDiveDrop, normalBottom));
+        if (bottom >= lastY - 0.05f) return;                                          // already at the floor
+        curDepth = flyHeight - bottom;
+        float h = Mathf.Clamp01((flyHeight - lastY) / Mathf.Max(0.01f, curDepth));   // 4u(1-u) at this height
+        float newT = (1f - Mathf.Sqrt(1f - h)) * 0.5f;                                // back on the way down
+        dxBias += forwardLunge * (Mathf.Sin(Mathf.PI * Mathf.Clamp01(diveT)) - Mathf.Sin(Mathf.PI * newT));
+        diveT = newT;
+        breath = Mathf.Max(0f, breath - reDiveBreath);
+        bufferTimer = 0f;
+        releasedSinceDive = false;
+        holding = false;
+        dives++;
+        AudioManager.PlayDash();
+        ReDived?.Invoke();
+    }
+
     void StartDive()
     {
+        releasedSinceDive = false;
         diving = true;
         diveT = 0f;
+        curDepth = NormalDepth;
+        dxBias = 0f;
         crossedDown = crossedUp = false;
         stamina -= diveCost;
         bufferTimer = 0f;

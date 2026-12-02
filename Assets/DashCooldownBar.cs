@@ -19,9 +19,11 @@ public class DashCooldownBar : MonoBehaviour
 {
     [Tooltip("Add the dash sprite swap (the fish). Off for the bird.")]
     public bool addDashSprite = true;
+    [Tooltip("Add the dash trail (after-images and speed lines, see DashTrail).")]
+    public bool addDashTrail = true;
     [Header("Size & Position")]
     [Tooltip("Width and height of the bar in world units.")]
-    public Vector2 size = new Vector2(0.6f, 0.07f);
+    public Vector2 size = new Vector2(0.64f, 0.1f);
     [Tooltip("Gap between the bottom of the fish and the bar.")]
     public float gapBelow = 0.1f;
 
@@ -67,6 +69,7 @@ public class DashCooldownBar : MonoBehaviour
     private float popTimer;
     private float drainFlash;
     private float bubbleCarry;
+    private float texel = 0.0167f;
 
     private class Bubble
     {
@@ -89,16 +92,21 @@ public class DashCooldownBar : MonoBehaviour
         }
         fishRenderer = GetComponent<SpriteRenderer>();
         if (addDashSprite && GetComponent<FishDashSprite>() == null) gameObject.AddComponent<FishDashSprite>();
+        if (addDashTrail && GetComponent<DashTrail>() == null) gameObject.AddComponent<DashTrail>();
 
         // A plain 1 x 1 unit white square, tinted for the background and the fill.
-        Texture2D white = Texture2D.whiteTexture;
-        Sprite square = Sprite.Create(white, new Rect(0, 0, white.width, white.height),
-                                      new Vector2(0.5f, 0.5f), white.width);
+        // The bar is a little pixel-art capsule: blue-ink outline, dark inside, a glassy fill with a bright top row.
+        // (Sliced sprites, so any width keeps the round ends; one art pixel = size.y / 6.)
+        float ppu = 6f / Mathf.Max(0.02f, size.y);
+        texel = 1f / ppu;
+        Sprite backSprite = MakeCapsule(false, ppu);
+        Sprite fillSprite = MakeCapsule(true, ppu);
 
         bar = new GameObject("Dash Energy Bar").transform;
         glow = MakePart("Glow", MakeGlow(), sortingOrder - 1);
-        back = MakePart("Back", square, sortingOrder);
-        fill = MakePart("Fill", square, sortingOrder + 1);
+        back = MakePart("Back", backSprite, sortingOrder);
+        fill = MakePart("Fill", fillSprite, sortingOrder + 1);
+        back.drawMode = SpriteDrawMode.Sliced; fill.drawMode = SpriteDrawMode.Sliced;
 
         Sprite dot = MakeDot();
         bubbles = new Bubble[16];
@@ -177,17 +185,21 @@ public class DashCooldownBar : MonoBehaviour
         // Background: full width. Fill: anchored on the left, so draining pulls its right
         // edge toward the left.
         back.transform.localPosition = Vector3.zero;
-        back.transform.localScale = new Vector3(size.x, size.y, 1f);
+        back.transform.localScale = Vector3.one;
+        back.size = size;
 
-        float w = size.x * Mathf.Clamp01(shown);
-        fill.transform.localPosition = new Vector3(-size.x * 0.5f + w * 0.5f, 0f, 0f);
-        fill.transform.localScale = new Vector3(w, size.y, 1f);
+        float inner = size.x - texel * 2f;
+        float w = inner * Mathf.Clamp01(shown);
+        fill.enabled = w >= texel * 4f;
+        fill.size = new Vector2(Mathf.Max(texel * 4f, w), size.y - texel * 2f);
+        fill.transform.localPosition = new Vector3(-inner * 0.5f + w * 0.5f, 0f, 0f);
+        fill.transform.localScale = Vector3.one;
 
         // Fill colour: white flash when draining or just ready, otherwise blue.
         float flash = Mathf.Max(drainFlash / 0.18f, popTimer / 0.25f);
         Color f = Color.Lerp(fillColor, flashColor, flash);
         fill.color = new Color(f.r, f.g, f.b, f.a * alpha);
-        back.color = new Color(backColor.r, backColor.g, backColor.b, backColor.a * alpha);
+        back.color = new Color(1f, 1f, 1f, alpha);
 
         // Glow: pulses while refilling, bursts when ready.
         bool refilling = energy > shown - 0.001f && shown < 0.999f;
@@ -204,7 +216,7 @@ public class DashCooldownBar : MonoBehaviour
             while (bubbleCarry >= 1f)
             {
                 bubbleCarry -= 1f;
-                Vector3 edge = bar.position + new Vector3(-size.x * 0.5f + w, size.y * 0.5f, 0f);
+                Vector3 edge = bar.position + new Vector3(-inner * 0.5f + w, size.y * 0.5f, 0f);
                 EmitBubble(edge);
             }
         }
@@ -254,7 +266,7 @@ public class DashCooldownBar : MonoBehaviour
     void SetAlpha(float a)
     {
         alpha = a;
-        if (back != null) back.color = new Color(backColor.r, backColor.g, backColor.b, backColor.a * a);
+        if (back != null) back.color = new Color(1f, 1f, 1f, a);
         if (fill != null) fill.color = new Color(fillColor.r, fillColor.g, fillColor.b, fillColor.a * a);
         if (glow != null) glow.color = new Color(glowColor.r, glowColor.g, glowColor.b, 0f);
     }
@@ -262,6 +274,28 @@ public class DashCooldownBar : MonoBehaviour
     void OnDestroy()
     {
         if (bar != null) Destroy(bar.gameObject);
+    }
+
+    // The capsule: 12 x 6 art pixels for the case, 5 x 4 for the fill (greyscale, tinted by the bar's colours).
+    static Sprite MakeCapsule(bool fillPart, float ppu)
+    {
+        int w = fillPart ? 5 : 12, h = fillPart ? 4 : 6;
+        Texture2D t = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+        Color ink = new Color(32f / 255f, 34f / 255f, 189f / 255f, 1f);
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                bool corner = (x == 0 || x == w - 1) && (y == 0 || y == h - 1);
+                Color c;
+                if (fillPart) c = corner ? Color.clear : y == h - 1 ? new Color(1f, 1f, 1f, 1f) : y == 0 ? new Color(0.58f, 0.58f, 0.62f, 1f) : new Color(0.86f, 0.9f, 0.95f, 1f);
+                else if (corner) c = Color.clear;
+                else if (x == 0 || y == 0 || x == w - 1 || y == h - 1) c = ink;
+                else c = new Color(0.03f, 0.08f, 0.17f, 0.92f);
+                t.SetPixel(x, y, c);
+            }
+        t.Apply();
+        Vector4 border = fillPart ? new Vector4(2, 0, 2, 0) : new Vector4(3, 3, 3, 3);
+        return Sprite.Create(t, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), ppu, 0, SpriteMeshType.FullRect, border);
     }
 
     // Soft rounded glow, 1 world unit wide, fading to nothing at the edges.

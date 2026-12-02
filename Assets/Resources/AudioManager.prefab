@@ -52,6 +52,6 @@ MonoBehaviour:
   died: {fileID: 8300000, guid: fdcc94758b4a64cc5b83cec5658566b4, type: 3}
   hover: {fileID: 8300000, guid: 6cb6b34cafa474085971f55c0b84086b, type: 3}
   select: {fileID: 8300000, guid: 8f65ca5e894b74150994fb7997cf212b, type: 3}
-  defaultMusicVolume: 0.6
+  defaultMusicVolume: 0.8
   defaultSfxVolume: 1
   sfxVoices: 6

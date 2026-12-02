@@ -31,6 +31,7 @@ Shader "Oceanus/DepthFX/GodRays"
         _QuadRect ("Quad min xy, size xy (set by script)", Vector) = (0,0,1,1)
         _SurfaceY ("Surface Y (set by script)", Float) = 3
         _ShadowOn ("Shadows On (set by script)", Float) = 0
+        _FloorGlow ("Floor Glow (set by script)", Float) = 0
     }
     SubShader
     {
@@ -48,7 +49,7 @@ Shader "Oceanus/DepthFX/GodRays"
             CBUFFER_START(UnityPerMaterial)
                 half4 _Color; half _Intensity; half _Slant; half _Density; half _Speed; half _Falloff; float _ScrollX;
                 float _Fan; float _FanWidth; half _SourceGlow; float _WaveFocus; float _PixelWorld; float _ShadowDensity;
-                float4 _WaveRange; float4 _SourceW; float4 _SourceS; float4 _QuadRect; float _SurfaceY; float _ShadowOn;
+                float4 _WaveRange; float4 _SourceW; float4 _SourceS; float4 _QuadRect; float _SurfaceY; float _ShadowOn; float _FloorGlow;
             CBUFFER_END
             struct A { float4 pos : POSITION; };
             struct V { float4 pos : SV_POSITION; float2 wp : TEXCOORD0; float4 scr : TEXCOORD1; };
@@ -114,7 +115,23 @@ Shader "Oceanus/DepthFX/GodRays"
                 // so skip the shadow march when the ray here would be invisible anyway. (Deep in the Reef this
                 // quad covers the whole screen, and the march was the expensive part.)
                 float lit = r * fade * edge * _Intensity;
-                if (lit < 0.004 && glow < 0.004) return half4(_Color.rgb, 0);
+                // The floor: terrain the light reaches is lit where a ray lands, strongest right at its top edge
+                // (a pool of light on the sand and rock). Uses the terrain mask the shadows draw.
+                float floorLit = 0;
+                if (_ShadowOn > 0.5 && _FloorGlow > 0)
+                {
+                    float onFloor = SAMPLE_TEXTURE2D_LOD(_ShadowMask, sampler_linear_clamp, suv, 0).r;
+                    if (onFloor > 0.02)
+                    {
+                        float a1 = 1 - SAMPLE_TEXTURE2D_LOD(_ShadowMask, sampler_linear_clamp, suv + float2(0, 0.012), 0).r;
+                        float a2 = 1 - SAMPLE_TEXTURE2D_LOD(_ShadowMask, sampler_linear_clamp, suv + float2(0, 0.03), 0).r;
+                        float a3 = 1 - SAMPLE_TEXTURE2D_LOD(_ShadowMask, sampler_linear_clamp, suv + float2(0, 0.06), 0).r;
+                        float exposure = a1 * 0.45 + a2 * 0.35 + a3 * 0.2;
+                        float rr = saturate(r * 0.9 + 0.35) * edge;
+                        floorLit = onFloor * exposure * rr * _FloorGlow;
+                    }
+                }
+                if (lit < 0.004 && glow < 0.004 && floorLit < 0.004) return half4(_Color.rgb, 0);
 
                 // Shadows: march toward the light through the occlusion mask.
                 float trans = 1;
@@ -132,7 +149,7 @@ Shader "Oceanus/DepthFX/GodRays"
                     trans = exp(-occ / N * _ShadowDensity);
                     trans *= 1 - 0.35 * SAMPLE_TEXTURE2D_LOD(_ShadowMask, sampler_linear_clamp, suv, 0).r;   // on the object itself
                 }
-                return half4(_Color.rgb, saturate(lit * trans + glow * trans) * under);
+                return half4(_Color.rgb, saturate(lit * trans + glow * trans + floorLit) * under);
             }
             ENDHLSL
         }

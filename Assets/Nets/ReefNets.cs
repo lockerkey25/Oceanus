@@ -8,6 +8,9 @@ using UnityEngine;
 //     free them: +1 karma each (see Karma.cs).
 // Nets go at Spots if you list any; otherwise (Auto Place) they are scattered at random in
 // open water each play, away from rock, hiding corals and where the fish starts.
+// Road nets: a few more are strung right across narrow corridors of the maze (found automatically). They're
+// solid like rock to a swimming fish; only a dash rips through (see NetTrap.MakeRoadBlock).
+// A "FREED x/y" counter shows how many trapped fish you've let go out of all of them.
 // To turn them off, untick this component (or delete the "Reef Nets" object).
 public class ReefNets : MonoBehaviour
 {
@@ -60,7 +63,26 @@ public class ReefNets : MonoBehaviour
     [Tooltip("Height of a trapped fish in world units.")]
     public float fishHeight = 0.3f;
     [Tooltip("Untick if the fish art faces left.")]
-    public bool fishFaceRight = true;
+    public bool fishFaceRight = false;   // the npcfish art faces left
+
+    [Header("Road Nets (across corridors: dash to get through)")]
+    [Tooltip("How many corridor-blocking nets to string up. 0 = none.")]
+    public int roadNets = 5;
+    [Tooltip("Corridors this narrow (rock to rock, world units) can be blocked.")]
+    public Vector2 roadGap = new Vector2(1.3f, 3.8f);
+    [Tooltip("Smallest distance between two road nets.")]
+    public float roadSpacing = 14f;
+    [Tooltip("No road net this close to where the fish starts.")]
+    public float roadKeepClear = 10f;
+
+    [Tooltip("Freed fish follow the fish for the rest of the Reef (and are caught in the final net with it).")]
+    public bool freedFishStay = true;
+
+    [Header("Freed counter")]
+    [Tooltip("Endless only: FREED and DISCOVERED counts under the HP bar. The story points at the trapped fish instead.")]
+    public bool showFreedCounter = true;
+    [Tooltip("Story mode: a pointer to the nearest net with a trapped fish in it (FishPointer).")]
+    public bool showFishPointer = true;
 
     [Tooltip("Also put nets in Reef endless mode.")]
     public bool inEndless = true;
@@ -76,6 +98,166 @@ public class ReefNets : MonoBehaviour
         fishArt = LoadFishArt();
         List<Spot> list = spots != null && spots.Count > 0 ? spots : (autoPlace ? AutoSpots() : new List<Spot>());
         foreach (Spot s in list) Build(s);
+        BuildRoadNets();
+
+        foreach (NetTrap n in nets) totalTrapped += n.trapped.Count;
+        NetTrap.AnyFreed += OnFreed;
+        if (totalTrapped > 0)
+        {
+            if (SceneFlow.Endless) { if (showFreedCounter) BuildCounter(); }
+            else if (showFishPointer) new GameObject("Fish Pointer").AddComponent<FishPointer>();
+        }
+    }
+
+    void OnDestroy() { NetTrap.AnyFreed -= OnFreed; }
+
+    // ------------------------------------------------------------------ road nets
+
+    void BuildRoadNets()
+    {
+        if (roadNets <= 0) return;
+        Sprite sprite = NetTrap.LoadSprite("net_panel");
+        Vector2 ext = sprite != null ? (Vector2)sprite.bounds.extents : new Vector2(1f, 1f);
+        var avoid = new List<Vector2>(keepClear ?? new Vector2[0]);
+        PlayerMovement player = FindAnyObjectByType<PlayerMovement>();
+        if (player != null) avoid.Add(player.transform.position);
+
+        int made = 0;
+        foreach (Corridor c in FindCorridors())
+        {
+            if (made >= roadNets) break;
+            bool ok = !ShelterZones.Contains(c.center, 1f);
+            foreach (Vector2 a in avoid)          // the start, and the drifting nets (not on top of each other)
+                if (Vector2.Distance(a, c.center) < roadKeepClear) { ok = false; break; }
+            foreach (NetTrap n in nets)           // not on top of a drifting net
+                if (Vector2.Distance(n.transform.position, c.center) < 3.5f) { ok = false; break; }
+            foreach (NetTrap r in roadBlocks)     // spread out along the maze
+                if (Vector2.Distance(r.transform.position, c.center) < roadSpacing) { ok = false; break; }
+            if (!ok) continue;
+
+            // A panel net as tall as the gap (a little into the rock on both ends), turned to cross the corridor.
+            float scale = (c.gap + 0.5f) / Mathf.Max(0.1f, ext.y * 2f);
+            NetTrap net = NetTrap.Create(sprite, c.center, scale, NetTrap.Shape.Box, sortingLayer, sortingOrder, null, transform);
+            net.transform.rotation = Quaternion.Euler(0f, 0f, c.vertical ? 90f : 0f);
+            net.halfSize = new Vector2(ext.x * 0.35f, ext.y);   // a thin wall, the full height of the gap
+            net.sway = 1.5f;
+            net.bob = 0.02f;
+            net.MakeRoadBlock();
+            if (fishArt.Length > 0 && Random.value < trappedChance)
+                for (int i = Random.Range(fishPerNet.x, fishPerNet.y + 1); i > 0; i--)
+                    net.AddTrappedFish(fishArt[Random.Range(0, fishArt.Length)], fishHeight, fishFaceRight, freedFishStay);
+            roadBlocks.Add(net);
+            nets.Add(net);
+            made++;
+        }
+    }
+
+    struct Corridor { public Vector2 center; public float gap; public bool vertical; }
+    private readonly List<NetTrap> roadBlocks = new List<NetTrap>();
+
+    // Spots in open water with rock close on two opposite sides and a long way open on the other two:
+    // a corridor. Horizontal ones get an upright net, vertical ones a lying one. Narrowest first.
+    List<Corridor> FindCorridors()
+    {
+        var found = new List<Corridor>();
+        Rect area = MapArea();
+        for (float x = area.xMin; x <= area.xMax; x += 1f)
+            for (float y = area.yMin; y <= area.yMax; y += 1f)
+            {
+                Vector2 p = new Vector2(x, y);
+                if (!OpenWater(p, 0.3f)) continue;
+                float up = RockDistance(p, Vector2.up, 6f), down = RockDistance(p, Vector2.down, 6f);
+                float left = RockDistance(p, Vector2.left, 10f), right = RockDistance(p, Vector2.right, 10f);
+                float vGap = up + down, hGap = left + right;
+                if (vGap >= roadGap.x && vGap <= roadGap.y && hGap >= vGap * 2.5f)
+                    found.Add(new Corridor { center = new Vector2(x, y + (up - down) * 0.5f), gap = vGap, vertical = false });
+                else if (hGap >= roadGap.x && hGap <= roadGap.y && vGap >= hGap * 2.5f)
+                    found.Add(new Corridor { center = new Vector2(x + (right - left) * 0.5f, y), gap = hGap, vertical = true });
+            }
+        // Shuffle a little so it isn't always the same corridors, then narrowest first.
+        found.Sort((a, b) => (a.gap + Random.Range(0f, 0.6f)).CompareTo(b.gap + Random.Range(0f, 0.6f)));
+        return found;
+    }
+
+    static readonly RaycastHit2D[] rayHits = new RaycastHit2D[16];
+    // Distance to the nearest solid rock that way (max if none within it).
+    static float RockDistance(Vector2 from, Vector2 dir, float max)
+    {
+        int n = Physics2D.Raycast(from, dir, new ContactFilter2D { useTriggers = false }, rayHits, max);
+        float best = max;
+        for (int i = 0; i < n; i++)
+            if (rayHits[i].collider != null && rayHits[i].collider.CompareTag("terrain") && rayHits[i].distance < best)
+                best = rayHits[i].distance;
+        return best;
+    }
+
+    // ------------------------------------------------------------------ freed counter
+
+    private int totalTrapped, freedCount;
+    private float shownFreed, counterPop;
+    private UnityEngine.UI.Text counterText, coralText;
+    private RectTransform counterRect, countersCanvas;
+    private HungerIndicator hunger;
+    private ReefCoralGuide corals;
+
+    void OnFreed(NetTrap net, int freed)
+    {
+        if (!nets.Contains(net)) return;
+        freedCount += freed;
+        counterPop = 1f;
+        if (freedCount >= totalTrapped && totalTrapped > 0)
+        {
+            ComboMeter.Banner("ALL FISH FREED!", ComboMeter.Gold, 110);
+            AudioManager.Sfx("level_clear", 0.8f, 0f);
+        }
+    }
+
+    // Endless: two lines of counts, hung under the HP bar and the hunger bubbles.
+    void BuildCounter()
+    {
+        Canvas canvas = UIKit.NewCanvas("Freed Counter", 40, transform);
+        countersCanvas = (RectTransform)canvas.transform;
+        counterText = CounterLine(canvas.transform, "Freed");
+        coralText = CounterLine(canvas.transform, "Discovered");
+        counterRect = counterText.rectTransform;
+    }
+
+    static UnityEngine.UI.Text CounterLine(Transform parent, string name)
+    {
+        UnityEngine.UI.Text t = UIKit.Text(name, parent, "", 26, Color.white, TextAnchor.MiddleLeft);
+        UnityEngine.UI.Outline o = t.gameObject.AddComponent<UnityEngine.UI.Outline>();
+        o.effectColor = UIKit.Ink;
+        o.effectDistance = new Vector2(2f, -2f);
+        RectTransform r = t.rectTransform;
+        r.anchorMin = r.anchorMax = new Vector2(0.5f, 0.5f);
+        r.pivot = new Vector2(0f, 1f);                         // placed by its top-left corner
+        r.sizeDelta = new Vector2(420f, 34f);
+        return t;
+    }
+
+    void LateUpdate()
+    {
+        if (counterText == null) return;
+        float dt = Time.unscaledDeltaTime;
+        shownFreed = Mathf.MoveTowards(shownFreed, freedCount, 6f * dt);   // counts up one by one
+        counterPop = Mathf.MoveTowards(counterPop, 0f, 3f * dt);
+        counterText.text = "FREED " + Mathf.FloorToInt(shownFreed + 0.001f) + "/" + totalTrapped;
+        counterText.color = Color.Lerp(Color.white, ComboMeter.Gold, counterPop);
+        counterRect.localScale = Vector3.one * (1f + 0.35f * counterPop * counterPop);
+        if (corals == null) corals = FindAnyObjectByType<ReefCoralGuide>();
+        coralText.text = corals != null ? "DISCOVERED " + corals.ReadCount() + "/" + corals.KindCount : "";
+
+        // Under the HP bar and the hunger bubbles (the panel they sit in), left edges together.
+        if (hunger == null) hunger = FindAnyObjectByType<HungerIndicator>();
+        Vector2 at = new Vector2(countersCanvas.rect.xMin + 40f, countersCanvas.rect.yMax - 250f);
+        if (hunger != null && hunger.Panel != null)
+        {
+            Vector3[] c = new Vector3[4];
+            hunger.Panel.GetWorldCorners(c);                       // 0 is the bottom-left
+            if (RectTransformUtility.ScreenPointToLocalPointInRectangle(countersCanvas, c[0], null, out Vector2 bl)) at = new Vector2(bl.x, bl.y - 14f);
+        }
+        counterRect.anchoredPosition = at;
+        coralText.rectTransform.anchoredPosition = at + new Vector2(0f, -36f);
     }
 
     void Build(Spot s)
@@ -91,7 +273,7 @@ public class ReefNets : MonoBehaviour
         net.bob = 0.08f;
         if (fishArt.Length > 0)
             for (int i = 0; i < s.trappedFish; i++)
-                net.AddTrappedFish(fishArt[Random.Range(0, fishArt.Length)], fishHeight, fishFaceRight);
+                net.AddTrappedFish(fishArt[Random.Range(0, fishArt.Length)], fishHeight, fishFaceRight, freedFishStay);
         nets.Add(net);
     }
 

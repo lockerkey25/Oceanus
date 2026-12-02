@@ -74,8 +74,7 @@ public class CatalogUI : MonoBehaviour
     private int openedFrame = -1;
     private float prevTimeScale = 1f;
     private GameObject readerRoot;
-    private Image readerIcon, readerIconFrame;
-    private Text readerTitle, readerCategory, readerBody;
+    private CatalogPage readerPage;
 
     void Awake()
     {
@@ -115,6 +114,7 @@ public class CatalogUI : MonoBehaviour
         if (reading)
         {
             Time.timeScale = 0f;  // stay paused even if a slow-motion effect is still easing
+            readerPage.Tick();
             if (Time.frameCount == openedFrame) return;  // opened this frame by the F that is still down
             if (kb != null && (kb.fKey.wasPressedThisFrame || kb.escapeKey.wasPressedThisFrame ||
                                kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame ||
@@ -226,18 +226,8 @@ public class CatalogUI : MonoBehaviour
         prevTimeScale = Time.timeScale;
         Time.timeScale = 0f;
 
-        readerTitle.text = entry.title.ToUpperInvariant();
-        readerCategory.text = entry.category;
-        Sprite pic = Catalog.IconFor(entry);
-        readerIcon.sprite = pic;
-        readerIcon.color = Catalog.IconTint(entry);
-        readerIcon.enabled = pic != null;
-        readerIconFrame.gameObject.SetActive(true);
-        readerBody.text = string.IsNullOrEmpty(entry.longText)
-            ? entry.shortText
-            : entry.shortText + "\n\n" + entry.longText;
-
         readerRoot.SetActive(true);
+        readerPage.Show(entry, true, Catalog.IconFor(entry), Catalog.IconTint(entry));
         EndToast();  // the page has been read, so the toast is done
         AudioManager.Sfx("card_show", 0.7f, 0.02f);
     }
@@ -264,22 +254,8 @@ public class CatalogUI : MonoBehaviour
 
         Image face = UIKit.Box("Panel", root, new Vector2(1100f, 640f), Vector2.zero, UIKit.Navy, 8f, out Image border);
 
-        readerIconFrame = UIKit.Image("Icon Frame", face.rectTransform, new Color(0.1f, 0.2f, 0.35f, 1f));
-        UIKit.Center(readerIconFrame.rectTransform, new Vector2(240f, 240f), new Vector2(-370f, 90f));
-        readerIcon = UIKit.Image("Icon", readerIconFrame.rectTransform, Color.white);
-        UIKit.Stretch(readerIcon.rectTransform, 14f);
-        readerIcon.preserveAspect = true;
+        readerPage = new CatalogPage(face.rectTransform, new Vector2(1000f, 520f), new Vector2(0f, -30f));
 
-        readerTitle = UIKit.Text("Title", face.rectTransform, "", 34, Color.white, TextAnchor.MiddleLeft);
-        UIKit.Center(readerTitle.rectTransform, new Vector2(760f, 56f), new Vector2(150f, 230f));
-        readerCategory = UIKit.Text("Category", face.rectTransform, "", 16, new Color(0.5f, 0.8f, 1f, 1f), TextAnchor.MiddleLeft);
-        UIKit.Center(readerCategory.rectTransform, new Vector2(760f, 28f), new Vector2(150f, 182f));
-
-        readerBody = UIKit.Text("Body", face.rectTransform, "", 18, UIKit.LightBlue, TextAnchor.UpperLeft, wrap: true);
-        readerBody.lineSpacing = 1.6f;
-        UIKit.Center(readerBody.rectTransform, new Vector2(760f, 320f), new Vector2(150f, 10f));
-
-        Text footer = UIKit.Text("Footer", face.rectTransform, "[F]  CLOSE", 14, new Color(0.5f, 0.8f, 1f, 1f));
-        UIKit.Center(footer.rectTransform, new Vector2(600f, 24f), new Vector2(0f, -285f));
+        CloseButton.Add(border.rectTransform, () => { if (reading) CloseReader(); });
     }
 }

@@ -44,7 +44,12 @@ public class WaterFX : MonoBehaviour
     WaterSurface water;
     Mesh mesh;
     Material surfaceMat;
-    ParticleSystem spray, bubbles, foam;
+    ParticleSystem spray, bubbles, foam, plumeFx;
+    // The column of air a fall drags under the surface: a small cone, then a widening plume that follows
+    // the sinking thing and billows into clouds, then thins out.
+    class Plume { public float x, head, vy, age, width, strength; }
+    readonly List<Plume> plumes = new List<Plume>();
+    const float PlumeSeconds = 0.7f;
     readonly Dictionary<int, float> churn = new Dictionary<int, float>();
     readonly List<int> keys = new List<int>();
     readonly List<Vector3> verts = new List<Vector3>();
@@ -77,6 +82,7 @@ public class WaterFX : MonoBehaviour
             spray = MakeSystem("Spray", 0f, 2.2f, 400, sortingOrder + 1);
             bubbles = MakeSystem("Bubbles", 1f, -0.18f, 300, sortingOrder - 3);
             foam = MakeSystem("Foam", 0f, 0f, 300, sortingOrder + 1);
+            plumeFx = MakeSystem("Plume", 1f, -0.04f, 900, sortingOrder - 2);
             var noise = bubbles.noise; noise.enabled = true; noise.strength = 0.35f; noise.frequency = 1.2f; noise.scrollSpeed = 0.6f;
         }
         WaterSurface.Crossed += OnCrossed;
@@ -89,7 +95,8 @@ public class WaterFX : MonoBehaviour
         if (surfaceMat != null) Destroy(surfaceMat);
         if (mesh != null) Destroy(mesh);
         churn.Clear();
-        spray = bubbles = foam = null; mesh = null;
+        spray = bubbles = foam = plumeFx = null; mesh = null;
+        plumes.Clear();
     }
 
     ParticleSystem MakeSystem(string name, float shape, float gravity, int max, int order)
@@ -132,7 +139,7 @@ public class WaterFX : MonoBehaviour
 
         if (spray != null)
         {
-            int n = Mathf.RoundToInt(6 + 26 * strength);
+            int n = Mathf.RoundToInt(4 + 16 * strength);
             for (int i = 0; i < n; i++)
             {
                 float side = Random.value < 0.5f ? -1f : 1f;
@@ -145,16 +152,18 @@ public class WaterFX : MonoBehaviour
         }
         if (entering && bubbles != null)
         {
-            int n = Mathf.RoundToInt(8 + 24 * strength);
+            int n = Mathf.RoundToInt(4 + 12 * strength);
             for (int i = 0; i < n; i++)
             {
                 Vector2 p = pos + new Vector2(Random.Range(-spread, spread), Random.Range(-spread, 0.05f));
                 Vector2 v = new Vector2(vel.x * 0.15f + Random.Range(-0.3f, 0.3f), vel.y * Random.Range(0.05f, 0.2f));
-                Emit(bubbles, p, v, Random.Range(0.06f, 0.16f), Random.Range(1.2f, 2.6f), bubbleColor);
+                Emit(bubbles, p, v, Random.Range(0.06f, 0.14f), Random.Range(0.8f, 1.5f), bubbleColor);
             }
         }
+        if (entering && plumeFx != null && vel.y < -1.2f)
+            plumes.Add(new Plume { x = pos.x, head = Mathf.Min(pos.y, surf), vy = Mathf.Clamp(vel.y, -9f, -1.5f) * 0.55f, width = spread * (0.7f + strength), strength = strength });
         AddChurn(pos.x, spread * 3f, 0.6f + strength);
-        PuffFoam(pos.x, spread * 2f, Mathf.RoundToInt(5 + 10 * strength));
+        PuffFoam(pos.x, spread * 2f, Mathf.RoundToInt(3 + 6 * strength));
     }
 
     void PuffFoam(float x, float width, int n)
@@ -233,7 +242,44 @@ public class WaterFX : MonoBehaviour
             bubbles.SetParticles(buffer, n);
         }
 
+        TickPlumes(dt);
         BuildStrip();
+    }
+
+    void TickPlumes(float dt)
+    {
+        if (plumeFx == null) return;
+        Color soft = new Color(0.9f, 0.98f, 1f, 0.5f);
+        for (int i = plumes.Count - 1; i >= 0; i--)
+        {
+            Plume p = plumes[i];
+            p.age += dt;
+            if (p.age > PlumeSeconds) { plumes.RemoveAt(i); continue; }
+            p.head += p.vy * dt;
+            p.vy *= Mathf.Exp(-1.7f * dt);                     // it slows as it sinks
+            float surf = water.HeightAt(p.x);
+            float depth = Mathf.Max(0.05f, surf - p.head);
+            float fade = 1f - p.age / PlumeSeconds;
+            int n = Mathf.Max(1, Mathf.RoundToInt((1.5f + 3.5f * p.strength) * fade * Mathf.Min(1.5f, dt * 60f)));
+            for (int k = 0; k < n; k++)
+            {
+                float f = 1f - Mathf.Pow(Random.value, 2f);   // more toward the head: the billowing front
+                float y = Mathf.Lerp(surf - 0.05f, p.head, f);
+                float spread = p.width * (0.35f + 1.5f * f * Mathf.Min(1f, depth / 2f));
+                Vector2 at = new Vector2(p.x + Random.Range(-spread, spread), y);
+                float size = Random.Range(0.06f, 0.1f + 0.1f * f * p.strength);
+                Vector2 v = new Vector2(Random.Range(-0.25f, 0.25f) * (0.4f + f), Random.Range(-0.05f, 0.25f));
+                Emit(plumeFx, at, v, size, Random.Range(0.4f, 0.85f), soft);
+            }
+        }
+        if (plumeFx.particleCount > 0)
+        {
+            if (buffer.Length < plumeFx.main.maxParticles) buffer = new ParticleSystem.Particle[plumeFx.main.maxParticles];
+            int c = plumeFx.GetParticles(buffer);
+            for (int i = 0; i < c; i++)
+                if (buffer[i].position.y > water.HeightAt(buffer[i].position.x) - 0.04f) buffer[i].remainingLifetime = 0f;
+            plumeFx.SetParticles(buffer, c);
+        }
     }
 
     void BuildStrip()

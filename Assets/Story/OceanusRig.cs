@@ -267,7 +267,7 @@ public class OceanusRig : MonoBehaviour
         time += dt * (1f + anger * 1.3f);      // the waves run faster when she's hurting
         roll = (yaw * 0.9f + Mathf.Sin(t * 0.4f) * 0.35f) * Mathf.Deg2Rad;
         // The whole of her floats gently, as if hanging in the water.
-        transform.localPosition = new Vector3(Mathf.Sin(t * 0.47f) * 0.5f, Mathf.Sin(t * 0.9f), 0f) * (floatPixels * 2f / Ppu);
+        transform.localPosition = new Vector3(Mathf.Sin(t * 0.47f) * 0.5f, Mathf.Sin(t * 0.9f), 0f) * (floatPixels * 2f / Ppu * OceanusStage.WorldScale);
         // A loose spring follows the head: the difference is how far the hair tips trail.
         if (dt > 0f)
         {

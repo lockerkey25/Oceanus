@@ -1,11 +1,28 @@
 using UnityEngine;
 
 // A fish stuck in a fishing net (made by NetTrap.AddTrappedFish). It wriggles and turns
-// back and forth, with the odd distress bubble. When the net rips it darts away and fades out.
+// back and forth, with the odd distress bubble. When the net rips it darts out, then follows the
+// player around as a little school for a while (so the rescue stays on screen), then swims off and fades.
+// With Follow Forever (the Reef) it stays with the player until the end, where the Reef's final net
+// scoops the whole school up with the player (CatchFollowers / DropFollowers, used by NetFinale).
 public class TrappedFish : MonoBehaviour
 {
     public float freeSpeed = 3.2f;
     public float freeSeconds = 1.8f;
+    [Tooltip("Seconds a freed fish follows the player before swimming off (0 = it swims off at once).")]
+    public float followSeconds = 9f;
+    [Tooltip("Fastest a following fish swims (the player's dash is about 8).")]
+    public float followMaxSpeed = 9f;
+    [Tooltip("Follow the player for good instead of for Follow Seconds (the Reef: the school grows as you free fish).")]
+    public bool followForever;
+
+    // The freed fish following the player right now.
+    static readonly System.Collections.Generic.List<TrappedFish> following = new System.Collections.Generic.List<TrappedFish>();
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics() { following.Clear(); }
+    public static int FollowerCount => following.Count;
+
+    private System.Func<Vector2> netted;   // set while a net holds this fish: where the net is
 
     private NetTrap net;
     private Vector3 home;
@@ -14,6 +31,8 @@ public class TrappedFish : MonoBehaviour
     private bool facesRight = true, free;
     private Vector2 velocity;
     private float freeAge;
+    private Transform leader;
+    private Vector2 slot;   // its place in the school, around the player
     private SpriteRenderer sr;
     private float baseScale;
 
@@ -77,7 +96,11 @@ public class TrappedFish : MonoBehaviour
         if (sr != null) sr.color = Color.Lerp(Color.white, new Color(1f, 1f, 0.75f), 0.35f + 0.35f * Mathf.Sin(t * 1.5f));   // a soft glow pulse
     }
 
-    void OnDestroy() { if (marker != null) Destroy(marker.gameObject); }
+    void OnDestroy()
+    {
+        if (marker != null) Destroy(marker.gameObject);
+        following.Remove(this);
+    }
 
     public void Free(Vector2 direction)
     {
@@ -90,6 +113,38 @@ public class TrappedFish : MonoBehaviour
         if (Mathf.Abs(direction.x) > 0.05f) dir = direction.x > 0f ? 1 : -1;
         Face(dir, s);
         transform.rotation = Quaternion.identity;
+        INetCatchable p = net != null ? net.Player : null;
+        leader = p is Component c && c != null && followSeconds > 0f ? c.transform : null;
+        slot = Random.insideUnitCircle * 0.5f + new Vector2(-0.6f, 0f);
+        if (leader != null && !following.Contains(this)) following.Add(this);
+    }
+
+    // A net closes round the player: every fish following it is caught too, and held round where() (wriggling).
+    public static void CatchFollowers(System.Func<Vector2> where)
+    {
+        foreach (TrappedFish f in following)
+        {
+            if (f == null) continue;
+            f.netted = where;
+            f.slot = Random.insideUnitCircle * 0.38f;
+            if (f.sr != null) f.sr.sortingOrder = 19;   // just behind the trawl net's mesh (20)
+        }
+    }
+
+    // The net bursts open: the caught followers tumble out and away from it, and fade.
+    public static void DropFollowers(Vector2 from)
+    {
+        foreach (TrappedFish f in following)
+        {
+            if (f == null) continue;
+            f.netted = null;
+            f.leader = null;
+            f.freeAge = 0f;
+            Vector2 away = (Vector2)f.transform.position - from;
+            if (away.sqrMagnitude < 0.01f) away = Random.insideUnitCircle;
+            f.velocity = away.normalized * f.freeSpeed * 0.6f + Vector2.down * 1.2f;
+        }
+        following.Clear();
     }
 
     void Update()
@@ -118,6 +173,18 @@ public class TrappedFish : MonoBehaviour
     void Swim()
     {
         freeAge += Time.deltaTime;
+        if (netted != null) { InNet(); return; }
+        if (leader != null && (followForever || freeAge < followSeconds) && freeAge > 0.35f)
+        {
+            Follow();
+            return;
+        }
+        if (leader != null && !followForever && freeAge >= followSeconds)
+        {   // now swim off and fade
+            freeAge = 0f;
+            leader = null;
+            following.Remove(this);
+        }
         Vector2 heading = velocity.sqrMagnitude > 0.001f ? velocity.normalized : new Vector2(dir, 0f);
         velocity = Vector2.MoveTowards(velocity, heading * freeSpeed, freeSpeed * 2f * Time.deltaTime);
         transform.position += (Vector3)(velocity * Time.deltaTime);
@@ -129,6 +196,40 @@ public class TrappedFish : MonoBehaviour
             sr.color = c;
         }
         if (freeAge > freeSeconds + 0.6f) Destroy(gameObject);
+    }
+
+    // Swims after the player: its spot sits behind the player (on whichever side it's heading from),
+    // with a little wander so the school doesn't look locked in place.
+    void Follow()
+    {
+        float dt = Time.deltaTime;
+        Vector2 lead = leader.position;
+        float side = leader.lossyScale.x < 0f ? -1f : 1f;   // the player faces this way
+        float t = Time.time * 1.3f + phase;
+        Vector2 target = lead + new Vector2(slot.x * side, slot.y) + new Vector2(Mathf.Sin(t), Mathf.Cos(t * 0.8f)) * 0.15f;
+        Vector2 want = Vector2.ClampMagnitude((target - (Vector2)transform.position) * 4f, followMaxSpeed);
+        velocity = Vector2.MoveTowards(velocity, want, 18f * dt);
+        transform.position += (Vector3)(velocity * dt);
+        if (Mathf.Abs(velocity.x) > 0.3f)
+        {
+            int d = velocity.x > 0f ? 1 : -1;
+            if (d != dir) { dir = d; Face(dir, baseScale); }
+        }
+        transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Clamp(velocity.y * 6f, -25f, 25f) * dir + Mathf.Sin(t * 9f) * 4f);
+        if (sr != null) { Color c = sr.color; c.a = 1f; sr.color = c; }
+    }
+
+    // Held in the net with the player: pulled in round its centre, wriggling and turning.
+    void InNet()
+    {
+        float dt = Time.deltaTime;
+        float t = Time.time * 9f + phase;
+        Vector2 target = netted() + slot + new Vector2(Mathf.Sin(t) * 0.04f, Mathf.Sin(t * 1.7f) * 0.03f);
+        transform.position = Vector2.MoveTowards(transform.position, target, 7f * dt);
+        transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Sin(t * 1.3f) * 14f);
+        turnTimer -= dt;
+        if (turnTimer <= 0f) { turnTimer = Random.Range(0.4f, 1.1f); dir = -dir; Face(dir, baseScale); }
+        if (sr != null) { Color c = sr.color; c.a = 1f; sr.color = c; }
     }
 
     void Face(int d, float scale)

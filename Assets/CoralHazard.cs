@@ -21,7 +21,7 @@ public class CoralHazard : MonoBehaviour
     [Range(0.4f, 1.2f)] public float zoneScale = 0.85f;
     [Header("Warning glow")]
     public bool showGlow = true;
-    public Color glowColor = new Color(1f, 0.25f, 0.2f, 0.22f);
+    public Color glowColor = new Color(UIKit.Danger.r, UIKit.Danger.g, UIKit.Danger.b, 0.22f);
     public float glowSize = 1.5f;
 
     [Serializable] class SpotData { public string type; public float x, y, w, h; }

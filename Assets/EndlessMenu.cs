@@ -92,37 +92,38 @@ public class EndlessMenu : MonoBehaviour
         UIKit.Stretch(rt);
 
         UIKit.Stretch(UIKit.Image("Dim", rt, new Color(0f, 0f, 0f, 0.6f)).rectTransform);
-        Image face = UIKit.Box("Panel", rt, new Vector2(1760f, 840f), Vector2.zero, UIKit.Navy, 8f, out Image border);
+        Image face = UIKit.Box("Panel", rt, new Vector2(1760f, 620f), Vector2.zero, UIKit.Navy, 8f, out Image border);
+        CloseButton.Add(border.rectTransform, Back);
 
         header = UIKit.Text("Header", face.rectTransform, "ENDLESS MODE", 44, Color.white);
-        UIKit.Center(header.rectTransform, new Vector2(1000f, 60f), new Vector2(0f, 350f));
+        UIKit.Center(header.rectTransform, new Vector2(1000f, 60f), new Vector2(0f, 235f));
 
         // The map: boxes joined by little paths.
-        const float boxW = 330f, boxH = 220f, spacing = 400f;
+        const float boxW = 330f, boxH = 150f, spacing = 400f;
         float startX = -spacing * (Regions.Length - 1) * 0.5f;
         // The paths go first and run centre to centre, so every box is drawn on top of them: the line
         // always meets the middle of each box, however much a box grows when selected.
         for (int i = 1; i < Regions.Length; i++)
         {
             Image path = UIKit.Image("Path", face.rectTransform, Locked);
-            UIKit.Center(path.rectTransform, new Vector2(spacing, 8f), new Vector2(startX + (i - 0.5f) * spacing, 100f));
+            UIKit.Center(path.rectTransform, new Vector2(spacing, 8f), new Vector2(startX + (i - 0.5f) * spacing, 50f));
             paths.Add(path);
         }
         for (int i = 0; i < Regions.Length; i++)
         {
-            Vector2 pos = new Vector2(startX + i * spacing, 100f);
+            Vector2 pos = new Vector2(startX + i * spacing, 50f);
             boxes.Add(BuildBox(face.rectTransform, Regions[i], i, new Vector2(boxW, boxH), pos));
         }
 
         // Description of the selected stage.
-        Image descFace = UIKit.Box("Description", face.rectTransform, new Vector2(1500f, 120f), new Vector2(0f, -120f),
+        Image descFace = UIKit.Box("Description", face.rectTransform, new Vector2(1500f, 84f), new Vector2(0f, -105f),
                                    new Color(0.05f, 0.12f, 0.25f, 1f), 4f, out Image descBorder);
         description = UIKit.Text("Text", descFace.rectTransform, "", 18, UIKit.LightBlue, TextAnchor.MiddleCenter, wrap: true);
         description.lineSpacing = 1.5f;
         UIKit.Stretch(description.rectTransform, 24f);
 
         // BACK button, same style as the main menu.
-        backFace = UIKit.Box("Back", face.rectTransform, new Vector2(440f, 84f), new Vector2(0f, -290f), Color.white, 6f, out Image backBorder);
+        backFace = UIKit.Box("Back", face.rectTransform, new Vector2(440f, 76f), new Vector2(0f, -215f), Color.white, 6f, out Image backBorder);
         backRect = backBorder.rectTransform;
         backArrow = UIKit.Text("Arrow", backFace.rectTransform, ">", 28, Color.black, TextAnchor.MiddleLeft);
         UIKit.Stretch(backArrow.rectTransform);
@@ -138,11 +139,11 @@ public class EndlessMenu : MonoBehaviour
         Image face = UIKit.Box("Stage " + (index + 1), parent, size, pos, Color.white, 6f, out Image border);
         Box b = new Box { region = region, rect = border.rectTransform, face = face, home = pos };
         b.stage = UIKit.Text("Stage", face.rectTransform, "STAGE " + (index + 1), 14, Color.black);
-        UIKit.Center(b.stage.rectTransform, new Vector2(300f, 22f), new Vector2(0f, 70f));
+        b.stage.gameObject.SetActive(false);   // no stage numbers: the name says enough
         b.name = UIKit.Text("Name", face.rectTransform, region.name, 22, Color.black);
         UIKit.Center(b.name.rectTransform, new Vector2(312f, 34f), new Vector2(0f, 14f));
         b.status = UIKit.Text("Status", face.rectTransform, "", 16, Color.black);
-        UIKit.Center(b.status.rectTransform, new Vector2(300f, 24f), new Vector2(0f, -56f));
+        UIKit.Center(b.status.rectTransform, new Vector2(300f, 24f), new Vector2(0f, -30f));
         return b;
     }
 

@@ -17,7 +17,7 @@ public class PredatorWarning : MonoBehaviour
     public bool showCircles = true;
     [Tooltip("The circle starts fading in when you're this many times its range away.")]
     public float showDistance = 2f;
-    public Color circleColor = new Color(1f, 0.35f, 0.3f, 1f);
+    public Color circleColor = UIKit.Danger;
     [Tooltip("Circle strength when you're right at its edge.")]
     [Range(0f, 1f)] public float circleOpacity = 0.3f;
     [Tooltip("Circle strength while that predator is chasing you.")]

@@ -111,8 +111,11 @@ public class WaterSurface : MonoBehaviour
 
     [Header("Surface Line")]
     public Color lineColor = new Color(1f, 1f, 1f, 0.85f);
-    [Tooltip("Thickness of the white line in world units. 0 = no line.")]
+    [Tooltip("Thickness of the white line in world units (whole pixels, see Pixel Size). 0 = no line.")]
     public float lineWidth = 0.03f;
+    [Tooltip("The surface is drawn in steps this big, so its edge is made of the same pixels as the fish (the fish's " +
+             "art is 60 to a unit). Sharp edges, no smooth slopes. 0 = the old smooth curve.")]
+    public float pixelSize = 1f / 60f;
     public string lineSortingLayer = "overlay";
     public int lineSortingOrder = 1;
 
@@ -456,13 +459,56 @@ public class WaterSurface : MonoBehaviour
 
     // ------------------------------------------------------------------ meshes
 
+    // The columns the three meshes are drawn from: the smooth curve, or (Pixel Size) its heights rounded to
+    // whole pixels, as long level runs joined by upright steps.
+    readonly List<float> renderX = new List<float>(), renderH = new List<float>();
+    float[] blockH = new float[0];
+    float blockOrigin;
+    int blockCount;
+
+    void PrepareRender()
+    {
+        renderX.Clear(); renderH.Clear();
+        float p = pixelSize;
+        if (p <= 0f)
+        {
+            for (int i = 0; i < count; i++) { float x = left + i * spacing; renderX.Add(x); renderH.Add(HeightAt(x)); }
+            return;
+        }
+        // The grid belongs to the world, not to the window that slides along in endless levels.
+        blockOrigin = Mathf.Floor(left / p) * p;
+        int n = Mathf.Max(1, Mathf.CeilToInt((right - blockOrigin) / p));
+        blockCount = n;
+        if (blockH.Length < n) blockH = new float[n];
+        for (int b = 0; b < n; b++)
+            blockH[b] = restY + Mathf.Round((HeightAt(blockOrigin + (b + 0.5f) * p) - restY) / p) * p;
+        int start = 0;
+        for (int b = 1; b <= n; b++)
+        {
+            if (b < n && blockH[b] == blockH[start]) continue;
+            renderX.Add(blockOrigin + start * p); renderH.Add(blockH[start]);
+            renderX.Add(blockOrigin + b * p); renderH.Add(blockH[start]);
+            start = b;
+        }
+    }
+
+    // The height the meshes use at x (the same stepped surface).
+    float RenderHeightAt(float x)
+    {
+        if (pixelSize <= 0f || blockH.Length == 0) return HeightAt(x);
+        return blockH[Mathf.Clamp(Mathf.FloorToInt((x - blockOrigin) / pixelSize), 0, blockCount - 1)];
+    }
+
+    float LineThickness => pixelSize > 0f ? Mathf.Max(1, Mathf.Round(lineWidth / pixelSize)) * pixelSize : lineWidth;
+
     void Rebuild()
     {
         if (body == null) return;
+        PrepareRender();
         BuildBody();
         if (showTint) BuildStrip(tint, tintColor, y => tintBottomY);
         else tint.Clear();
-        if (lineWidth > 0f) BuildStrip(line, lineColor, y => y - lineWidth);
+        if (lineWidth > 0f) BuildStrip(line, lineColor, y => y - LineThickness);
         else line.Clear();
     }
 
@@ -493,9 +539,9 @@ public class WaterSurface : MonoBehaviour
             : Mathf.Clamp(Mathf.LerpUnclamped(vMin, vTop, (topY - bottomY) / visibleH), vMin, vMax);
         float nextEdge = phase + Mathf.Ceil((left - phase) / tileW) * tileW;
 
-        for (int i = 0; i < count; i++)
+        for (int i = 0; i < renderX.Count; i++)
         {
-            float x = left + i * spacing;
+            float x = renderX[i];
 
             // Tile edges between this column and the previous one get two columns at the
             // same spot: one ending the left tile, one starting the right tile.
@@ -503,7 +549,7 @@ public class WaterSurface : MonoBehaviour
             {
                 if (nextEdge > left)
                 {
-                    float h = HeightAt(nextEdge);
+                    float h = RenderHeightAt(nextEdge);
                     body.AddColumn(nextEdge, h, bottomY, uMax, VFor(h), vMin, Color.white);
                     body.AddColumn(nextEdge, h, bottomY, uMin, VFor(h), vMin, Color.white);
                 }
@@ -513,7 +559,7 @@ public class WaterSurface : MonoBehaviour
             float local = (x - phase) / tileW;
             local -= Mathf.Floor(local);
             float u = Mathf.Lerp(uMin, uMax, local);
-            float hx = HeightAt(x);
+            float hx = renderH[i];
             body.AddColumn(x, hx, bottomY, u, VFor(hx), vMin, Color.white);
         }
         body.End();
@@ -522,11 +568,10 @@ public class WaterSurface : MonoBehaviour
     void BuildStrip(MeshPart part, Color color, System.Func<float, float> bottomFor)
     {
         part.Begin();
-        for (int i = 0; i < count; i++)
+        for (int i = 0; i < renderX.Count; i++)
         {
-            float x = left + i * spacing;
-            float top = HeightAt(x);
-            part.AddColumn(x, top, bottomFor(top), 0.5f, 1f, 0f, color);
+            float top = renderH[i];
+            part.AddColumn(renderX[i], top, bottomFor(top), 0.5f, 1f, 0f, color);
         }
         part.End();
     }

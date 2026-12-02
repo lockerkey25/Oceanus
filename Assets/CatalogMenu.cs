@@ -22,8 +22,8 @@ public class CatalogMenu : MonoBehaviour
 
     private GameObject root;
     private RectTransform list;
-    private Text countText, title, category, body;
-    private Image iconFrame, icon;
+    private Text countText;
+    private CatalogPage page;
     private readonly List<Row> rows = new List<Row>();
     private int selected;
     private float shownAt;
@@ -42,6 +42,7 @@ public class CatalogMenu : MonoBehaviour
 
         UIKit.Stretch(UIKit.Image("Dim", rt, new Color(0f, 0f, 0f, 0.6f)).rectTransform);
         Image face = UIKit.Box("Panel", rt, new Vector2(1560f, 840f), Vector2.zero, UIKit.Navy, 8f, out Image border);
+        CloseButton.Add(border.rectTransform, Back);
 
         Text header = UIKit.Text("Header", face.rectTransform, "CATALOG", 44, Color.white);
         UIKit.Center(header.rectTransform, new Vector2(900f, 60f), new Vector2(0f, 350f));
@@ -51,20 +52,8 @@ public class CatalogMenu : MonoBehaviour
         list = UIKit.Rect("List", face.rectTransform);
         UIKit.Center(list, new Vector2(400f, 600f), new Vector2(-540f, -20f));
 
-        // Detail side.
-        iconFrame = UIKit.Image("Icon Frame", face.rectTransform, new Color(0.1f, 0.2f, 0.35f, 1f));
-        UIKit.Center(iconFrame.rectTransform, new Vector2(200f, 200f), new Vector2(-130f, 190f));
-        icon = UIKit.Image("Icon", iconFrame.rectTransform, Color.white);
-        UIKit.Stretch(icon.rectTransform, 12f);
-        icon.preserveAspect = true;
-
-        title = UIKit.Text("Title", face.rectTransform, "", 30, Color.white, TextAnchor.MiddleLeft);
-        UIKit.Center(title.rectTransform, new Vector2(640f, 50f), new Vector2(345f, 235f));
-        category = UIKit.Text("Category", face.rectTransform, "", 15, new Color(0.5f, 0.8f, 1f, 1f), TextAnchor.MiddleLeft);
-        UIKit.Center(category.rectTransform, new Vector2(640f, 26f), new Vector2(345f, 185f));
-        body = UIKit.Text("Body", face.rectTransform, "", 17, UIKit.LightBlue, TextAnchor.UpperLeft, wrap: true);
-        body.lineSpacing = 1.6f;
-        UIKit.Center(body.rectTransform, new Vector2(900f, 440f), new Vector2(225f, -160f));   // top at y 60, under the picture (picture bottom is y 90)
+        // Detail side: the page (living things as a card, the rest as picture + text, with Learn more).
+        page = new CatalogPage(face.rectTransform, new Vector2(1020f, 620f), new Vector2(230f, -40f));
 
         root.SetActive(false);
     }
@@ -122,6 +111,7 @@ public class CatalogMenu : MonoBehaviour
     void Update()
     {
         if (!IsOpen) return;
+        page.Tick();
         Keyboard kb = Keyboard.current;
         Mouse mouse = Mouse.current;
         bool ready = Time.unscaledTime - shownAt > 0.2f;
@@ -186,25 +176,8 @@ public class CatalogMenu : MonoBehaviour
         }
 
         CatalogEntry e = rows[selected].entry;
-        if (e == null)
-        {
-            iconFrame.gameObject.SetActive(false);
-            title.text = "";
-            category.text = "";
-            body.text = "Entries unlock as you meet things in the ocean.";
-            return;
-        }
-
+        if (e == null) { page.SetActive(false); return; }
         bool known = Catalog.IsDiscovered(e.id);
-        iconFrame.gameObject.SetActive(true);
-        Sprite pic = known ? Catalog.IconFor(e) : null;
-        icon.sprite = pic;
-        icon.color = Catalog.IconTint(e);
-        icon.enabled = pic != null;
-        title.text = known ? e.title.ToUpperInvariant() : "???";
-        category.text = known ? e.category : "UNDISCOVERED";
-        body.text = known
-            ? (string.IsNullOrEmpty(e.longText) ? e.shortText : e.shortText + "\n\n" + e.longText)
-            : "Not discovered yet. Keep exploring the ocean.";
+        page.Show(e, known, known ? Catalog.IconFor(e) : null, Catalog.IconTint(e));
     }
 }

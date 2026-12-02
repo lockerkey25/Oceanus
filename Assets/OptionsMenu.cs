@@ -62,6 +62,29 @@ public class OptionsMenu : MonoBehaviour
     private Vector2 lastMouse;
     private bool draggingSlider;
 
+    private bool closeButtonAdded;
+
+    // The X in the panel's top-right corner (same as every card and menu): it does what Back does.
+    void Start()
+    {
+        if (rows != null) foreach (Row r in rows) UIKit.RoundButton(r.root, r.fill);
+        if (closeButtonAdded || panelRoot == null) return;
+        closeButtonAdded = true;
+        Transform box = FindPanel(panelRoot.transform);
+        CloseButton.Add((RectTransform)(box != null ? box : panelRoot.transform), Back, 60f, 20f);
+    }
+
+    static Transform FindPanel(Transform t)
+    {
+        foreach (Transform c in t)
+        {
+            if (c.name == "Panel" && c is RectTransform) return c;
+            Transform deeper = FindPanel(c);
+            if (deeper != null) return deeper;
+        }
+        return null;
+    }
+
     void OnEnable()
     {
         shownAt = Time.unscaledTime;

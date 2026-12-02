@@ -54,6 +54,31 @@ public static class Catalog
     // catalog rows (playtest: "the text blurs in"), so they're shown in a solid plastic pink.
     public static Color IconTint(CatalogEntry e) => e != null && e.id == "microplastics" ? new Color(0.86f, 0.36f, 0.66f, 1f) : Color.white;
 
+    // Living things get the tall character card; everything else the picture-and-text page.
+    public static bool IsLiving(CatalogEntry e)
+    {
+        if (e == null) return false;
+        string c = (e.category ?? "").ToLowerInvariant();
+        return c.Contains("plant") || c.Contains("animal") || c.Contains("habitat") || e.id == "seaweed" || e.id == "predator" || e.id == "coral";
+    }
+
+    // Reputable sources for "Learn more" (government science agencies and museums, not Wikipedia).
+    static readonly Dictionary<string, string> sources = new Dictionary<string, string>
+    {
+        { "seaweed", "https://oceanservice.noaa.gov/facts/kelp.html" },
+        { "trash", "https://marinedebris.noaa.gov/" },
+        { "microplastics", "https://oceanservice.noaa.gov/facts/microplastics.html" },
+        { "predator", "https://oceanservice.noaa.gov/facts/ocean-food-web.html" },
+        { "coral", "https://oceanservice.noaa.gov/education/tutorial_corals/welcome.html" },
+    };
+
+    public static string UrlFor(CatalogEntry e)
+    {
+        if (e == null) return null;
+        if (!string.IsNullOrEmpty(e.url)) return e.url;
+        return sources.TryGetValue(e.id, out string u) ? u : null;
+    }
+
     public static CatalogEntry Get(string id)
     {
         foreach (CatalogEntry e in Entries)

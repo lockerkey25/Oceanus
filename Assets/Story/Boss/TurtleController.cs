@@ -61,6 +61,8 @@ public class TurtleController : MonoBehaviour, IDashCooldown
     Vector2 bounds = new Vector2(8.4f, 4.6f);
 
     public Vector2 Position => transform.position;
+    // Speeds grow with the stage's scale, so it crosses the screen in the same time (OceanusStage.WorldScale).
+    static float Pace => OceanusStage.WorldScale;
 
     // IDashCooldown: the shared dash bar under the player reads these.
     public float DashCooldownFraction => dashCooldown > 0f ? Mathf.Clamp01(cooldown / dashCooldown) : 0f;
@@ -92,6 +94,7 @@ public class TurtleController : MonoBehaviour, IDashCooldown
         lunge = Frame("turtle_dash");
         if (stroke.Length > 0) sprite.sprite = stroke[0];
         sprite.sortingOrder = 55;
+        BuildGlow();
         Health = gameObject.AddComponent<FishHealth>();
         Health.decayOverTime = false;
         Shield = maxShield;
@@ -101,6 +104,54 @@ public class TurtleController : MonoBehaviour, IDashCooldown
             bar.addDashSprite = false;                         // the fish's dash sprite swap isn't for the turtle
             bar.size = new Vector2(width * 0.6f, 0.08f);
             bar.gapBelow = -0.05f;                             // under the reach of the front flipper
+        }
+    }
+
+    // The turtle glows a little, like the spirit, and wears an orange outline so it is never lost against Oceanus's blue.
+    SpriteRenderer halo;
+    readonly SpriteRenderer[] rim = new SpriteRenderer[8];
+    static readonly Vector2[] RimDirs =
+    {
+        new Vector2(-1f, 0f), new Vector2(1f, 0f), new Vector2(0f, 1f), new Vector2(0f, -1f),
+        new Vector2(-0.7071f, 0.7071f), new Vector2(0.7071f, 0.7071f), new Vector2(-0.7071f, -0.7071f), new Vector2(0.7071f, -0.7071f),
+    };
+    void BuildGlow()
+    {
+        halo = new GameObject("Turtle Glow").AddComponent<SpriteRenderer>();
+        halo.transform.SetParent(transform, false);
+        halo.sprite = Spirit.HaloSprite();
+        Shader plain = Shader.Find("Sprites/Default");
+        if (plain != null) halo.sharedMaterial = new Material(plain);
+        halo.sortingLayerID = sprite.sortingLayerID;
+        halo.sortingOrder = sprite.sortingOrder - 6;
+        Shader flat = Resources.Load<Shader>("Shaders/OceanusFlatSprite");
+        Material flatMat = flat != null ? new Material(flat) : null;
+        for (int i = 0; i < rim.Length; i++)
+        {
+            rim[i] = new GameObject("Turtle Outline").AddComponent<SpriteRenderer>();
+            rim[i].transform.SetParent(transform, false);
+            if (flatMat != null) rim[i].sharedMaterial = flatMat;
+            rim[i].sortingLayerID = sprite.sortingLayerID;
+            rim[i].sortingOrder = sprite.sortingOrder - 1;
+        }
+    }
+
+    void LateUpdate()
+    {
+        if (halo == null || sprite == null) return;
+        float t = Time.time;
+        float width = sprite.sprite != null ? sprite.sprite.bounds.size.x * Mathf.Abs(transform.lossyScale.x) : 1.5f;
+        halo.transform.localScale = Vector3.one * (width / 2f) * (1.05f + 0.06f * Mathf.Sin(t * 2.4f)) / Mathf.Max(0.0001f, Mathf.Abs(transform.lossyScale.x));
+        halo.color = new Color(1f, 0.82f, 0.45f, 0.5f + 0.1f * Mathf.Sin(t * 2.4f));
+        Camera cam = Camera.main;
+        float per = cam != null ? 2f * cam.orthographicSize / Mathf.Max(1, Screen.height) : 0.01f;
+        Vector3 s = transform.lossyScale;
+        for (int i = 0; i < rim.Length; i++)
+        {
+            SpriteRenderer r = rim[i];
+            r.sprite = sprite.sprite; r.flipX = sprite.flipX; r.flipY = sprite.flipY;
+            r.transform.localPosition = new Vector3(RimDirs[i].x * per * 2f / Mathf.Max(0.0001f, Mathf.Abs(s.x)), RimDirs[i].y * per * 2f / Mathf.Max(0.0001f, Mathf.Abs(s.y)), 0f);
+            r.color = new Color(1f, 0.55f, 0.16f, sprite.color.a);
         }
     }
 
@@ -123,7 +174,7 @@ public class TurtleController : MonoBehaviour, IDashCooldown
         {
             // Rolls belly-up and drifts away upwards.
             deadTime += dt;
-            transform.position += new Vector3(0f, Mathf.Min(1.2f, deadTime) * dt, 0f);
+            transform.position += new Vector3(0f, Mathf.Min(1.2f, deadTime) * Pace * dt, 0f);
             transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Min(180f, deadTime * 220f) * facing);
             sprite.color = Color.white;
             return;
@@ -161,14 +212,14 @@ public class TurtleController : MonoBehaviour, IDashCooldown
         if (dashLeft > 0f && free)
         {
             dashLeft -= dt;
-            velocity = dashDirection * dashSpeed * vigour;
-            if (dashLeft <= 0f) velocity = dashDirection * speed * dashCarry * vigour;     // the water stops it
+            velocity = dashDirection * dashSpeed * Pace * vigour;
+            if (dashLeft <= 0f) velocity = dashDirection * speed * Pace * dashCarry * vigour;     // the water stops it
         }
         else
         {
             dashLeft = 0f;
-            Vector2 want = move * speed * vigour;
-            velocity = Vector2.MoveTowards(velocity, want, acceleration * dt);
+            Vector2 want = move * speed * Pace * vigour;
+            velocity = Vector2.MoveTowards(velocity, want, acceleration * Pace * dt);
         }
         if (!trapped)
         {
@@ -177,11 +228,11 @@ public class TurtleController : MonoBehaviour, IDashCooldown
             p.y = Mathf.Clamp(p.y, -bounds.y, bounds.y);
             transform.position = p;
         }
-        SwimSounds.Tick(free && move != Vector2.zero && dashLeft <= 0f, velocity.magnitude / speed);
+        SwimSounds.Tick(free && move != Vector2.zero && dashLeft <= 0f, velocity.magnitude / (speed * Pace));
 
         // The stroke, quicker the faster it goes (and frantic in a bubble); the flat pose for the lunge.
         if (dashLeft > 0f) glideLeft = glideTime; else glideLeft -= dt;
-        float effort = trapped ? 1.4f : Mathf.Clamp01(velocity.magnitude / Mathf.Max(0.1f, speed));
+        float effort = trapped ? 1.4f : Mathf.Clamp01(velocity.magnitude / Mathf.Max(0.1f, speed * Pace));
         if (glideLeft > 0f && lunge != null) { sprite.sprite = lunge; strokeAt = 0f; }
         else if (stroke.Length > 0)
         {
@@ -191,7 +242,7 @@ public class TurtleController : MonoBehaviour, IDashCooldown
 
         // Faces the way it swims, tipping up and down, with a gentle paddle.
         sprite.flipX = facing < 0;
-        float tilt = Mathf.Clamp(velocity.y / speed, -1f, 1f) * 28f * facing + Mathf.Sin(Time.time * 3.2f) * 3f;
+        float tilt = Mathf.Clamp(velocity.y / (speed * Pace), -1f, 1f) * 28f * facing + Mathf.Sin(Time.time * 3.2f) * 3f;
         transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.Euler(0f, 0f, tilt), 10f * dt);
         bool blink = Time.time < graceUntil && Mathf.Sin(Time.time * 30f) > 0f;
         sprite.color = blink ? new Color(1f, 0.45f, 0.55f, 0.55f)
@@ -237,7 +288,7 @@ public class TurtleController : MonoBehaviour, IDashCooldown
         graceUntil = Time.time + hurtGrace * BossAssist.Ease(BossAssist.grace);
         damage = Mathf.Max(1f, Mathf.Round(damage * BossAssist.Ease(BossAssist.damage)));
         Vector2 away = (Position - from).sqrMagnitude > 0.01f ? (Position - from).normalized : Vector2.down;
-        velocity = away * knockback;
+        velocity = away * knockback * Pace;
         float absorbed = Mathf.Min(Shield, damage);
         Shield -= absorbed;
         // Damage details: what the shield soaked up (blue), then any HP lost (red, from FishHealth).

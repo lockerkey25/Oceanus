@@ -19,8 +19,9 @@ public class BossBar : MonoBehaviour
     // don't cover it. `otherwise`: the usual limit.
     public static float KnotCeiling(float x, float otherwise)
     {
-        x = Mathf.Abs(x);
-        return x < 2.6f ? Mathf.Min(otherwise, 3.45f) : x < 5.75f ? Mathf.Min(otherwise, 3.8f) : otherwise;
+        float k = OceanusStage.WorldScale;            // the numbers are for the original view (half-height 5)
+        x = Mathf.Abs(x) / k;
+        return x < 2.6f ? Mathf.Min(otherwise, 3.45f * k) : x < 5.75f ? Mathf.Min(otherwise, 3.8f * k) : otherwise;
     }
 
     const int W = 280, H = 16;                    // art pixels; 4 screen pixels each, like the tide gauge
@@ -34,6 +35,7 @@ public class BossBar : MonoBehaviour
     Color32[] px;
     RawImage view, glow;
     RectTransform body, tab;
+    bool atBottom;                      // along the bottom of the screen (the player's bar is at the top left)
     CanvasGroup group;
     float shown, pale, paleWait, hurt, last, beat, sinceBeat = 10f, intro = -1f, gone;
 
@@ -48,14 +50,15 @@ public class BossBar : MonoBehaviour
     static readonly Color32 Deeper = new Color32(24, 28, 92, 255);
     static readonly Color Top = new Color(0.62f, 0.92f, 1f), Bottom = new Color(0.14f, 0.34f, 0.92f);
 
-    public static BossBar Create(Transform canvas, System.Func<float> amount, string name, int phase, int phases)
+    public static BossBar Create(Transform canvas, System.Func<float> amount, string name, int phase, int phases, bool atBottom = false)
     {
         RectTransform r = UIKit.Rect("Boss Bar", canvas);
-        r.anchorMin = r.anchorMax = new Vector2(0.5f, 1f);
+        r.anchorMin = r.anchorMax = new Vector2(0.5f, atBottom ? 0f : 1f);
         r.pivot = new Vector2(0.5f, 0.5f);
         r.sizeDelta = new Vector2(W * Scale, H * Scale);
-        r.anchoredPosition = new Vector2(0f, -(8f + H * Scale * 0.5f));
+        r.anchoredPosition = new Vector2(0f, atBottom ? 8f + H * Scale * 0.5f : -(8f + H * Scale * 0.5f));
         BossBar bar = r.gameObject.AddComponent<BossBar>();
+        bar.atBottom = atBottom;
         bar.amount = amount;
         bar.Build(name + " - PHASE " + phase + " / " + phases);
         return bar;
@@ -89,9 +92,9 @@ public class BossBar : MonoBehaviour
 
         Image face = UIKit.Box("Phase", transform, new Vector2(440f, 34f), Vector2.zero, UIKit.Navy, 4f, out Image border);
         tab = border.rectTransform;
-        tab.anchorMin = tab.anchorMax = new Vector2(0.5f, 0f);
-        tab.pivot = new Vector2(0.5f, 1f);
-        tab.anchoredPosition = new Vector2(0f, 6f);
+        tab.anchorMin = tab.anchorMax = new Vector2(0.5f, atBottom ? 1f : 0f);       // hangs below a top bar, stands on a bottom one
+        tab.pivot = new Vector2(0.5f, atBottom ? 0f : 1f);
+        tab.anchoredPosition = new Vector2(0f, atBottom ? -6f : 6f);
         Text words = UIKit.Text("Words", face.rectTransform, tabWords, 18, new Color(0.75f, 0.92f, 1f));
         UIKit.Stretch(words.rectTransform);
 
@@ -170,8 +173,8 @@ public class BossBar : MonoBehaviour
         // Drops in with a little overshoot; jolts when hit.
         float back = drop - 1f;
         float landed = 1f + back * back * (2.7f * back + 1.7f);
-        float rest = -(8f + H * Scale * 0.5f);
-        body.anchoredPosition = new Vector2(Mathf.Sin(now * 57f) * 14f * hurt * hurt, Mathf.LerpUnclamped(100f, rest, landed));
+        float rest = atBottom ? 8f + H * Scale * 0.5f : -(8f + H * Scale * 0.5f);
+        body.anchoredPosition = new Vector2(Mathf.Sin(now * 57f) * 14f * hurt * hurt, Mathf.LerpUnclamped(atBottom ? -100f : 100f, rest, landed));
         float throb = Mathf.Exp(-sinceBeat * 8f) * (low ? 0.035f : 0.015f);
         body.localScale = new Vector3(1f + throb * 0.5f + 0.04f * hurt * hurt, 1f + throb * 2f + 0.3f * hurt * hurt, 1f);
 

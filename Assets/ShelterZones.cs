@@ -21,6 +21,8 @@ public static class ShelterZones
         GameObject[] shelters;
         try { shelters = GameObject.FindGameObjectsWithTag("shelter"); }
         catch (UnityException) { return; }
+        foreach (PaintedCoralLife painted in PaintedCoralLife.All)     // the corals painted into the map hide things too
+            if (painted != null && !painted.Dead) zones.Add(painted.Zone);
         foreach (GameObject g in shelters)
         {
             SpriteRenderer sr = g.GetComponent<SpriteRenderer>();

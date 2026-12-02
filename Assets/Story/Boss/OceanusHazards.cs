@@ -48,7 +48,10 @@ public class OceanusHazards : MonoBehaviour
     Sprite[] lionfish, shark;
 
     // All eased for a player who keeps dying (BossAssist).
-    float BubbleSpeed => bubbleSpeed * BossAssist.Ease(BossAssist.pace);
+    float BubbleSpeed => bubbleSpeed * BossAssist.Ease(BossAssist.pace) * K;
+    // The stage's scale (OceanusStage.WorldScale): speeds grow with it, so everything crosses the screen in
+    // the same time, and so does anything made of her hair. The creatures and bubbles keep their size.
+    static float K => OceanusStage.WorldScale;
     float PressesNeeded => Mathf.Max(1f, Mathf.Round(bubblePresses * BossAssist.Ease(BossAssist.presses)));
     float SweepWarning => sweepWarning * BossAssist.Ease(BossAssist.warning);
 
@@ -161,8 +164,8 @@ public class OceanusHazards : MonoBehaviour
             if (b == holding) { UpdateTrapped(b, dt); continue; }
             // Follows lazily, so it can be out-swum.
             Vector2 want = (turtle.Position - (Vector2)b.t.position).normalized * BubbleSpeed;
-            b.velocity = Vector2.MoveTowards(b.velocity, want, 0.7f * dt);
-            b.t.position += (Vector3)(b.velocity + new Vector2(Mathf.Sin(b.age * 2f) * 0.35f, 0f)) * dt;
+            b.velocity = Vector2.MoveTowards(b.velocity, want, 0.7f * K * dt);
+            b.t.position += (Vector3)(b.velocity + new Vector2(Mathf.Sin(b.age * 2f) * 0.35f * K, 0f)) * dt;
             b.t.localScale = new Vector3(wobble, 2f - wobble, 1f) * 1.15f;
             float distance = Vector2.Distance(turtle.Position, b.t.position);
             if (distance < 0.62f + turtle.radius * 0.5f && !turtle.IsDead)
@@ -187,7 +190,7 @@ public class OceanusHazards : MonoBehaviour
     void UpdateTrapped(Bubble b, float dt)
     {
         if (turtle.IsDead) { Release(); Pop(b); return; }
-        turtle.Drift(turtle.Position + new Vector2(Mathf.Sin(b.age * 2.4f) * 0.5f, 0.45f) * dt);
+        turtle.Drift(turtle.Position + new Vector2(Mathf.Sin(b.age * 2.4f) * 0.5f, 0.45f) * (K * dt));
         b.t.position = turtle.Position;
         b.t.localScale = Vector3.one * (1.7f + Mathf.Sin(b.age * 9f) * 0.05f);
         Keyboard kb = Keyboard.current;
@@ -236,6 +239,8 @@ public class OceanusHazards : MonoBehaviour
 
     void Add(string name, Sprite[] frames, Vector2 at, Vector2 velocity, float damage, float radius, float wave)
     {
+        velocity *= K;
+        wave *= K;
         SpriteRenderer r = NewSprite(name, frames[0], 52);
         r.transform.position = at;
         r.flipX = velocity.x < 0f;       // the art faces right
@@ -297,7 +302,7 @@ public class OceanusHazards : MonoBehaviour
     IEnumerator SweepRoutine(Vector2 pivot, float startAngle, float arc)
     {
         const int N = 46;
-        const float length = 13f, from = 1.4f;
+        float length = 13f * K, from = 1.4f * K;
         var holder = new GameObject("Hair Sweep");
         holder.transform.SetParent(transform, false);
         effects.Add(holder);
@@ -311,7 +316,7 @@ public class OceanusHazards : MonoBehaviour
         }
         // Dots along the path it is about to take.
         var marks = new List<SpriteRenderer>();
-        foreach (float ring in new[] { 3.4f, 5.6f, 7.8f })
+        foreach (float ring in new[] { 3.4f * K, 5.6f * K, 7.8f * K })
             for (float k = 0.12f; k <= 1f; k += 0.11f)
             {
                 float a = (startAngle + arc * k) * Mathf.Deg2Rad;
@@ -333,9 +338,9 @@ public class OceanusHazards : MonoBehaviour
                 float bend = -Mathf.Sign(arc) * lashing * 22f * u * u + Mathf.Sin(u * 9f - time * 11f) * 5f * u;
                 float a = (angle + bend) * Mathf.Deg2Rad;
                 points[i] = pivot + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r;
-                float thick = Mathf.Lerp(0.72f, 0.16f, u);
+                float thick = Mathf.Lerp(0.72f, 0.16f, u) * K;
                 edge[i].transform.position = fill[i].transform.position = points[i];
-                edge[i].transform.localScale = Vector3.one * (thick + 0.14f);
+                edge[i].transform.localScale = Vector3.one * (thick + 0.14f * K);
                 fill[i].transform.localScale = Vector3.one * thick;
                 Color ec = hairEdge; ec.a = alpha; edge[i].color = ec;
                 Color fc = Color.Lerp(hairColor, Color.white, 0.25f * Mathf.Max(0f, Mathf.Sin(u * 14f - time * 8f))); fc.a = alpha; fill[i].color = fc;
@@ -359,7 +364,7 @@ public class OceanusHazards : MonoBehaviour
             float e = k * k * (3f - 2f * k);
             Shape(startAngle + arc * e, Mathf.Sin(k * Mathf.PI), 1f, t);
             for (int i = 0; i < N; i++)
-                if (Vector2.Distance(turtle.Position, points[i]) < turtle.radius + Mathf.Lerp(0.34f, 0.08f, i / (N - 1f)))
+                if (Vector2.Distance(turtle.Position, points[i]) < turtle.radius + Mathf.Lerp(0.34f, 0.08f, i / (N - 1f)) * K)
                 {
                     turtle.Hit(sweepDamage, points[i], "Hair");
                     break;
@@ -437,7 +442,7 @@ public class OceanusHazards : MonoBehaviour
             if (!hit)
                 for (int i = 0; i < joints.Count; i++)
                     if (Vector2.Distance(turtle.Position, rig.PlacedToWorld(joints[i])) <
-                        turtle.radius + Mathf.Lerp(0.34f, 0.1f, i / Mathf.Max(1f, joints.Count - 1f)))
+                        turtle.radius + Mathf.Lerp(0.34f, 0.1f, i / Mathf.Max(1f, joints.Count - 1f)) * K)
                     {
                         hit = turtle.Hit(sweepDamage, rig.PlacedToWorld(joints[i]), "Hair");
                         break;

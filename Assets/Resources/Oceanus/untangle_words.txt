@@ -1,8 +1,7 @@
 # Words for untangling the trash knots in Oceanus's hair (phase 1).
-# One word per line. Letters only: spaces, numbers and punctuation are dropped. Case doesn't matter.
-# Lines starting with # are comments. Add, remove or reorder freely.
-# Outer knots ask for a 3-letter word; deeper knots take ANY word of 4 letters or more (no upper limit).
-# The groups below are only rough: the game measures each word itself.
+# One word per line, letters only, case doesn't matter. Lines starting with # are comments.
+# The outermost knot of a strand asks for a 3-letter word, the next layer a 4-letter one, and the INNERMOST layer
+# a 5-letter one (5 letters is the longest there is: nothing longer is kept). The words are all from our game and the sea.
 
 # 3 letters
 sea
@@ -12,13 +11,80 @@ cup
 oil
 bag
 lid
+eel
+ray
+cod
+fin
+gas
+ice
+sun
+tin
+bay
+ink
+jar
+mud
+rod
+sap
+tug
+dam
+fog
+cap
+tag
+rig
+bin
+cog
+pod
 
 # 4 letters
 foam
 cord
 rope
 tire
-
+crab
+fish
+kelp
+tuna
+reef
+wave
+tide
+salt
+sand
+ship
+boat
+drum
+shoe
+bait
+clam
+silt
+swim
+dive
+bird
+wing
+hook
+mesh
+line
+glow
+deep
+dark
+tank
+pipe
+wind
+rain
+bone
+eels
+seal
+fins
+rust
+wake
+lure
+haul
+foil
+film
+trap
+lost
+fuel
+junk
+leak
 
 # 5 letters
 coral
@@ -29,36 +95,36 @@ glass
 trash
 algae
 drift
-
-# 6 letters
-bottle
-plastic
-turtle
-plankton
-sponge
-anchor
-tangle
-kraken
-seabed
-wrapper
-current
-
-# 7 letters
-dolphin
-seagull
-lobster
-seaweed
-abyssal
-shoreline
-octopus
-pelican
-undertow
-balloon
-cleanup
-
-# 8 letters and more
-microbead
-driftnet
-jellyfish
-barnacle
-starfish
+squid
+krill
+tubby
+ocean
+water
+spill
+slick
+wreck
+crate
+jelly
+prawn
+otter
+manta
+flock
+beach
+shore
+swell
+spray
+float
+birds
+wings
+sonar
+surge
+brine
+plume
+ghost
+waste
+straw
+rusty
+tides
+abyss
+canal
+flood

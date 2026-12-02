@@ -31,6 +31,10 @@ public class NetTrap : MonoBehaviour
     // The net holding the fish right now, or null.
     public static NetTrap Holding { get; private set; }
     public static event System.Action<NetTrap> AnyCaught, AnyEscaped, AnyTorn;
+    // The fish dashed through a net (where, and whether it ripped). The chase counts these in its combo.
+    public static event System.Action<NetTrap, Vector2, bool> AnyDashedThrough;
+    // Trapped fish were let go (how many).
+    public static event System.Action<NetTrap, int> AnyFreed;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics()
@@ -38,7 +42,10 @@ public class NetTrap : MonoBehaviour
         All.Clear();
         Holding = null;
         AnyCaught = AnyEscaped = AnyTorn = null;
+        AnyDashedThrough = null;
+        AnyFreed = null;
         player = null;
+        roadHintsShown = 0;
     }
 
     [Header("Catching")]
@@ -66,6 +73,16 @@ public class NetTrap : MonoBehaviour
     public bool tearOnEscape = true;
     [Tooltip("Karma for each trapped fish freed.")]
     public int karmaPerFish = 1;
+
+    [Header("Road Block")]
+    [Tooltip("A net strung across a corridor: solid like rock to a swimming fish (it bounces off), and only a dash\n" +
+             "rips through it. Set with MakeRoadBlock (ReefNets does this for its corridor nets).")]
+    public bool blocksRoad;
+    [Tooltip("Road block: how many times the DASH! hint pops up when the fish swims into it.")]
+    public int roadHints = 3;
+    static int roadHintsShown;
+    private BoxCollider2D roadCollider;
+    private float lastBlockedHint = -10f;
 
     [Header("Look")]
     [Tooltip("Gentle sway in degrees, like a net drifting in the current.")]
@@ -149,8 +166,24 @@ public class NetTrap : MonoBehaviour
         }
     }
 
+    // Turns this net into a wall across a corridor (see Blocks Road). The collider is on its own child,
+    // tagged like rock, so every swimmer treats it as rock until the net is ripped.
+    public void MakeRoadBlock(string terrainTag = "terrain")
+    {
+        blocksRoad = true;
+        canCatch = false;
+        tearOnDash = true;
+        if (roadCollider != null) return;
+        GameObject go = new GameObject("Road Block");
+        go.transform.SetParent(transform, false);
+        try { go.tag = terrainTag; } catch (UnityException) { Debug.LogWarning("NetTrap: no \"" + terrainTag + "\" tag, the road block isn't solid."); }
+        roadCollider = go.AddComponent<BoxCollider2D>();
+        Vector2 h = HalfSize();
+        roadCollider.size = new Vector2(h.x * 2f, h.y * 2f);
+    }
+
     // A fish stuck in this net, wriggling, freed when the net rips.
-    public TrappedFish AddTrappedFish(Sprite sprite, float height, bool spriteFacesRight)
+    public TrappedFish AddTrappedFish(Sprite sprite, float height, bool spriteFacesRight, bool followForever = false)
     {
         if (sprite == null || art == null) return null;
         Vector2 h = HalfSize() * 0.55f;
@@ -172,13 +205,14 @@ public class NetTrap : MonoBehaviour
         {
             sr.sharedMaterial = artRenderer.sharedMaterial;
             sr.sortingLayerID = artRenderer.sortingLayerID;
-            sr.sortingOrder = artRenderer.sortingOrder - 1;   // behind the mesh, so it looks stuck inside
+            sr.sortingOrder = artRenderer.sortingOrder + 2;   // in front of the net and its floats: seen plainly (behind the mesh it was lost in the cords)
         }
         float worldScale = height / Mathf.Max(0.01f, sprite.bounds.size.y);
         float s = worldScale / Mathf.Max(0.01f, transform.lossyScale.y);
         int dir = Random.value < 0.5f ? 1 : -1;
         go.transform.localScale = new Vector3(s * dir * (spriteFacesRight ? 1f : -1f), s, 1f);
         TrappedFish fish = go.AddComponent<TrappedFish>();
+        fish.followForever = followForever;
         fish.Init(this, dir, spriteFacesRight);
         trapped.Add(fish);
         return fish;
@@ -231,6 +265,8 @@ public class NetTrap : MonoBehaviour
             return;
         }
 
+        if (blocksRoad && UpdateRoadBlock(fish)) return;
+
         bool inside = Contains(fish);
         if (!inside) { passingThrough = false; return; }
         if (passingThrough || Time.timeScale <= 0f) return;
@@ -245,14 +281,55 @@ public class NetTrap : MonoBehaviour
             Catch(fish);
     }
 
+    // Road block: solid while the fish swims, open while it dashes; a dash that reaches it rips it.
+    // Returns true when the normal catch logic should be skipped this frame.
+    bool UpdateRoadBlock(Vector2 fish)
+    {
+        if (roadCollider == null) return false;
+        bool dashing = player.IsDashing || Time.time - lastDash < dashGrace;
+        float r = player is Component c ? TerrainBlocker.RadiusOf(c) : 0.2f;
+        bool touching = ContainsPadded(fish, r + 0.08f);
+        if (dashing && touching && Time.timeScale > 0f) { PassThrough(fish); return true; }
+        // Only shut again once the fish is clear of it, so it never closes around the fish.
+        roadCollider.enabled = !dashing && !ContainsPadded(fish, r * 0.9f);
+        if (!dashing && ContainsPadded(fish, r + 0.15f) && Time.time - lastBlockedHint > 0.5f)
+        {
+            lastBlockedHint = Time.time;
+            wobble = Mathf.Max(wobble, 0.6f);   // the ropes give a little
+            if (roadHintsShown < roadHints && player.InputEnabled)
+            {
+                roadHintsShown++;
+                ComboMeter.Popup(transform.position + Vector3.up * 0.4f, "DASH!", Color.white, 56);
+                lastBlockedHint = Time.time + 2f;
+            }
+        }
+        return true;
+    }
+
+    // Inside the catching shape, grown by pad (world units).
+    bool ContainsPadded(Vector2 world, float pad)
+    {
+        Vector2 p = transform.InverseTransformPoint(world);
+        Vector2 h = HalfSize();
+        float sx = Mathf.Max(0.01f, Mathf.Abs(transform.lossyScale.x)), sy = Mathf.Max(0.01f, Mathf.Abs(transform.lossyScale.y));
+        return Mathf.Abs(p.x) <= h.x + pad / sx && Mathf.Abs(p.y) <= h.y + pad / sy;
+    }
+
     // ------------------------------------------------------------------ catching
 
     void PassThrough(Vector2 fish)
     {
         passingThrough = true;   // stays safe until it is out the other side
         wobble = 1f;
-        AudioManager.Sfx("net_break", 0.75f, 0.06f, 0.3f);   // dashing through
-        if (tearOnDash || trapped.Count > 0) Tear(fish);
+        bool rips = tearOnDash || trapped.Count > 0;
+        // Big, clear feedback: the loudest sound in the game, a split-second freeze, a shake and rope bits.
+        AudioManager.Sfx("net_break", 1f, 0.06f, 0.15f);
+        GameFeel.HitStop(rips ? 0.07f : 0.045f);
+        GameFeel.Shake(rips ? 0.16f : 0.09f, rips ? 0.3f : 0.2f);
+        NetFX.RopeBurst(fish, ropeColor, rips ? 10 : 8, 0.25f);
+        if (rips) Tear(fish);
+        ComboMeter.Popup(fish, "BREAK!", ComboMeter.Gold, 64);
+        AnyDashedThrough?.Invoke(this, fish, rips);
     }
 
     void Catch(Vector2 fish)
@@ -327,7 +404,9 @@ public class NetTrap : MonoBehaviour
         NetStruggleUI.Hide(this);
         if (escaped)
         {
-            AudioManager.Sfx("net_break", 0.85f, 0.06f, 0.3f);   // broke free
+            AudioManager.Sfx("net_break", 1f, 0.06f, 0.3f);   // broke free
+            GameFeel.HitStop(0.05f);
+            GameFeel.Shake(0.12f, 0.25f);
             Escaped?.Invoke(this);
             AnyEscaped?.Invoke(this);
         }
@@ -342,8 +421,10 @@ public class NetTrap : MonoBehaviour
         if (Holding == this) Release(false);
         torn = true;
         tornAt = Time.time;
+        if (roadCollider != null) roadCollider.enabled = false;
         // The fish's own dash / break-free sound plays where that happens; the shark has its own crash.
-        if (byShark && artRenderer != null) AudioManager.SfxIfVisible("net_shark_break", artRenderer.bounds, 0.8f, 0.06f, 0.35f);
+        if (byShark && artRenderer != null && AudioManager.SfxIfVisible("net_shark_break", artRenderer.bounds, 1f, 0.06f, 0.35f))
+            GameFeel.Shake(0.14f, 0.3f);   // nets get the big crash; small things the shark smashes are quiet
         NetFX.RopeBurst(transform.position, ropeColor, 18, HalfSize().magnitude * transform.lossyScale.x);
 
         int freed = 0;
@@ -356,6 +437,7 @@ public class NetTrap : MonoBehaviour
             freed++;
         }
         trapped.Clear();
+        if (freed > 0) AnyFreed?.Invoke(this, freed);
         if (freed > 0 && karmaPerFish != 0)
         {
             for (int i = 0; i < freed; i++) Karma.Add(karmaPerFish, "Freed fish");

@@ -104,7 +104,7 @@ public class OceanusSnacks : MonoBehaviour
                 s.t.rotation = Quaternion.Euler(0f, 0f, -Mathf.Sign(s.speed) * 9f);
                 s.halo.color = new Color(0.75f, 0.88f, 1f, 0.16f + 0.14f * Mathf.Max(0f, Mathf.Sin(beat * Mathf.PI * 2f)));
             }
-            s.t.position += move * dt;
+            s.t.position += move * (OceanusStage.WorldScale * dt);     // the same pace across the wider view
 
             // Swallowed, unless it is busy with a knot, caught in a bubble, or in a cutscene.
             if (running && !turtle.IsDead && !turtle.safe && !turtle.locked && !turtle.trapped &&

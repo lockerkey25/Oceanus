@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.UI;
 
 // After the bird dies: the whale. The scene "Whale" is nearly empty (camera + light); this builds it
@@ -15,13 +16,17 @@ public class WhaleStage : MonoBehaviour
     [Header("Look")]
     [Tooltip("How much of the screen the whale fills, at most (width, height).")]
     public Vector2 whaleFill = new Vector2(0.84f, 0.92f);
-    public Color waterTop = new Color(0.20f, 0.40f, 0.58f, 1f);
-    public Color waterBottom = new Color(0.07f, 0.16f, 0.30f, 1f);
+    public Color waterTop = WhaleHandoff.Top;          // the old scene's water, a good deal darker: this talk is held in the deep
+    public Color waterBottom = WhaleHandoff.Bottom;
 
     const string KarmaReason = "Dialogue";
 
     Camera cam;
     Transform whale, water;
+    Spirit spirit;
+    Light2D globalLight;
+    float zoom = 1.16f;          // starts close and pulls back when Tubby introduces himself
+    bool awake, zoomed;
     Vector3 whaleHome;
     DialogueUI dialogue;
     Image black;
@@ -129,7 +134,7 @@ public class WhaleStage : MonoBehaviour
         d.surfacePlane = false; d.parallaxRidges = false; d.foregroundKelp = false; d.marineSnow = false; d.layeredTerrain = false;
         d.diverLight = false; d.raysLightFish = false; d.spotLight = false; d.rayShadows = false; d.depthTint = false;
         d.surfaceY = 7f; d.floorY = -12f;
-        d.godRays = true; d.raysFan = false; d.raysIntensity = 0.12f; d.raysDepthFade = 0f;
+        d.godRays = true; d.raysFan = false; d.raysIntensity = 0.2f; d.raysDepthFade = 0f;
         d.caustics = true; d.causticsIntensity = 0.07f;
         g.SetActive(true);
     }
@@ -147,7 +152,7 @@ public class WhaleStage : MonoBehaviour
         {
             // Anchored past the left edge (the body runs off screen), drifting slowly as it swims.
             Vector2 size = whale.GetComponent<SpriteRenderer>().sprite.bounds.size;
-            float s = Mathf.Min(halfW * 2f * whaleFill.x / size.x, halfH * 2f * whaleFill.y / size.y);
+            float s = Mathf.Min(halfW * 2f * whaleFill.x / size.x, halfH * 2f * whaleFill.y / size.y) * zoom;
             whale.localScale = new Vector3(s, s, 1f);
             float t = Time.time;
             whale.position = new Vector3(-halfW - 0.35f + Mathf.Sin(t * 0.31f) * 0.22f, halfH - 0.25f + Mathf.Sin(t * 0.55f) * 0.18f, 0f);
@@ -172,13 +177,52 @@ public class WhaleStage : MonoBehaviour
         if (dt > 0f) cam.transform.position = new Vector3(jolt.x, jolt.y, -10f);
     }
 
+    IEnumerator Hush(float seconds) { yield return new WaitForSeconds(seconds); }
+
+    IEnumerator ZoomOut()
+    {
+        float from = zoom;
+        for (float t = 0f; t < 2.2f; t += Time.deltaTime)
+        {
+            zoom = Mathf.Lerp(from, 1f, Mathf.SmoothStep(0f, 1f, t / 2.2f));
+            yield return null;
+        }
+        zoom = 1f;
+    }
+
+    // The main character's spirit, ahead of the whale's nose, where the bird's ending left it; it lights the whale.
+    void BuildSpirit()
+    {
+        float halfH = cam.orthographicSize, halfW = halfH * cam.aspect;
+        foreach (Light2D l in FindObjectsByType<Light2D>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            if (l.lightType == Light2D.LightType.Global) { globalLight = l; break; }
+        if (globalLight != null) globalLight.intensity = Mathf.Min(globalLight.intensity, 0.5f);   // dark: its own glow is the light
+        spirit = Spirit.Create(new Vector3(halfW * 0.6f, 0.2f, 0f), "Default", 40, true);
+        spirit.glow = 1.3f;
+    }
+
     // How far through the conversation, 0 to 1 (for the journey card).
     public float StoryProgress { get; private set; }
 
     // ------------------------------------------------------------------ the conversation
     IEnumerator Run()
     {
-        yield return Fade(1f, 0f, 1.6f);
+        bool seamless = WhaleHandoff.Active;                 // came straight from the bird's ending: the picture is already here
+        WhaleHandoff.Active = false;
+        BuildSpirit();
+        if (!seamless)
+        {
+            WhaleCry.Play("whale_low", 0.95f, 0f);               // the whale is heard first, in the dark
+            yield return new WaitForSecondsRealtime(1.6f);
+            yield return Fade(1f, 0f, 2.2f);
+        }
+        else yield return Fade(1f, 0f, 0.6f);
+        yield return Hush(0.6f);
+        yield return SpiritSpeech.Speak(this, cam, spirit);
+        yield return StoryCard.Show(this, "whale.talk", "THE WHALE",
+            "Someone very large wants a word.\n\nSPACE, ENTER or a click finishes a line, then goes on.\n" +
+            "When answers appear, choose with W / S or the mouse,\nthen SPACE or a click.\n\n" +
+            "Some answers are kinder than others.\nThe ocean remembers what you say.");
         DialogueScript script = DialogueScript.Load("whale");
         if (script == null) yield break;
         int at = 0, guard = 0;
@@ -189,6 +233,8 @@ public class WhaleStage : MonoBehaviour
             switch (step.kind)
             {
                 case DialogueScript.Kind.Line:
+                    if (!awake && step.speaker != null && step.speaker.ToLowerInvariant() == "mc" && spirit != null) { awake = true; spirit.Awaken(); }
+                    if (!zoomed && step.text != null && step.text.Contains("Tubby")) { zoomed = true; StartCoroutine(ZoomOut()); }
                     yield return dialogue.Say(NameFor(step.speaker), step.text, step.speaker);
                     break;
                 case DialogueScript.Kind.Jump:

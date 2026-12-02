@@ -140,6 +140,7 @@ public class TideGauge : MonoBehaviour
         hunger = Mathf.MoveTowards(hunger, 0f, 2.4f * dt);
         if (shield != null) shieldShown = Mathf.MoveTowards(shieldShown, Mathf.Clamp01(shield()), 1.8f * dt);
         bool low = f < 0.3f && f > 0f;
+        dead = f <= 0.001f;
 
         // The heartbeat: "lub-dub" at the start of each cycle.
         float rate = low ? 2.1f : 1.05f;
@@ -310,7 +311,27 @@ public class TideGauge : MonoBehaviour
         string[] shape = who.GetComponent<TurtleController>() != null ? TurtleShape
                        : who.GetComponent<BirdController>() != null ? BirdShape
                        : who.GetComponent<PlayerMovement>() != null || who.GetComponent<PlayerMovement_chase>() != null ? FishShape : null;
-        if (shape == null) return null;
+        return shape == null ? null : Outlined(shape);
+    }
+
+    static readonly string[] SkullShape =         // when it has died
+    {
+        "...wwwwwww...",
+        "..wwwwwwwww..",
+        ".wwwwwwwwwww.",
+        ".wkkkwwwkkkw.",
+        ".wkkkwwwkkkw.",
+        ".wwwwwkwwwww.",
+        "..wwwwwwwww..",
+        "...wkwkwkw...",
+        "...wwwwwww...",
+    };
+    char[][] skull;
+    bool dead;
+
+    // A picture with the blue outline all the way round.
+    static char[][] Outlined(string[] shape)
+    {
         int w = shape[0].Length + 2, h = shape.Length + 2;
         bool Painted(int x, int y) => x > 0 && x < w - 1 && y > 0 && y < h - 1 && shape[y - 1][x - 1] != '.' && shape[y - 1][x - 1] != 'k';
         var lined = new char[h][];
@@ -468,13 +489,16 @@ public class TideGauge : MonoBehaviour
                 if (!Within(x - 1, y) || !Within(x + 1, y) || !Within(x, y - 1) || !Within(x, y + 1)) c = Ink;
                 heartPx[(HeartSize - 1 - y) * HeartSize + x] = c;
             }
-        if (animal == null) return;
-        int ax = (HeartSize - animal[0].Length) / 2, ay = (HeartSize - animal.Length) / 2 - 1;
-        for (int y = 0; y < animal.Length; y++)
-            for (int x = 0; x < animal[y].Length; x++)
+        // A skull once it has died, whoever it was.
+        if (dead && skull == null) skull = Outlined(SkullShape);
+        char[][] icon = dead ? skull : animal;
+        if (icon == null) return;
+        int ax = (HeartSize - icon[0].Length) / 2, ay = (HeartSize - icon.Length) / 2 - 1;
+        for (int y = 0; y < icon.Length; y++)
+            for (int x = 0; x < icon[y].Length; x++)
             {
                 Color32 c;
-                switch (animal[y][x])
+                switch (icon[y][x])
                 {
                     case 'k': c = Ink; break;                                  // blue outline
                     case 'w': c = new Color32(255, 252, 244, 255); break;
@@ -486,7 +510,7 @@ public class TideGauge : MonoBehaviour
                     case 'p': c = new Color32(168, 182, 224, 255); break;     // and pale ridges
                     default: continue;
                 }
-                if (shown <= 0.02f) c = Color.Lerp(c, new Color(0.5f, 0.46f, 0.66f), 0.6f);
+                if (shown <= 0.02f && !dead) c = Color.Lerp(c, new Color(0.5f, 0.46f, 0.66f), 0.6f);
                 heartPx[(HeartSize - 1 - (ay + y)) * HeartSize + ax + x] = c;
             }
     }

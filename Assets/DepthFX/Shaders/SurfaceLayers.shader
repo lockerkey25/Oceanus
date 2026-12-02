@@ -56,14 +56,15 @@ Shader "Oceanus/DepthFX/SurfaceLayers"
             V vert (A i) { V o; float3 w = TransformObjectToWorld(i.pos.xyz); o.pos = TransformWorldToHClip(w); o.wp = w.xy; return o; }
 
             // One art pixel, exactly: column from world x (wraps every tile), row counted DOWN from the top of the art.
-            half4 artPixel(float X, float rowFromTop)
+            half4 artPixelT(float X, float rowFromTop, float tileW)
             {
-                float col = floor(frac(X / _TileW) * _ArtSize.x);
+                float col = floor(frac(X / tileW) * _ArtSize.x);
                 float row = clamp(floor(rowFromTop), 0, _ArtSize.y - 1);
                 float2 uv = float2(_UVRect.x + (col + 0.5) / _ArtSize.x * _UVRect.z,
                                    _UVRect.y + _UVRect.w - (row + 0.5) / _ArtSize.y * _UVRect.w);
                 return SAMPLE_TEXTURE2D_LOD(_MainTex, sampler_point_clamp, uv, 0);
             }
+            half4 artPixel(float X, float rowFromTop) { return artPixelT(X, rowFromTop, _TileW); }
 
             float waveAt(float x)
             {
@@ -92,6 +93,51 @@ Shader "Oceanus/DepthFX/SurfaceLayers"
                 float bandRows = _ArtSize.y * _BandFrac;
                 float sliceRows = max(1, floor(bandRows / K));
                 float zFar = 1 / _Far;
+
+                // UNDER WATER: the layers overlap like a classic pixel-art ocean. Every layer reaches down past its
+                // own wavy top edge and the FARTHEST one is drawn on top (nearest = backmost), so a layer's lower end
+                // is simply covered by the next one's top edge. That edge is a pixel-stepped wobble, not a ruler line,
+                // so no slice looks cut off. (The plain water below the last layer is the last layer of all.)
+                if (under)
+                {
+                    float ampRows = min(sliceRows * 0.45, 5.0);
+                    [loop] for (int k = K; k >= 0; k--)
+                    {
+                        float z0 = pow(zFar, k / (float)K);
+                        float y0 = cy + sd / z0;
+                        float par = 1 - 1 / z0;
+                        // Near is big, far is small: the art is drawn smaller the farther the layer, and each layer
+                        // is shifted, mirrored and slightly stretched on its own, so no two read as copies.
+                        float sc = pow(1 / z0, 0.55);
+                        float hk = frac(sin(k * 12.9898 + 4.1) * 43758.5453);
+                        float tileK = _TileW * sc * lerp(0.85, 1.2, frac(hk * 7.0));
+                        float pxK = px * sc;
+                        float X = wp.x - _CamPos.x * par + _Time.y * _Drift / z0 + hk * tileK * 3.0;
+                        if (fmod((float)k, 2.0) > 0.5) X = -X;
+                        float top = y0;
+                        if (k == 0) top = wave;
+                        else
+                        {
+                            float cell = floor(X / pxK / 3.0);
+                            float w = (sin(cell * 0.37 + k * 3.1) + 0.6 * sin(cell * 0.91 + k * 1.7) + 0.4 * sin(cell * 0.13 + k * 5.3)) * 0.5;
+                            top = y0 + floor(w * ampRows + 0.5) * pxK;
+                        }
+                        if (wp.y > top) continue;
+                        float fogK = (min(k, K - 1) / (float)(K - 1)) * _LayerFog;
+                        if (k == K)
+                        {
+                            half3 plainC = artPixel(0.5 * _TileW, _ArtSize.y - 2).rgb;
+                            float yH = cy + sd / zFar;
+                            half al = _BelowFade > 0 ? saturate(1 - (yH - wp.y) / max(0.01, _BelowFade * 6)) : 1;
+                            return half4(lerp(plainC, _FogColor.rgb, _LayerFog * 0.6), al);
+                        }
+                        float r = max(0, (top - wp.y)) / pxK;
+                        r = (r % sliceRows) + k * sliceRows;
+                        half4 c = artPixelT(X, r, tileK);
+                        return half4(lerp(c.rgb, _FogColor.rgb, fogK), 1);
+                    }
+                    return 0;
+                }
 
                 // Deep below every slice (most of the screen when the camera is low): skip the slice search.
                 bool pastAll = under && wp.y <= cy + sd / zFar;

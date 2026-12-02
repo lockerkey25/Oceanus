@@ -22,14 +22,16 @@ public class OceanusPhase1 : MonoBehaviour
     [Tooltip("Seconds lost for a wrong letter (the word is kept, so a typo doesn't start it over).")]
     public float wrongLetterPenalty = 0.4f;
     [Tooltip("Knots that ask for this many letters or more take any word of at least this length (no exact length).")]
-    public int openLengthFrom = 4;
+    public int openLengthFrom = 99;   // exact lengths now: 3, 4, then 5 letters (the innermost layer)
     public float secondsPerKey = 0.95f;
     public float extraSeconds = 1.2f;
     [Header("Reach")]
     public float reach = 1.15f;
 
     // Strand paths in the drawing's pixels (640 x 360), from the scalp outwards, and how far along
-    // each knot sits (outermost first). The right side mirrors the left.
+    // each knot sits (outermost first). The right side mirrors the left. The outer knots sit well in from
+    // the strand ends, so the trash stays clear of the screen edges and her bar (it used to be at
+    // 0.86 / 0.85 / 0.9, out where the hair leaves the screen).
     class Strand
     {
         public Vector2[] path;
@@ -62,10 +64,8 @@ public class OceanusPhase1 : MonoBehaviour
     Canvas hud;
     RectTransform shieldFill, healthFill, qteRoot, prompt;
     Text counter, hint;
-    static bool seenIntro;                   // the how-to card shows once; not again on TRY AGAIN
+    static bool seenIntro => Tutorials.Seen("oceanus.howto");     // the how-to card shows once, ever
 
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() => seenIntro = false;
 
     public TurtleController Turtle => turtle;
     // The fight has begun (before that the knots only hang in her hair).
@@ -76,7 +76,7 @@ public class OceanusPhase1 : MonoBehaviour
     // Share of the knots freed (for the journey card).
     public float StoryProgress => knots.Count > 0 ? freed / (float)knots.Count : 0f;
 
-    public static readonly Vector2 StartSpot = new Vector2(-6.5f, -3.4f);
+    public static readonly Vector2 StartSpot = new Vector2(-6.5f, -3.4f) * OceanusStage.WorldScale;
 
     // `swimmer`: the turtle already in the scene (after the descent), or null for a new one.
     public IEnumerator Run(OceanusRig puppet, TurtleController swimmer = null)
@@ -97,7 +97,9 @@ public class OceanusPhase1 : MonoBehaviour
         turtle.Hurt += () => { if (rig != null) rig.Anger(0.35f); };
 
         yield return Intro();
-        AudioManager.PlayChaseMusic();
+        // Her own music (Resources/Music/oceanus_fight), in at once; the chase theme if it is missing.
+        AudioClip fightMusic = AudioManager.Track("oceanus_fight");
+        if (fightMusic != null) AudioManager.FadeMusicTo(fightMusic, 0f, 0.15f); else AudioManager.PlayChaseMusic();
         playing = true;
         turtle.safe = false;
         hazards.Begin();
@@ -134,18 +136,18 @@ public class OceanusPhase1 : MonoBehaviour
         Strand top = new Strand
         {
             path = new[] { new Vector2(320, 128), new Vector2(320, 92), new Vector2(321, 62), new Vector2(320, 34) },
-            knots = new[] { 0.86f, 0.4f }
+            knots = new[] { 0.62f, 0.28f }
         };
         Strand upper = new Strand
         {
             path = new[] { new Vector2(272, 132), new Vector2(232, 113), new Vector2(197, 95), new Vector2(183, 64), new Vector2(166, 36), new Vector2(150, 24) },
-            knots = new[] { 0.85f, 0.57f, 0.28f }
+            knots = new[] { 0.6f, 0.42f, 0.22f }
         };
         Strand wavy = new Strand
         {
             path = new[] { new Vector2(255, 175), new Vector2(225, 163), new Vector2(195, 182), new Vector2(150, 204), new Vector2(118, 185),
                            new Vector2(110, 142), new Vector2(82, 112), new Vector2(42, 112), new Vector2(26, 120) },
-            knots = new[] { 0.9f, 0.45f },
+            knots = new[] { 0.74f, 0.4f },
             lashes = true                    // only the side locks; the three running upward stay put
         };
         strands.Add(top);
@@ -184,7 +186,7 @@ public class OceanusPhase1 : MonoBehaviour
         }
         // The size of one pixel of her drawing, so the wound hair is drawn as blocky as the rest.
         float artPixel = Vector2.Distance(rig.ArtToWorld(Vector2.zero, 3), rig.ArtToWorld(new Vector2(100f, 0f), 3)) / 100f;
-        if (artPixel < 0.01f || artPixel > 0.1f) artPixel = 0.0297f;
+        if (artPixel < 0.01f || artPixel > 0.15f) artPixel = 0.0297f * OceanusStage.WorldScale;
         Color32[] drawing = Drawing();
         Sprite star = Glint(1f / artPixel);
         int n = 0;
@@ -197,14 +199,16 @@ public class OceanusPhase1 : MonoBehaviour
                 Sprite piece = trash.Count > 0 ? trash[n % trash.Count] : star;
                 k.tilt = Random.Range(-35f, 35f);
                 k.offset = n * 0.37f;
-                k.shade = Piece(k.root, piece, 43, Vector3.one * 1.04f);
-                k.trash = Piece(k.root, piece, 44, Vector3.one);
-                k.tangle = Piece(k.root, Tangle(11 + n * 13, 1f / artPixel, HairColour(drawing, k.art)), 45, Vector3.one);
+                // Some pieces are tucked into the lower layers of her hair, in the cracks, behind the front locks.
+                int tuck = depth > 0 && n % 2 == 1 ? -12 : 0;
+                k.shade = Piece(k.root, piece, 43 + tuck, Vector3.one * 1.04f);
+                k.trash = Piece(k.root, piece, 44 + tuck, Vector3.one);
+                k.tangle = Piece(k.root, Tangle(11 + n * 13, 1f / artPixel, HairColour(drawing, k.art)), 45 + tuck, Vector3.one);
                 Vector2 way = Along(s.path, s.knots[depth] + 0.06f) - Along(s.path, s.knots[depth] - 0.06f);
                 float along = Mathf.Atan2(-way.y, way.x) * Mathf.Rad2Deg;
                 if (along > 90f) along -= 180f; else if (along < -90f) along += 180f;      // either way along the strand
                 k.tangle.transform.localRotation = Quaternion.Euler(0f, 0f, along);
-                k.glint = Piece(k.root, star, 46, Vector3.one);
+                k.glint = Piece(k.root, star, 46 + tuck, Vector3.one);
                 k.glint.transform.localPosition = new Vector3(0.14f, 0.2f, 0f);
                 s.list.Add(k);
                 knots.Add(k);
@@ -386,9 +390,9 @@ public class OceanusPhase1 : MonoBehaviour
         if (TideGauge.Enabled)
         {
             RectTransform holder = UIKit.Rect("Gauge", hud.transform);
-            holder.anchorMin = holder.anchorMax = holder.pivot = Vector2.zero;
+            holder.anchorMin = holder.anchorMax = holder.pivot = new Vector2(0f, 1f);       // where the player's bar always is
             holder.sizeDelta = new Vector2(416f, 136f);
-            holder.anchoredPosition = new Vector2(34f, 24f);
+            holder.anchoredPosition = new Vector2(34f, -24f);
             TideGauge.Create(holder, () => turtle.Health.Fraction, () => turtle.Shield / Mathf.Max(1f, turtle.maxShield)).owner = turtle.Health;
         }
         else
@@ -397,8 +401,8 @@ public class OceanusPhase1 : MonoBehaviour
             healthFill = Bar("HP", 48f, new Color(0.96f, 0.42f, 0.62f, 1f));
         }
 
-        // Her bar, top centre: what is left of the trash. (BossBar.Enabled off: the old count at the bottom.)
-        if (BossBar.Enabled) bossBar = BossBar.Create(hud.transform, () => 1f - StoryProgress, "OCEANUS", 1, 2);
+        // Her bar, bottom centre: what is left of the trash. (BossBar.Enabled off: the old count at the bottom.)
+        if (BossBar.Enabled) bossBar = BossBar.Create(hud.transform, () => 1f - StoryProgress, "OCEANUS", 1, 2, true);
 
         counter = UIKit.Text("Knots", hud.transform, "", 28, Color.white);
         counter.enabled = bossBar == null;
@@ -461,7 +465,7 @@ public class OceanusPhase1 : MonoBehaviour
     IEnumerator Intro()
     {
         if (seenIntro) { yield return Banner("UNTANGLE HER HAIR", 1.6f); yield break; }
-        seenIntro = true;
+        Tutorials.Mark("oceanus.howto");
         Image dim = UIKit.Image("Dim", hud.transform, new Color(0.03f, 0.02f, 0.14f, 0.7f));
         UIKit.Stretch(dim.rectTransform);
         Image face = UIKit.Box("Card", dim.rectTransform, new Vector2(1240f, 520f), Vector2.zero, UIKit.Navy, 6f, out Image border);
@@ -598,7 +602,8 @@ public class OceanusPhase1 : MonoBehaviour
         turtle.Hurt += broken;
 
         // A word from the dictionary file to type, longer for knots deeper in the hair.
-        string word = PickWord(firstKnotKeys + k.depth);
+        int lastLayer = k.strand.knots.Length - 1;
+        string word = PickWord(k.depth == 0 ? 3 : k.depth == lastLayer ? 5 : 4);     // 3, 4, and 5 letters only for the innermost layer
         int count = word.Length;
 
         qteRoot = UIKit.Rect("Quick Time Event", hud.transform);
@@ -682,7 +687,7 @@ public class OceanusPhase1 : MonoBehaviour
         Vector2 pivot = rig.ArtToWorld(k.strand.path[0], 2);
         Vector2 hung = (Vector2)at - pivot;
         float start = Mathf.Atan2(hung.y, hung.x) * Mathf.Rad2Deg;
-        float side = Mathf.Abs(hung.x) < 0.8f ? (Random.value < 0.5f ? -1f : 1f) : Mathf.Sign(hung.x);
+        float side = Mathf.Abs(hung.x) < 0.8f * OceanusStage.WorldScale ? (Random.value < 0.5f ? -1f : 1f) : Mathf.Sign(hung.x);
         float finish = side < 0f ? 295f : -115f;
         // Her own lock swings (rope hair), out and down its own side so it crosses the open water, not her face.
         if (hazards.SweepLock(rig, k.art, side < 0f ? 232f : -52f, side)) return;

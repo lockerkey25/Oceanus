@@ -14,8 +14,8 @@
 
 # SHOWN WHEN: you died while a net was holding you, or within 3 seconds of getting out.
 [chase.net]
-- Dash into a net and you pass straight through it.
-- Mash SPACE to break fre from nets.
+- Dash through nets to avoid getting caught in it.
+- Mash SPACE to break free from nets.
 
 # SHOWN WHEN: the last hit was swimming into the shark's body or shut mouth.
 [chase.touch]
@@ -23,13 +23,13 @@
 
 # SHOWN WHEN: the last hit was the shark's open-jaw bite.
 [chase.bite]
-- The X marks where the jaws will stop. Get off it.
-- Wait for the X, then dash out of the way.
+- The X marks where the sharks jaws will bite, it's all about timing.
+- Wait for the X, then dash out of the way. It's all about timing.
 - Press SPACE twice quickly to dash twice.
 
 # SHOWN WHEN: the last hit was trash (including microplastics).
 [chase.trash]
-- Trash hurts. Swim around it, even when the shark is close.
+- Trash decreases your HP, swim around it.
 
 # SHOWN WHEN: you starved.
 [chase.hunger]
@@ -37,14 +37,14 @@
 
 # SHOWN WHEN: none of the above.
 [chase.any]
-- Watch for the X before every lunge.
+- The shark is the apex predator in the sea.
 
 
 # ================= STAGE 2: CORAL REEF =================
 
 # SHOWN WHEN: you died while a net was holding you, or within 3 seconds of getting out.
 [reef.net]
-- Dash into a net and you pass straight through it.
+- Dash into a net and y pass straight through it.
 
 # SHOWN WHEN: the last hit was a predator's bite.
 [reef.predator]
@@ -58,10 +58,6 @@
 [reef.micro]
 - Look out for microplastics before you dash.
 
-# SHOWN WHEN: the last hit was a spiky coral. (Spiky corals are switched off right now.)
-[reef.coral]
-- Red glow means sharp coral. Swim over it.
-
 # SHOWN WHEN: you starved.
 [reef.hunger]
 - Swimming uses more energy. Hide in coral when you can.
@@ -69,14 +65,14 @@
 
 # SHOWN WHEN: none of the above.
 [reef.any]
-- Reminder: Eat often and keep a hiding coral in mind.
+- Reminder: You got this.
 
 
 # ================= STAGE 3: OVERFISHING (BIRD) =================
 
 # SHOWN WHEN: you starved while more than 40% covered in oil.
 [bird.oiled]
-- Oil makes you low and slow. Avoid, or dive in clean water to wash.
+- Oil makes you slow. 
 - Aim your dives between the oil slicks.
 
 # SHOWN WHEN: you starved without much oil on you.
@@ -94,13 +90,9 @@
 [boss.bubble]
 - Gotta mash SPACE. Or dash into it.
 
-# SHOWN WHEN: the last hit was a lionfish.
-[boss.lionfish]
-- :( Those lionfish are tough aren't they?
-
 # SHOWN WHEN: the last hit was the charging shark.
 [boss.shark]
-- Watch out for the flashing dashed line, that's shark's path.
+- Watch out for the flashing dashed line of the raging shark.
 
 # SHOWN WHEN: the last hit was a sweeping strand of hair.
 [boss.hair]
@@ -109,4 +101,5 @@
 
 # SHOWN WHEN: none of the above.
 [boss.any]
+- Atonement +1
 - ATONE

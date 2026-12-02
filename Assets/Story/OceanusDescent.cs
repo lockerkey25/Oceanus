@@ -24,7 +24,8 @@ public class OceanusDescent : MonoBehaviour
     [Tooltip("How far down (0..1) the drifting trash starts to disappear, so the water round her is clear.")]
     [Range(0f, 1f)] public float clearTrashFrom = 0.62f;
     [Header("Conversation")]
-    [Tooltip("How close the camera is on her face as she appears and while you talk (view half-height; 5 = the whole screen).")]
+    [Tooltip("How close the camera is on her face as she appears and while you talk (view half-height; 5 = the whole screen). " +
+             "Multiplied by OceanusStage.WorldScale, like the centre below.")]
     public float talkZoom = 3.5f;
     [Tooltip("Where it centres then, in world units (below the middle, so her face sits above the box).")]
     public Vector2 talkCentre = new Vector2(0f, -1.55f);
@@ -138,7 +139,7 @@ public class OceanusDescent : MonoBehaviour
         {
             if (d.r == null) continue;
             Vector3 p = d.r.transform.position;
-            p.y += (scroll * d.speed + (d.wall ? 0f : 0.08f)) * dt;
+            p.y += (scroll * d.speed + (d.wall ? 0f : 0.08f)) * OceanusStage.WorldScale * dt;     // same pace across the screen
             if (p.y > half.y + (d.wall ? 3.5f : 0.5f))
             {
                 p.y -= half.y * 2f + (d.wall ? 7f : 1f);
@@ -169,7 +170,7 @@ public class OceanusDescent : MonoBehaviour
         hint = UIKit.Text("Hint", hintCanvas.transform, "HOLD S TO DIVE", 26, Color.white);
         hint.rectTransform.anchorMin = hint.rectTransform.anchorMax = new Vector2(0.5f, 0f);
         hint.rectTransform.sizeDelta = new Vector2(800f, 50f);
-        hint.rectTransform.anchoredPosition = new Vector2(0f, 90f);
+        hint.rectTransform.anchoredPosition = new Vector2(0f, 215f);      // the canister marker sits just under it
         Outline o = hint.gameObject.AddComponent<Outline>();
         o.effectColor = UIKit.Ink; o.effectDistance = new Vector2(3f, -3f);
         AudioClip theme = AudioManager.Track("dive_theme");
@@ -187,7 +188,8 @@ public class OceanusDescent : MonoBehaviour
             scroll = Mathf.MoveTowards(scroll, 0.5f + effort * 2.8f, 5f * Time.deltaTime);
             // The turtle stays in the upper middle: the sea moves past it instead.
             Vector2 at = Turtle.Position;
-            if (at.y < -0.6f) Turtle.transform.position = new Vector3(at.x, Mathf.MoveTowards(at.y, -0.6f, 8f * Time.deltaTime), 0f);
+            float floor = -0.6f * OceanusStage.WorldScale;
+            if (at.y < floor) Turtle.transform.position = new Vector3(at.x, Mathf.MoveTowards(at.y, floor, 8f * Time.deltaTime), 0f);
             gloom = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.35f, 0.95f, Progress));
             glowing = gloom;
             // The music goes down with you.
@@ -200,6 +202,8 @@ public class OceanusDescent : MonoBehaviour
                 if (rumble != null && AudioManager.Instance != null) AudioManager.Instance.PlaySfx(rumble, 0.5f);
             }
             Color c = hint.color; c.a = Mathf.Clamp01((0.55f - Progress) * 6f); hint.color = c;
+            // Her music comes in as the screen goes dark, well before she appears (it used to start in silence).
+            if (!talkMusic && Progress > 0.74f) StartTalkMusic(3.5f);
             yield return null;
         }
 
@@ -207,7 +211,7 @@ public class OceanusDescent : MonoBehaviour
         Destroy(hintCanvas.gameObject);
         yield return Bars(true);
         Turtle.autoTarget = Vector2.zero;
-        Coroutine closer = StartCoroutine(Zoom(talkZoom, talkCentre, closeInSeconds));
+        Coroutine closer = StartCoroutine(Zoom(talkZoom * OceanusStage.WorldScale, talkCentre * OceanusStage.WorldScale, closeInSeconds));
         for (float t = 0f; t < 6f && Vector2.Distance(Turtle.Position, Vector2.zero) > 0.12f; t += Time.deltaTime)
         {
             scroll = Mathf.MoveTowards(scroll, 0f, 1.5f * Time.deltaTime);
@@ -224,12 +228,20 @@ public class OceanusDescent : MonoBehaviour
     // k: 0 to 1 over her emergence.
     public void Lift(float k)
     {
-        AudioManager.SetMusicDepth(Mathf.Lerp(1f, 0.7f, k));      // it opens up a little as she appears
+        AudioManager.SetMusicDepth(Mathf.Lerp(1f, 0.55f, Mathf.SmoothStep(0f, 1f, k)));   // it opens up as she appears
         gloom = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.05f, 0.75f, k));
         glowing = Mathf.Max(gloom, 1f - k);
         // The open water gives way to her as the dark goes.
         float fade = 1f - Mathf.Clamp01(k * 2.5f);
         foreach (Drift d in drifts) if (d.r != null) d.alpha = Mathf.Min(d.alpha, d.wall ? fade : fade * 0.5f);
+    }
+
+    bool talkMusic;
+    void StartTalkMusic(float fade)
+    {
+        talkMusic = true;
+        AudioClip words = AudioManager.Track("oceanus_talk");
+        if (words != null) AudioManager.FadeMusicTo(words, Mathf.Min(fade, 2f), 1.2f);
     }
 
     // ------------------------------------------------------------------ 4: she speaks (seen close), then all of her
@@ -238,8 +250,7 @@ public class OceanusDescent : MonoBehaviour
         DialogueScript script = DialogueScript.Load("oceanus");
         if (script != null)
         {
-            AudioClip words = AudioManager.Track("oceanus_talk");
-            if (words != null) AudioManager.FadeMusicTo(words, 0.5f, 0.2f);
+            if (!talkMusic) StartTalkMusic(0.5f);
             DialogueUI ui = DialogueUI.Create(transform, true);
             int at = 0, guard = 0;
             while (at < script.steps.Count && guard++ < 500)
@@ -329,14 +340,15 @@ public class OceanusDescent : MonoBehaviour
     static Sprite Block() =>
         Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f), 4f);
 
-    // Dark: clear-ish round the middle, solid beyond `radius` world units; the picture spans 40 units.
+    // Dark: clear-ish round the middle, solid beyond `radius` world units; the picture spans 40 units (times
+    // the stage's scale, so it still covers the wider view with the turtle at its edge).
     // Light: a soft round glow one unit across.
     static Sprite Disc(bool dark, float radius)
     {
         const int n = 512;
         Texture2D t = new Texture2D(n, n, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
         var px = new Color32[n * n];
-        float span = dark ? 40f : 1f;
+        float span = dark ? 40f * OceanusStage.WorldScale : 1f;
         for (int y = 0; y < n; y++)
             for (int x = 0; x < n; x++)
             {

@@ -163,7 +163,7 @@ public class PlayerMovement : MonoBehaviour, IDashCooldown, INetCatchable  // NE
         cooldownMax = dashCooldown;
         comboReady = false;
         dashCount++;
-        AudioManager.PlayDash();
+        AudioManager.PlayFishDash();
         Dashed?.Invoke();
     }
 
@@ -252,7 +252,7 @@ public class PlayerMovement : MonoBehaviour, IDashCooldown, INetCatchable  // NE
             dashBufferTimer = 0f;
             comboReady = doubleDash;      // a second dash is allowed for a short moment
             comboTimer = doubleDashWindow;
-            AudioManager.PlayDash();
+            AudioManager.PlayFishDash();
             Dashed?.Invoke();
         }
         else if (dashWanted && comboReady)
@@ -266,7 +266,7 @@ public class PlayerMovement : MonoBehaviour, IDashCooldown, INetCatchable  // NE
             dashBufferTimer = 0f;
             comboReady = false;
             dashCount++;
-            AudioManager.PlayDash();
+            AudioManager.PlayFishDash();
             Dashed?.Invoke();
         }
 

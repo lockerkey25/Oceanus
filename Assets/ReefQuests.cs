@@ -82,14 +82,49 @@ public class ReefQuests : MonoBehaviour
         diamond.localRotation = Quaternion.Euler(0f, 0f, 45f);
         Image face = UIKit.Image("Face", diamond, Mint);
         UIKit.Stretch(face.rectTransform, 5f);
+        // A little coral on it (the trapped-fish pointer wears a fish), turned back upright.
+        Image glyph = UIKit.Image("Coral", face.rectTransform, Color.white);
+        glyph.sprite = CoralIcon();
+        glyph.preserveAspect = true;
+        UIKit.Center(glyph.rectTransform, new Vector2(17f, 17f), Vector2.zero);
+        glyph.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -45f);
         Image arrow = UIKit.Image("Pointer", marker, Mint);
         pointer = arrow.rectTransform;
-        pointer.sizeDelta = new Vector2(10f, 22f);
+        pointer.sizeDelta = new Vector2(5f, 22f);     // a thin line
         words = UIKit.Text("Words", marker, "", 18, Color.white);
         UIKit.Center(words.rectTransform, new Vector2(520f, 30f), new Vector2(0f, 44f));
         Outline o = words.gameObject.AddComponent<Outline>();
         o.effectColor = UIKit.Ink;
         o.effectDistance = new Vector2(2f, -2f);
+    }
+
+    static readonly string[] CoralPixels =
+    {
+        "k...k...k..",
+        "ok..ok.ok..",
+        "ok.kok.ko..",
+        ".okokk.ok..",
+        "..kook.ok..",
+        "...kkokok..",
+        "....kook...",
+        "....kook...",
+        "..kkkookkk.",
+    };
+
+    public static Sprite CoralIconSprite() => CoralIcon();
+
+    static Sprite CoralIcon()
+    {
+        int w = CoralPixels[0].Length, h = CoralPixels.Length;
+        Texture2D t = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                char c = CoralPixels[y][x];
+                t.SetPixel(x, h - 1 - y, c == 'k' ? new Color32(32, 34, 189, 255) : c == 'o' ? new Color32(236, 92, 96, 255) : new Color32(0, 0, 0, 0));
+            }
+        t.Apply();
+        return Sprite.Create(t, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 100f);
     }
 
     static bool AlreadyDone(Goal g) =>
@@ -119,6 +154,7 @@ public class ReefQuests : MonoBehaviour
     }
 
     // Where the current goal is. False if there's nowhere to point.
+    Vector2 centre;                                           // the middle of the thing the marker is about
     bool Where(Goal g, out Vector2 spot, out float lift)
     {
         Vector2 from = fish.transform.position;
@@ -130,12 +166,14 @@ public class ReefQuests : MonoBehaviour
             if (n.Length < 2 || !float.TryParse(n[0], NumberStyles.Float, CultureInfo.InvariantCulture, out float x) ||
                 !float.TryParse(n[1], NumberStyles.Float, CultureInfo.InvariantCulture, out float y)) return false;
             spot = new Vector2(x, y);
+            centre = spot;
             return true;
         }
         if (guide == null) guide = FindAnyObjectByType<ReefCoralGuide>();
         if (guide == null) return false;
         if (!guide.Nearest(g.what == "hide" ? "seafan" : g.arg, from, out spot, out Vector2 size)) return false;
         lift = size.y * 0.5f + 1.15f;                       // above the coral's F bubble
+        centre = spot;
         return true;
     }
 
@@ -178,7 +216,16 @@ public class ReefQuests : MonoBehaviour
         marker.anchoredPosition = Vector2.Lerp(marker.anchoredPosition, local, 1f - Mathf.Exp(-14f * Time.unscaledDeltaTime));
         words.rectTransform.anchoredPosition = new Vector2(0f, aim.y > 0.3f ? -44f : 44f);     // under it when it points up
         float bob = Mathf.Sin(Time.unscaledTime * 4f) * 4f;
-        pointer.anchoredPosition = aim * (40f + bob);
+        float len = 22f;
+        if (onScreen)
+        {
+            // Straight at the middle of the thing: a thin line from the diamond that reaches toward its centre.
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(canvas, cam.WorldToScreenPoint(new Vector3(centre.x, centre.y, 0f)), null, out Vector2 target);
+            Vector2 toward = target - local;
+            if (toward.magnitude > 30f) { aim = toward.normalized; len = Mathf.Clamp(toward.magnitude - 44f, 18f, 150f); }
+        }
+        pointer.sizeDelta = new Vector2(5f, len);
+        pointer.anchoredPosition = aim * (26f + len * 0.5f + bob * 0.5f);
         pointer.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(aim.y, aim.x) * Mathf.Rad2Deg - 90f);
     }
 }

@@ -46,8 +46,14 @@ public class MenuSelector : MonoBehaviour
     private float shownAt;
     private Vector2 lastMouse;
 
+    bool rounded;
     void OnEnable()
     {
+        if (!rounded && options != null && fills != null)
+        {
+            rounded = true;
+            for (int i = 0; i < options.Length && i < fills.Length; i++) UIKit.RoundButton(options[i], fills[i]);
+        }
         shownAt = Time.unscaledTime;
         if (Mouse.current != null) lastMouse = Mouse.current.position.ReadValue();
         Select(selected, true);

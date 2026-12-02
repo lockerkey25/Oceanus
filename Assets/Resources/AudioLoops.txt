@@ -5,26 +5,31 @@
 # (or delete it). The long decimals matter: the two copies line up to the sample.
 # "from=4" = the first play begins 4 seconds in.
 # "gain=0.5" = plays at half its recorded loudness (the Options volume applies on top). The music is set so
-# that even at volume 10 it sits well under the sound effects; the tracks come out about equally loud.
+# that at volume 10 it sits under the sound effects; the tracks come out about equally loud. (Raised 2026-12-01: the
+# user found them a bit quiet. A gain can't go over 1, so the quietest tracks are already at their loudest.)
 #
 # name              start    end       fade  curve
 
 # Main menu, shark chase, bird stage (the last two ended in 8 seconds of silence).
-menu_theme          47.50    201.10    0.20   gain=0.45
-chase_theme         11.00    102.110181 0.25  gain=0.25
-bird_theme          18.00    123.36585  1.00  gain=0.7
+menu_theme          47.50    201.10    0.20   gain=1
+chase_theme         11.00    102.110181 0.25  gain=0.58
+bird_theme          18.00    123.36585  1.00  gain=1
 
 # Whale and dive (placeholders). Loop points found where the track repeats itself.
-whale_theme          2.00     62.928231 0.25  gain=0.32
-whale_ending_good   11.00     86.287551 0.25  gain=0.4
-whale_ending_bad     0.05    103.38    0.05   gain=0.75
-dive_theme           3.00     91.036259 0.25  gain=0.9
+whale_theme          2.00     62.928231 0.25  gain=0.93
+whale_ending_good   11.00     86.287551 0.25  gain=0.92
+whale_ending_bad     0.05    103.38    0.05   gain=1
+dive_theme           3.00     91.036259 0.25  gain=1
 
 # The underwater ambience on the music channel (it ended in 2 seconds of silence).
-underwater_background_ambience  1.50  46.80  1.50  even  gain=0.9
+underwater_background_ambience  1.50  46.80  1.50  even  gain=1
 
 # The talk with Oceanus (placeholder). It creeps in from silence, so it begins 7 seconds in.
-oceanus_talk         7.00    313.00    2.50  even  from=7  gain=0.75
+oceanus_talk         7.00    313.00    2.50  even  from=7  gain=1
+
+# Oceanus's fight (her OST, a 15 minute video's audio cut to its first 109 s). It starts at full strength; it repeats
+# every 99.995 s from 5 s on, so it goes round from 6 s in.
+oceanus_fight        6.00    105.995215 0.25  gain=1
 
 # Bird stage sounds.
 ocean_waves          1.50    131.40    1.50  even

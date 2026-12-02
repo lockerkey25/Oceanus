@@ -61,7 +61,9 @@ public class HungerIndicator : MonoBehaviour
     public bool showTutorialCard = true;
     public string cardTitle = "HUNGER";
     [TextArea] public string cardBody = "Eat food to refill it.\nWhen it empties, you lose HP.";
-    private static bool taught;             // once per play session
+    // The panel the bubbles sit in (other HUD pieces stack under it).
+    public RectTransform Panel => root;
+    private static bool taught => Tutorials.Seen("hunger");     // once, ever
     private GameObject cardRoot;
     private float cardOpenedAt, savedScale = 1f;
 
@@ -71,7 +73,6 @@ public class HungerIndicator : MonoBehaviour
         SceneManager.sceneLoaded -= OnSceneLoaded;
         SceneManager.sceneLoaded += OnSceneLoaded;
         bone = bubble = leaf = null;
-        taught = false;
     }
 
     static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
@@ -261,7 +262,7 @@ public class HungerIndicator : MonoBehaviour
     // Pauses the game once, dims everything except the bar, and explains it in two short lines.
     void OpenCard()
     {
-        taught = true;
+        Tutorials.Mark("hunger");
         savedScale = Time.timeScale;
         Time.timeScale = 0f;
         cardOpenedAt = Time.unscaledTime;

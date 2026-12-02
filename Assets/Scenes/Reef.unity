@@ -6873,7 +6873,7 @@ MonoBehaviour:
   showMicroplasticCard: 1
   microplasticTitle: MICROPLASTICS!
   microplasticBody: Decreases HP.
-  flashColor: {r: 1, g: 0.1, b: 0.1, a: 1}
+  flashColor: {r: 0.93, g: 0.3, b: 0.45, a: 1}
   flashRate: 1.2
   dim: 0.7
   cardOpacity: 0.55
@@ -17592,7 +17592,7 @@ MonoBehaviour:
   player: {fileID: 2059976634}
   showCircles: 1
   showDistance: 2
-  circleColor: {r: 1, g: 0.35, b: 0.3, a: 1}
+  circleColor: {r: 0.93, g: 0.3, b: 0.45, a: 1}
   circleOpacity: 0.3
   chasingOpacity: 0.5
   circleScale: 0.6
@@ -18852,7 +18852,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ReefNets
   autoPlace: 1
-  count: 7
+  count: 12
   spots: []
   minSpacing: 6
   keepClearRadius: 8
@@ -18874,7 +18874,7 @@ MonoBehaviour:
   - Bird/npcfish2
   - Bird/npcfish3
   fishHeight: 0.3
-  fishFaceRight: 1
+  fishFaceRight: 0
   inEndless: 1
 --- !u!4 &1778309539
 Transform:
@@ -21474,8 +21474,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::DashCooldownBar
   addDashSprite: 1
-  size: {x: 0.5, y: 0.06}
-  gapBelow: 0
+  size: {x: 0.64, y: 0.1}
+  gapBelow: 0.04
   backColor: {r: 0.03, g: 0.08, b: 0.17, a: 0.85}
   fillColor: {r: 0.3, g: 0.7, b: 1, a: 1}
   flashColor: {r: 1, g: 1, b: 1, a: 1}

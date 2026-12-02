@@ -118,7 +118,7 @@ public class CanisterMenu : MonoBehaviour
 
     [Header("Dramatic light (applied to Depth FX when the menu starts)")]
     public bool dramaticLight = true;
-    [Range(0f, 2f)] public float rayStrength = 0.7f;
+    [Range(0f, 2f)] public float rayStrength = 0.5f;
     [Range(0f, 1.5f)] public float sceneLight = 0.85f;
     [Range(0f, 4f)] public float spotStrength = 1.6f;
     public Vector2 lightSource = new Vector2(0.42f, 1.25f);

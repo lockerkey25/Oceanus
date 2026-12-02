@@ -15,7 +15,7 @@ public class ItemOutlines : MonoBehaviour
 {
     [Header("Look")]
     public Color foodColor = new Color(0.35f, 1f, 0.45f, 1f);
-    public Color trashColor = new Color(1f, 0.1f, 0.08f, 1f);
+    public Color trashColor = UIKit.Danger;
     [Tooltip("Opacity of the outline (lower = fainter).")]
     [Range(0f, 1f)] public float opacity = 0.7f;
     [Tooltip("How much the opacity breathes (0 = steady).")]
@@ -98,6 +98,7 @@ public class ItemOutlines : MonoBehaviour
             nextScan = now + scanInterval;
             Scan(foodTag, foodColor);
             Scan(trashTag, trashColor);
+            ScanHarmful();
         }
 
         // One screen pixel in world units (changes when the camera zooms in or out).
@@ -131,6 +132,20 @@ public class ItemOutlines : MonoBehaviour
                 c.color = new Color(o.color.r, o.color.g, o.color.b, a);
             }
         }
+    }
+
+    // Predators and nets can hurt you too, so they wear the same red as trash.
+    void ScanHarmful()
+    {
+        foreach (Pred p in FindObjectsByType<Pred>(FindObjectsSortMode.None)) AddOutline(p.GetComponentInChildren<SpriteRenderer>(), trashColor);
+        foreach (ChaseShark s in FindObjectsByType<ChaseShark>(FindObjectsSortMode.None)) AddOutline(s.body, trashColor);
+    }
+
+    void AddOutline(SpriteRenderer sr, Color color)
+    {
+        if (sr == null || sr.sprite == null || done.Contains(sr.gameObject)) return;
+        done.Add(sr.gameObject);
+        items.Add(Make(sr.transform, sr, color));
     }
 
     void Scan(string tag, Color color)

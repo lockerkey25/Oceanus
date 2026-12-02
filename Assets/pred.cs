@@ -367,6 +367,7 @@ public class Pred : MonoBehaviour
 
     bool IsHiddenByShelter(Transform prey)
     {
+        if (ShelterZones.Contains(prey.position)) return true;      // inside a coral (painted ones have no collider)
         // Check everything between the predator and the prey
         RaycastHit2D[] hits = Physics2D.LinecastAll(transform.position, prey.position);
 

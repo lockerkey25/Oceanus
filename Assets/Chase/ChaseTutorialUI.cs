@@ -193,6 +193,10 @@ public class ChaseTutorialUI : MonoBehaviour
 
     public void ShowDistance(bool show) => distanceTarget = show ? 1f : 0f;
     public void SetDistance(float meters) { if (distance != null) distance.text = Mathf.FloorToInt(meters) + " m"; }
+    // A quick pop of the distance counter (every 100 m, a new best), tinted gold for a moment.
+    private float distancePop;
+    private Color distanceBaseColor = Color.clear;
+    public void PulseDistance() => distancePop = 1f;
 
     // cardY: where the card sits, in reference pixels from the screen center (up is positive).
     public void ShowPrompt(Prompt kind, float cardY = 20f)
@@ -427,6 +431,11 @@ public class ChaseTutorialUI : MonoBehaviour
         if (distance != null)
         {
             distanceAlpha = Mathf.MoveTowards(distanceAlpha, distanceTarget, 2f * dt);
+            if (distanceBaseColor == Color.clear) distanceBaseColor = distance.color;
+            distancePop = Mathf.MoveTowards(distancePop, 0f, 2.5f * dt);
+            Color dc = Color.Lerp(distanceBaseColor, ComboMeter.Gold, distancePop);
+            distance.color = dc;
+            distance.rectTransform.localScale = Vector3.one * (1f + 0.4f * distancePop * distancePop);
             SetAlpha(distance, distanceAlpha);
         }
     }

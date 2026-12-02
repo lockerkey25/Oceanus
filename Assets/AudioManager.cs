@@ -36,7 +36,7 @@ public class AudioManager : MonoBehaviour
     public AudioClip select;
 
     [Header("Defaults")]
-    [Range(0f, 1f)] public float defaultMusicVolume = 0.6f;
+    [Range(0f, 1f)] public float defaultMusicVolume = 0.8f;
     [Range(0f, 1f)] public float defaultSfxVolume = 1f;
 
     [Tooltip("How many sound effects can overlap at once.")]
@@ -102,7 +102,7 @@ public class AudioManager : MonoBehaviour
         musicSource = LoopingSource.Create("Music", transform, musicGroup);
 
         // A small pool of one-shot sources so overlapping effects don't cut each other off.
-        int voices = Mathf.Max(1, sfxVoices);
+        int voices = Mathf.Max(10, sfxVoices);   // at least 10: combo dings, hits and dashes overlap
         sfxSources = new AudioSource[voices];
         for (int i = 0; i < voices; i++)
         {
@@ -292,7 +292,9 @@ public class AudioManager : MonoBehaviour
         Instance.musicSource.pitch = Mathf.Lerp(1f, DeepPitch, d);
         Instance.musicSource.Muffle(d <= 0f ? 22000f : Mathf.Exp(Mathf.Lerp(Mathf.Log(14000f), Mathf.Log(DeepCutoff), d)));
     }
-    public static float DeepPitch = 0.93f, DeepCutoff = 1100f;
+    // (DeepCutoff was 1100 Hz: by the bottom of the dive the music was muffled to a rumble and sounded like it
+    // had faded out before Oceanus appeared. At 2600 Hz it is clearly underwater but still there.)
+    public static float DeepPitch = 0.93f, DeepCutoff = 2600f;
 
     // Turns the music down for a moment (a whale calling). 1 = normal; eases there.
     private float duckTarget = 1f;
@@ -365,6 +367,20 @@ public class AudioManager : MonoBehaviour
     {
         if (Instance == null) return;
         if (!Sfx("dash", 1f, 0.1f)) Instance.PlaySfx(Instance.dash);   // (the file itself was also made louder)
+    }
+
+    // The player fish's dash (Reef and shark chase): SFX/fish_dash.wav, an underwater whoosh with bubbles
+    // (made by Tools/make_fish_dash.py). Played at full volume so the feedback is clear. Falls back to PlayDash.
+    static int lastDashPick;
+    public static void PlayFishDash()
+    {
+        if (Instance == null) return;
+        // Three underwater whooshes from the ocean pack (Tools/import_ocean_sfx.py), never the same one twice in a row.
+        int pick = Random.Range(1, 4);
+        if (pick == lastDashPick) pick = pick % 3 + 1;
+        lastDashPick = pick;
+        if (Sfx("fish_dash_" + pick, 1f, 0.05f, 0.04f)) return;
+        if (!Sfx("fish_dash", 1f, 0.07f, 0.04f)) PlayDash();
     }
 
     public static void PlayDied()
@@ -449,6 +465,24 @@ public class AudioManager : MonoBehaviour
 
         float pitch = 1f + Random.Range(-pitchJitter, pitchJitter);
         Instance.PlaySfx(clip, volume, pitch);
+        return true;
+    }
+
+    // Like Sfx, but at an exact pitch (1 = as recorded). Combos use it to step up a scale with each hit.
+    public static bool SfxPitched(string name, float volume, float pitch, float minGap = 0.02f)
+    {
+        if (Instance == null || string.IsNullOrEmpty(name)) return false;
+        if (!bank.TryGetValue(name, out AudioClip clip))
+        {
+            clip = Resources.Load<AudioClip>("SFX/" + name);
+            bank[name] = clip;
+        }
+        if (clip == null) return false;
+        float now = Time.unscaledTime;
+        string key = name + "@pitched";
+        if (lastPlayed.TryGetValue(key, out float last) && now >= last && now - last < minGap) return true;
+        lastPlayed[key] = now;
+        Instance.PlaySfx(clip, volume, Mathf.Clamp(pitch, 0.3f, 3f));
         return true;
     }
 

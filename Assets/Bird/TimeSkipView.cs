@@ -1,31 +1,32 @@
 using UnityEngine;
 using UnityEngine.UI;
 
-// The picture of one of the bird stage's time swipes: a wave of water sweeps round the screen like a
-// clock's hand, leaving night behind it, and then a second one brings the morning, while a plate in the
-// sky counts the distance down and the oil up. The wave is pixel water: a foam edge that laps, bands of
-// blue behind it, spray ahead and bubbles trailing. Everything is drawn in code, under the cinematic
-// bars. BirdStage makes it, drives it and removes it.
+// The picture of one of the bird stage's time swipes: a clock. Its hands spin through a day, noon to noon,
+// stopping at midnight, while the sky behind it goes dark (a dither of night over the day, stars and a moon)
+// and light again, and a plate in the sky counts the distance down and the oil up. Everything is drawn in
+// code, under the cinematic bars. BirdStage makes it, drives it and removes it.
 public class TimeSkipView : MonoBehaviour
 {
-    const int W = 384, H = 216;               // the water is drawn this small: 5 screen pixels each
+    const int W = 384, H = 216;               // the sky is drawn this small: 5 screen pixels each
+    const int Clock = 72;                     // and the clock: 5 screen pixels each too
     const int Order = 240;                    // just under the cutscene bars (250)
-    const float Turn = Mathf.PI * 2f;
 
-    static readonly Color32 Foam = new Color32(236, 250, 255, 255);
-    static readonly Color32 Light = new Color32(132, 210, 248, 245);
-    static readonly Color32 Middle = new Color32(58, 128, 226, 232);
-    static readonly Color32 Low = new Color32(34, 60, 190, 222);
+    static readonly Color32 Ink = new Color32(32, 34, 189, 255);
+    static readonly Color32 Brass = new Color32(226, 168, 78, 255);
+    static readonly Color32 BrassDark = new Color32(170, 112, 52, 255);
+    static readonly Color32 Face = new Color32(252, 246, 224, 255);
     static readonly Color32 Clear = new Color32(0, 0, 0, 0);
 
-    Texture2D picture;
-    Color32[] px, night;
-    float[] angle, radius;                    // of every pixel, from the middle: clockwise from straight up
-    const int Rings = 224;                    // a little more than the furthest pixel's distance
-    readonly float[] lapAt = new float[Rings], swellAt = new float[Rings];     // the waves, by that distance
+    Texture2D picture, dial;
+    Color32[] px, night, dialPx;
+    float[] threshold;                         // an 8 x 8 dither, per pixel
+    RawImage dialView, sheet;
     Image oilFill;
     Text metres, oil;
     CanvasGroup plate;
+    float shownNight = -1f;
+    [Tooltip("The plate with the distance and the oil share. Off for the whale's journey.")]
+    public bool showPlate = true;
 
     public static TimeSkipView Create(Transform parent)
     {
@@ -42,20 +43,23 @@ public class TimeSkipView : MonoBehaviour
 
         picture = new Texture2D(W, H, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
         px = new Color32[W * H];
-        angle = new float[W * H];
-        radius = new float[W * H];
-        for (int y = 0; y < H; y++)
-            for (int x = 0; x < W; x++)
-            {
-                float dx = x + 0.5f - W * 0.5f, dy = y + 0.5f - H * 0.5f;
-                angle[y * W + x] = Mathf.Repeat(Mathf.Atan2(dx, dy), Turn);
-                radius[y * W + x] = Mathf.Sqrt(dx * dx + dy * dy);
-            }
         night = Night();
-        RawImage sheet = UIKit.Rect("Water", canvas.transform).gameObject.AddComponent<RawImage>();
+        threshold = new float[W * H];
+        var bayer = new[] { 0, 32, 8, 40, 2, 34, 10, 42, 48, 16, 56, 24, 50, 18, 58, 26, 12, 44, 4, 36, 14, 46, 6, 38, 60, 28, 52, 20, 62, 30, 54, 22,
+                            3, 35, 11, 43, 1, 33, 9, 41, 51, 19, 59, 27, 49, 17, 57, 25, 15, 47, 7, 39, 13, 45, 5, 37, 63, 31, 55, 23, 61, 29, 53, 21 };
+        for (int y = 0; y < H; y++)
+            for (int x = 0; x < W; x++) threshold[y * W + x] = (bayer[(y & 7) * 8 + (x & 7)] + 0.5f) / 64f;
+        sheet = UIKit.Rect("Sky", canvas.transform).gameObject.AddComponent<RawImage>();
         sheet.raycastTarget = false;
         sheet.texture = picture;
         UIKit.Stretch(sheet.rectTransform);
+
+        dial = new Texture2D(Clock, Clock, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+        dialPx = new Color32[Clock * Clock];
+        dialView = UIKit.Rect("Clock", canvas.transform).gameObject.AddComponent<RawImage>();
+        dialView.raycastTarget = false;
+        dialView.texture = dial;
+        UIKit.Center(dialView.rectTransform, new Vector2(Clock * 5f, Clock * 5f), new Vector2(0f, -30f));
 
         RectTransform root = UIKit.Rect("Plate", canvas.transform);
         UIKit.Center(root, new Vector2(520f, 190f), new Vector2(0f, 250f));     // in the sky, clear of the bird
@@ -90,83 +94,105 @@ public class TimeSkipView : MonoBehaviour
     }
 
     // days: how many have gone by (the fraction is the time of this one: the first half brings the night,
-    // the second the morning). fade: 0..1, for the plate.
+    // the second the morning). fade: 0..1, for the clock and the plate.
     public void Show(float days, float fade, string distance, float oilShare)
     {
         float day = Mathf.Repeat(days, 1f);
-        bool falling = day < 0.5f;
-        float sweep = Mathf.SmoothStep(0f, 1f, falling ? day * 2f : day * 2f - 1f);
-        Water(sweep, falling, Time.time);
+        // How dark the sky is: it falls with the evening, holds through the night, lifts at dawn.
+        float dark = day <= 0.5f ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.02f, 0.46f, day))
+                                 : 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.54f, 0.98f, day));
+        Sky(dark);
+        Dial(day, dark, fade);
 
-        plate.alpha = fade;
+        plate.alpha = showPlate ? fade : 0f;
         metres.text = distance;
         oilFill.rectTransform.anchorMax = new Vector2(Mathf.Clamp01(oilShare), 1f);
         oil.text = Mathf.RoundToInt(oilShare * 100f) + "%";
     }
 
-    // Night is behind the wave while it falls, ahead of it while the morning comes. The water always trails
-    // behind the way the wave travels, with spray thrown ahead.
-    void Water(float sweep, bool falling, float time)
+    // The night, laid over the day a pixel at a time (so the change is a dither, not a fade).
+    void Sky(float dark)
     {
-        float lead = sweep * Turn;
-        float moving = Mathf.Clamp01(Mathf.Sin(sweep * Mathf.PI) * 3.5f);      // the wave only shows while it travels
-        // The waves only depend on how far out a pixel is: worked out once a ring, not once a pixel.
-        for (int k = 0; k < Rings; k++)
-        {
-            // The front: two swells running out along it.
-            swellAt[k] = (Mathf.Sin(k * 0.085f - time * 9f) * 4.5f + Mathf.Sin(k * 0.23f + time * 13f) * 2f) * moving;
-            // The edge at the top of the clock, where each sweep begins, laps too.
-            lapAt[k] = (Mathf.Sin(k * 0.19f + time * 6f) * 3f + Mathf.Sin(k * 0.065f - time * 4f) * 2.5f) * Mathf.Min(1f, k / 24f) * moving;
-        }
-        for (int i = 0; i < px.Length; i++)
-        {
-            float r = radius[i];
-            int ring = (int)r;
-            float a = angle[i] - lapAt[ring] / r;
-            if (a < 0f) a += Turn; else if (a >= Turn) a -= Turn;
-            float s = (lead - a) * r + swellAt[ring];          // pixels behind the front (negative: still ahead)
-            bool behind = sweep >= 0.999f || (sweep > 0.001f && s >= 0f);
-            bool dark = falling ? behind : !behind;
-            Color32 under = dark ? night[i] : Clear;
-            Color32 c = under;
-
-            if (moving > 0.01f)
-            {
-                int x = i % W, y = i / W;
-                float w = s / Mathf.Clamp(r / 40f, 0.2f, 1f);                // finer towards the hub
-                if (w > -16f && w < 30f)
-                {
-                    if (w >= 0f && w < 2.5f) c = Foam;
-                    else if (w >= 2.5f && w < 6f) c = Light;
-                    else if (w >= 6f && w < 12f) c = ((x + y) & 1) == 0 && w < 8f ? Light : Middle;
-                    else if (w >= 12f && w < 19f) c = ((x + y) & 1) == 0 && w < 14f ? Middle : Low;
-                    else if (w >= 19f)
-                    {
-                        // Breaking up, with bubbles left behind.
-                        if (((x + y) & 1) == 0 && w < 23f) c = Low;
-                        if (Bubble(x, y, time)) c = Light;
-                    }
-                    else if (w < 0f)
-                    {
-                        // Spray thrown ahead.
-                        int fleck = Hash(x / 2, y / 2 + (int)(time * 14f));
-                        if (fleck % 100 < (w > -4f ? 30 : w > -9f ? 9 : 3)) c = w > -6f ? Foam : Light;
-                    }
-                }
-                // A little water along the still edge too, on the night's side of it.
-                if (r > 6f && (falling ? behind : !behind))
-                {
-                    float d = (falling ? a : Turn - a) * r;
-                    if (d < 1.5f) c = Light;
-                    else if (d < 5f && (((x + y) & 1) == 0 || d < 3f)) c = Middle;
-                }
-                if (r <= 6f) c = r < 3f ? Light : Middle;                    // a drop where the two edges meet
-                if (moving < 1f) c = Color32.Lerp(under, c, moving);
-            }
-            px[i] = c;
-        }
+        if (Mathf.Abs(dark - shownNight) < 0.004f && shownNight >= 0f) return;
+        shownNight = dark;
+        for (int i = 0; i < px.Length; i++) px[i] = dark > threshold[i] ? night[i] : Clear;
         picture.SetPixels32(px);
         picture.Apply();
+    }
+
+    // The clock face with its hands at this time of the day (noon to noon: the hour hand goes round twice).
+    void Dial(float day, float dark, float fade)
+    {
+        System.Array.Clear(dialPx, 0, dialPx.Length);
+        const float c = Clock * 0.5f;
+        float hour = (1f + 2f * day) * 360f;                 // degrees clockwise from 12
+        float minute = hour * 4f;                             // not 12 to 1: it would be a blur
+        float second = hour * 9f;
+
+        for (int y = 0; y < Clock; y++)
+            for (int x = 0; x < Clock; x++)
+            {
+                float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(c, c));
+                if (d > 34f) continue;
+                if (d > 32.2f) dialPx[y * Clock + x] = Ink;
+                else if (d > 28.6f) dialPx[y * Clock + x] = (x + y * 2 < Clock * 1.4f && y > c - 6f) || y > c ? BrassDark : Brass;
+                else if (d > 27.4f) dialPx[y * Clock + x] = Ink;
+                else dialPx[y * Clock + x] = Color32.Lerp(Face, new Color32(190, 196, 230, 255), dark * 0.5f);
+            }
+        // The hours.
+        for (int i = 0; i < 12; i++)
+        {
+            float a = i * 30f * Mathf.Deg2Rad;
+            float from = i % 3 == 0 ? 20f : 23.5f;
+            Beam(c, a, from, 26f, i % 3 == 0 ? 2 : 1, Ink);
+        }
+        // Sun by day, moon by night, under the twelve.
+        Sprite(dark < 0.5f);
+        // Hands: hour, minute, and a thin red one that races.
+        Beam(c, hour * Mathf.Deg2Rad, 0f, 14f, 3, Ink);
+        Beam(c, minute * Mathf.Deg2Rad, 0f, 22f, 2, Ink);
+        Beam(c, second * Mathf.Deg2Rad, 0f, 25f, 1, new Color32(214, 60, 56, 255));
+        for (int y = -2; y <= 2; y++)
+            for (int x = -2; x <= 2; x++)
+                if (x * x + y * y <= 5) Put((int)c + x, (int)c + y, x * x + y * y <= 2 ? Brass : Ink);
+        dial.SetPixels32(dialPx);
+        dial.Apply();
+        dialView.color = new Color(1f, 1f, 1f, fade);
+        dialView.rectTransform.localScale = Vector3.one * (0.8f + 0.2f * fade);
+    }
+
+    void Put(int x, int y, Color32 color)
+    {
+        if (x >= 0 && x < Clock && y >= 0 && y < Clock) dialPx[y * Clock + x] = color;
+    }
+
+    // A line from `from` to `to` pixels out from the middle, at an angle clockwise from 12.
+    void Beam(float c, float angle, float from, float to, int thick, Color32 color)
+    {
+        Vector2 way = new Vector2(Mathf.Sin(angle), Mathf.Cos(angle));
+        for (float r = from; r <= to; r += 0.5f)
+            for (int t = 0; t < thick; t++)
+            {
+                float side = t - (thick - 1) * 0.5f;
+                Put(Mathf.FloorToInt(c + way.x * r + way.y * side), Mathf.FloorToInt(c + way.y * r - way.x * side), color);
+            }
+    }
+
+    // A tiny sun or crescent moon, upright, a little under the twelve.
+    void Sprite(bool sun)
+    {
+        const int cx = Clock / 2, cy = Clock / 2 + 12;
+        for (int y = -4; y <= 4; y++)
+            for (int x = -4; x <= 4; x++)
+            {
+                int d = x * x + y * y;
+                if (sun)
+                {
+                    if (d <= 6) Put(cx + x, cy + y, new Color32(255, 200, 60, 255));
+                    else if (d <= 9 && (x == 0 || y == 0 || Mathf.Abs(x) == Mathf.Abs(y))) Put(cx + x, cy + y, new Color32(255, 160, 50, 255));
+                }
+                else if (d <= 14 && (x + 2) * (x + 2) + (y - 1) * (y - 1) > 10) Put(cx + x, cy + y, new Color32(250, 232, 150, 255));
+            }
     }
 
     static int Hash(int x, int y)
@@ -220,5 +246,6 @@ public class TimeSkipView : MonoBehaviour
     void OnDestroy()
     {
         if (picture != null) Destroy(picture);
+        if (dial != null) Destroy(dial);
     }
 }

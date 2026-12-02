@@ -23,9 +23,10 @@ public class DialogueUI : MonoBehaviour
     readonly Dictionary<string, DialogueVoice> voices = new Dictionary<string, DialogueVoice>();
     float pausedAt = -10f;
 
-    class Choice { public RectTransform rt; public RawImage face; public Text label; }
+    class Choice { public RectTransform rt; public Image face; public Text label; }
     readonly List<Choice> choices = new List<Choice>();
     Texture2D choiceTex, choiceSelectedTex;
+    Sprite choiceSprite, choiceSelectedSprite;     // the same art, sliced so the choices can be short
 
     bool flat;                                  // the shorter box (Dialogue/box_flat)
     float arrowY = 55f;
@@ -93,6 +94,12 @@ public class DialogueUI : MonoBehaviour
         UIKit.Stretch(choiceRoot);
         choiceTex = Art("choice");
         choiceSelectedTex = Art("choice_selected");
+        if (choiceTex != null)
+        {
+            // 1 art pixel = Px canvas units; the 15 pixel caps at either end keep their shape however wide it is drawn
+            choiceSprite = Sprite.Create(choiceTex, new Rect(0, 0, choiceTex.width, choiceTex.height), new Vector2(0.5f, 0.5f), 100f / Px, 0, SpriteMeshType.FullRect, new Vector4(15, 5, 15, 5));
+            choiceSelectedSprite = Sprite.Create(choiceSelectedTex, new Rect(0, 0, choiceSelectedTex.width, choiceSelectedTex.height), new Vector2(0.5f, 0.5f), 100f / Px, 0, SpriteMeshType.FullRect, new Vector4(15, 5, 15, 5));
+        }
 
         popup = UIKit.Text("Karma Popup", canvas.transform, "", 34, new Color(1f, 0.86f, 0.32f, 0f));
         Outline o = popup.gameObject.AddComponent<Outline>();
@@ -189,16 +196,24 @@ public class DialogueUI : MonoBehaviour
     {
         foreach (Choice c in choices) Destroy(c.rt.gameObject);
         choices.Clear();
-        float bottom = 30f + root.sizeDelta.y + 95f;
+        // Like Genshin's: a short stack at the right of the screen, so nothing it answers is covered.
+        const float Width = 780f, Height = 92f, Gap = 22f;
+        float stack = options.Count * Height + (options.Count - 1) * Gap;
         for (int i = 0; i < options.Count; i++)
         {
-            RawImage face = Picture("Choice", choiceRoot, choiceTex);
-            Place(face.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, bottom + (options.Count - 1 - i) * 115f));
-            Text label = UIKit.Text("Label", face.rectTransform, options[i], 22, textColor, TextAnchor.MiddleCenter, true);
-            label.lineSpacing = 1.2f;
+            Image face = UIKit.Image("Choice", choiceRoot, Color.white);
+            face.sprite = choiceSprite;
+            face.type = Image.Type.Sliced;
+            RectTransform fr = face.rectTransform;
+            fr.anchorMin = fr.anchorMax = new Vector2(1f, 0.5f);
+            fr.pivot = new Vector2(1f, 0.5f);
+            fr.sizeDelta = new Vector2(Width, Height);
+            fr.anchoredPosition = new Vector2(-70f, 90f + stack * 0.5f - Height * 0.5f - i * (Height + Gap));
+            Text label = UIKit.Text("Label", fr, options[i], 21, textColor, TextAnchor.MiddleCenter, true);
+            label.lineSpacing = 1.15f;
             UIKit.Stretch(label.rectTransform);
-            label.rectTransform.offsetMin = new Vector2(75f, 4f); label.rectTransform.offsetMax = new Vector2(-75f, -4f);
-            choices.Add(new Choice { rt = face.rectTransform, face = face, label = label });
+            label.rectTransform.offsetMin = new Vector2(60f, 4f); label.rectTransform.offsetMax = new Vector2(-60f, -4f);
+            choices.Add(new Choice { rt = fr, face = face, label = label });
         }
 
         int selected = 0;
@@ -238,7 +253,7 @@ public class DialogueUI : MonoBehaviour
             for (int i = 0; i < choices.Count; i++)
             {
                 bool on = i == selected;
-                choices[i].face.texture = on ? choiceSelectedTex : choiceTex;
+                choices[i].face.sprite = on ? choiceSelectedSprite : choiceSprite;
                 choices[i].rt.localScale = Vector3.one * (on ? 1.04f : 1f);
             }
             yield return null;

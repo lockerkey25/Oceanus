@@ -35,7 +35,7 @@ public class ReefTutorial : MonoBehaviour
     [TextArea] public string netBody = "Caught? Spam SPACE to break free.\nDASH to tear through. Free trapped fish!";
 
     [Header("Look")]
-    public Color flashColor = new Color(1f, 0.1f, 0.1f, 1f);
+    public Color flashColor = UIKit.Danger;
     [Tooltip("Blinks per second.")]
     public float flashRate = 1.2f;
     [Tooltip("How dark the scene gets around the highlighted things (0 = none, 1 = black).")]
@@ -50,11 +50,9 @@ public class ReefTutorial : MonoBehaviour
     [Tooltip("Seconds after the level starts before any card can show.")]
     public float startDelay = 1.5f;
 
-    static readonly HashSet<string> shown = new HashSet<string>();
-
-    // Domain reload is off in this project, so clear the "already shown" list on every Play.
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetOnPlay() => shown.Clear();
+    // Each card shows once, ever (see Tutorials).
+    [Tooltip("A small reminder floating over the first net. Off: the player was told in the chase, and knows.")]
+    public bool showNetHint = false;
 
     private FishHealth health;
     private Camera cam;
@@ -93,24 +91,24 @@ public class ReefTutorial : MonoBehaviour
         if (cam == null) cam = Camera.main;
         if (cam == null) return;
 
-        if (showPredatorCard && !shown.Contains("predator"))
+        if (showPredatorCard && !Tutorials.Seen("reef.predator"))
         {
             List<GameObject> all = Predators();
             if (AnyOnScreen(all)) { StartCoroutine(Lesson("predator", all, predatorTitle, predatorBody)); return; }
         }
-        if (showMicroplasticCard && microplasticSprite != null && !shown.Contains("microplastic"))
+        if (showMicroplasticCard && microplasticSprite != null && !Tutorials.Seen("reef.microplastic"))
         {
             List<GameObject> all = Microplastics();
             if (AnyOnScreen(all)) { StartCoroutine(Lesson("microplastic", all, microplasticTitle, microplasticBody)); return; }
         }
         // Nets were already introduced in the shark chase: just a small floating reminder above the first net.
-        if (ChaseDirector.NetCardShown && !netHintShown && NetTrap.All.Count > 0)
+        if (showNetHint && ChaseDirector.NetCardShown && !netHintShown && NetTrap.All.Count > 0)
         {
             foreach (NetTrap n in NetTrap.All)
                 if (n != null && !n.IsTorn && OnScreen(n.transform.position)) { netHintShown = true; StartCoroutine(NetHint(n.transform)); break; }
         }
         // Nets were already introduced in the shark chase this playthrough: no second card.
-        if (showNetCard && !ChaseDirector.NetCardShown && !shown.Contains("net") && NetTrap.All.Count > 0)
+        if (showNetCard && !ChaseDirector.NetCardShown && !Tutorials.Seen("reef.net") && NetTrap.All.Count > 0)
         {
             var nets = new List<GameObject>();
             foreach (NetTrap n in NetTrap.All) if (n != null && !n.IsTorn) nets.Add(n.gameObject);
@@ -148,7 +146,7 @@ public class ReefTutorial : MonoBehaviour
     IEnumerator Lesson(string id, List<GameObject> targets, string title, string body)
     {
         busy = true;
-        shown.Add(id);
+        Tutorials.Mark("reef." + id);
         CatalogUI.CardOpened();  // the catalog toast waits until this card is gone
         player.inputEnabled = false;
         yield return SlowTo(0f, 0.3f);

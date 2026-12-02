@@ -35,8 +35,8 @@ public class TitleCardSequence : MonoBehaviour
     public float revealSeconds = 1.3f;
     public float titleDelay = 0.55f;
     public float letterStagger = 0.09f;
-    public float holdSeconds = 3.2f;
-    public float rollSeconds = 5.5f;
+    public float holdSeconds = 1.9f;    // was 3.2: playtest said it stayed on OCEANUS too long
+    public float rollSeconds = 4.6f;    // was 5.5
     [Header("Cinematic")]
     public float letterboxHeight = 130f;
     public float skipDelay = 0.8f;

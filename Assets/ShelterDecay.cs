@@ -184,7 +184,7 @@ public class ShelterDecay : MonoBehaviour
         }
         Bounds b = sr.bounds;
         Vector3 pos = new Vector3(b.center.x, b.min.y - 0.12f, 0f);
-        float h = 0.07f;
+        float h = 0.045f;
         barBack.enabled = barFill.enabled = true;
         barBack.transform.position = pos;
         barBack.transform.localScale = new Vector3(barWidth + 0.04f, h + 0.04f, 1f);

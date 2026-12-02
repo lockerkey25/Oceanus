@@ -17,6 +17,8 @@ public class CatalogEntry
     [TextArea(1, 3)] public string shortText;
     [Tooltip("The \"learn more\" explanation: 2 to 4 sentences.")]
     [TextArea(3, 8)] public string longText;
+    [Tooltip("Where the underlined \"Learn more\" goes: a reputable source that is not Wikipedia. Empty = the built-in link for this id.")]
+    public string url;
 }
 
 // All Catalog pages, as an asset the whole team can edit in the Inspector (text, icons, order).

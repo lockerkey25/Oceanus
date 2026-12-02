@@ -112,8 +112,7 @@ public static class SceneFlow
     {
         ClearEndless();
         bool playIntro = !DevSkipIntro && CanLoad(Intro);
-        ChaseDirector.ResetTutorial();  // a fresh start always gets the chase tutorial
-        BirdStage.ResetTutorial();      // ...and the bird tutorial
+        // (Tutorials are taught once, ever: see Tutorials. Starting again does not bring them back.)
         Karma.ResetRun();               // a new story starts with no karma
         Load(playIntro ? Intro : FirstLevel);
     }
@@ -125,7 +124,6 @@ public static class SceneFlow
         if (stage == Chase) { StartGame(); return; }
         ClearEndless();
         Karma.ResetRun();
-        BirdStage.ResetTutorial();
         if (stage == Game) TitleCardPending = true;   // the Reef opens with its OCEANUS title card, like after the chase
         Load(stage);
     }
@@ -193,7 +191,6 @@ public static class SceneFlow
         string stage = ContinueStage;
         if (stage == Chase) { StartGame(); return; }
         ClearEndless();
-        BirdStage.ResetTutorial();
         if (stage == Game) TitleCardPending = true;
         Load(stage);
     }
@@ -204,7 +201,6 @@ public static class SceneFlow
     public static void LoadFirstLevel()
     {
         ClearEndless();
-        ChaseDirector.ResetTutorial();
         Load(FirstLevel);
     }
     public static void LoadGame() => Load(Game);

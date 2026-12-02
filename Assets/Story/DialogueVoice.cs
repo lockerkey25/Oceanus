@@ -22,9 +22,9 @@ public class DialogueVoice
     public static readonly Dictionary<string, Style> styles = new Dictionary<string, Style>
     {
         // The whale: slow and heavy.
-        { "whale", new Style { charsPerSecond = 28f, every = 0.095f, volume = 0.5f, jitter = 0.035f, stop = 0.28f, comma = 0.14f } },
+        { "whale", new Style { charsPerSecond = 28f, every = 0.095f, volume = 1f, jitter = 0.035f, stop = 0.28f, comma = 0.14f } },
         // The main character: quick little bubbles, "blu blu blu".
-        { "mc", new Style { charsPerSecond = 34f, every = 0.075f, volume = 0.45f, jitter = 0.11f } },
+        { "mc", new Style { charsPerSecond = 34f, every = 0.075f, volume = 0.7f, jitter = 0.11f } },
     };
 
     public readonly Style style;

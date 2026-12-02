@@ -220,8 +220,13 @@ public class CanisterGoal : MonoBehaviour
             float height = birdStage ? birdPinnedHeight : whaleStage ? whalePinnedHeight : divePinnedHeight;
             pos = new Vector2(right - 40f * k, Screen.height * height);
             aim = (target - pos).normalized;
+            if (diveStage)
+            {   // on the dive it sits right under "HOLD S TO DIVE", its pointer straight down: that is the way
+                pos = new Vector2(Screen.width * 0.5f, 118f * k);
+                aim = Vector2.down;
+            }
         }
-        if (showDistance) pos.x = Mathf.Min(pos.x, Screen.width - 105f * k);   // room for the distance under it
+        if (showDistance && !diveStage) pos.x = Mathf.Min(pos.x, Screen.width - 105f * k);   // room for the distance under it
         RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, pos, null, out Vector2 local);
         marker.anchoredPosition = Vector2.Lerp(marker.anchoredPosition, local, 1f - Mathf.Exp(-14f * Time.unscaledDeltaTime));
 

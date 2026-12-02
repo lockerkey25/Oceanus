@@ -186,6 +186,7 @@ public class GameOverMenu : MonoBehaviour
             UIKit.Center(b.rectTransform, buttonSize, new Vector2(0f, firstY - spacing * i));
             Image fill = UIKit.Image("Fill", b.rectTransform, i == 0 ? selFill : Color.white);
             UIKit.Stretch(fill.rectTransform, border);
+            UIKit.Round(b); UIKit.Round(fill);
             Text arrow = UIKit.Text("Arrow", b.rectTransform, ">", 32, Color.black, TextAnchor.MiddleLeft);
             arrow.font = font; UIKit.Stretch(arrow.rectTransform); arrow.rectTransform.offsetMin = new Vector2(30f, 0f);
             arrow.enabled = i == 0;

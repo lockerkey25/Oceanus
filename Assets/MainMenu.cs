@@ -65,6 +65,10 @@ public class MainMenu : MonoBehaviour
         if (catalogMenu == null) catalogMenu = new GameObject("Catalog Menu").AddComponent<CatalogMenu>();
         if (stageMenu == null) { stageMenu = new GameObject("Stage Select").AddComponent<EndlessMenu>(); stageMenu.storyMode = true; }
         EnsureStoryOptions();
+
+        // The same textured shafts as the stages, tinted blue (DepthFX.raysColor), not a thin white wash.
+        DepthFX fx = FindAnyObjectByType<DepthFX>(FindObjectsInactive.Include);
+        if (fx != null && !fx.raysFan) { fx.godRays = true; fx.raysIntensity = Mathf.Max(fx.raysIntensity, 0.4f); fx.raysDepthFade = 0f; }
     }
 
     // START GAME -> CONTINUE (+ caption), and a STAGE SELECT button copied from it right below (the

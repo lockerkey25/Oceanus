@@ -20,7 +20,7 @@ public static class PlayerBumps
         if (!fresh && !(dashing && now - lastSound > 0.6f)) return;
         if (-Vector2.Dot(velocity, normal.normalized) < HitSpeed || now - lastSound < 0.35f) return;
         lastSound = now;
-        if (dashing) AudioManager.Sfx("bump_dash", 0.85f, 0.06f, 0.3f);
-        else AudioManager.Sfx("bump_tick", 0.55f, 0.08f, 0.3f);
+        if (dashing) { AudioManager.Sfx("bump_dash", 1f, 0.06f, 0.3f); GameFeel.Shake(0.06f, 0.15f); }
+        else AudioManager.Sfx("bump_tick", 0.8f, 0.08f, 0.3f);
     }
 }

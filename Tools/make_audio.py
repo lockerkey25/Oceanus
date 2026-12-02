@@ -40,6 +40,12 @@ def normalise(m, db):
     return m * (10 ** (db / 20) / np.abs(m).max())
 
 
+def punch(m, drive=2.2, peak_db=-1.0):
+    """Soft saturation, then peak at peak_db: a short blip sounds a good deal louder at the same peak."""
+    m = np.tanh(m * drive)
+    return m * (10 ** (peak_db / 20) / np.abs(m).max())
+
+
 def fade(m, rate, fade_in, fade_out):
     m = m.copy()
     a, b = int(fade_in * rate), int(fade_out * rate)
@@ -64,7 +70,7 @@ for s in range(int(.12 * rate), len(mono) - length - int(.02 * rate), int(.002 *
         best = (score, s)
 start = best[1]
 print(f'whale slice taken at {start / rate:.3f}s')
-save('Voice', 'whale_0', normalise(fade(mono[start:start + length], rate, 0.004, 0.024), -3), rate)
+save('Voice', 'whale_0', punch(fade(mono[start:start + length], rate, 0.004, 0.024)), rate)
 
 
 # ---------------------------------------------------------------- MC: "blu", a bubble's rising ring
@@ -75,7 +81,7 @@ def blu(f0, rise, seconds=0.075):
     env = (1 - np.exp(-t / 0.0045)) * np.exp(-np.maximum(t - 0.016, 0) / 0.022)
     env *= 1 - 0.28 * np.exp(-((t - 0.017) / 0.005) ** 2)       # the flutter of the "l"
     thump = np.sin(2 * np.pi * 140 * t) * np.exp(-t / 0.007) * 0.5   # the "b"
-    return normalise(fade(tone * env + thump, rate, 0.002, 0.018), -4)
+    return punch(fade(tone * env + thump, rate, 0.002, 0.018), drive=1.8)
 
 
 for i, (f0, rise) in enumerate([(330, 0.85), (385, 0.7), (292, 1.0)]):

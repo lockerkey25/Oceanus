@@ -26,6 +26,8 @@ public class ChaseShark : MonoBehaviour
         public float surgeTime;       // 0 = the default Surge Time
         public float extraTelegraph;  // extra warning time for this lunge (tutorial warm-up)
         public float aimLag;          // 0 = normal; higher = slower to line up with the fish (tutorial warm-up)
+        public bool useStopX;         // the jaws stop at this world X instead of at the fish (the snap at the coral)
+        public float stopX;
 
         public static LungeOptions Default => new LungeOptions { overshoot = float.NaN };
     }
@@ -96,7 +98,7 @@ public class ChaseShark : MonoBehaviour
     [Header("Lunge Line (shown only while it winds up)")]
     [Tooltip("Thin line showing the height and how far the coming lunge reaches.")]
     public bool showLungeLine = true;
-    public Color lungeLineColor = new Color(1f, 0.15f, 0.1f, 0.8f);
+    public Color lungeLineColor = new Color(UIKit.Danger.r, UIKit.Danger.g, UIKit.Danger.b, 0.9f);
     public float lungeLineThickness = 0.04f;
     [Tooltip("Length of each dash and the gap between them, in world units.")]
     public float lungeDash = 0.22f;
@@ -267,9 +269,10 @@ public class ChaseShark : MonoBehaviour
     public bool smashesThings = true;
     [Tooltip("Half the height of the part of it that breaks things (world units).")]
     public float smashHalfHeight = 0.7f;
-    [Tooltip("The sound of something breaking (a name in Resources/SFX).")]
-    public string smashSound = "net_shark_break";
-    [Range(0f, 1f)] public float smashVolume = 0.7f;
+    [Tooltip("The sound of something small breaking (trash, seaweed; a name in Resources/SFX). Kept quiet on purpose:\n" +
+             "the big crash is for nets (NetTrap plays it when the shark rips one).")]
+    public string smashSound = "coral_break";
+    [Range(0f, 1f)] public float smashVolume = 0.45f;
 
     void SmashThings()
     {
@@ -279,7 +282,8 @@ public class ChaseShark : MonoBehaviour
         if (mouth.x < left) return;                        // not on screen yet
         Rect body = Rect.MinMaxRect(left, mouth.y - smashHalfHeight, mouth.x + 0.15f, mouth.y + smashHalfHeight);
         if (level.Smash(body, mouth) == 0) return;
-        AudioManager.Sfx(smashSound, smashVolume, 0.08f, 0.18f);
+        // trash, seaweed and sand break with the ocean pack's break sounds (smash_1..3), else the old one
+        if (!AudioManager.Sfx("smash_" + UnityEngine.Random.Range(1, 4), smashVolume, 0.06f, 0.18f)) AudioManager.Sfx(smashSound, smashVolume, 0.08f, 0.18f);
         if (mode == Mode.Cruise && !mouthOpen) Chomp(0.15f);
     }
 
@@ -331,6 +335,7 @@ public class ChaseShark : MonoBehaviour
     // Where the lunge would reach if it were aimed at the fish right now.
     float LungeReachNow()
     {
+        if (lunge.useStopX) return Mathf.Max(lunge.stopX - chaseCamera.Left, cruiseReach + 0.8f);
         float fishReach = player.transform.position.x - chaseCamera.Left;
         if (aimAtFish && float.IsNaN(lunge.overshoot)) return fishReach;
         float over = float.IsNaN(lunge.overshoot) ? overshoot : lunge.overshoot;
@@ -356,6 +361,18 @@ public class ChaseShark : MonoBehaviour
 
     static float Snap(float v, float step) => Mathf.Round(v / step) * step;
 
+    [Header("Last-moment flashes")]
+    [Tooltip("At the end of the warning the line stops its normal blinking and flashes this many times, clearly, " +
+             "with a rising tick each time; the strike comes right after the last one.")]
+    public int finalFlashes = 3;
+    [Tooltip("Longest the final flashes take (seconds). Shorter warnings squeeze them, down to Min.")]
+    public float finalFlashTime = 0.54f;
+    public float finalFlashMin = 0.33f;
+    public string flashSound = "ui_hover";
+    [Range(0f, 1f)] public float flashVolume = 0.8f;
+    private int lastFlash = -1;
+    private float flashThick = 1f;
+
     void UpdateLungeLine()
     {
         bool on = false;
@@ -367,12 +384,31 @@ public class ChaseShark : MonoBehaviour
                 float k = Mathf.Clamp01(phaseTime / Mathf.Max(0.01f, Telegraph));
                 float rate = Mathf.Lerp(5f, 11f, k);  // blinks faster as the strike nears
                 on = Mathf.Sin(Time.unscaledTime * rate * Mathf.PI * 2f) > -0.2f;
+                flashThick = 1f;
+                // The last moment: a fixed count of big, clear flashes (fully off in between) with a tick on each.
+                float window = Mathf.Clamp(Telegraph * 0.7f, finalFlashMin, finalFlashTime);
+                float into = phaseTime - (Telegraph - window);
+                if (finalFlashes > 0 && into >= 0f)
+                {
+                    float each = window / finalFlashes;
+                    int flash = Mathf.Min(finalFlashes - 1, Mathf.FloorToInt(into / each));
+                    float f = (into - flash * each) / each;
+                    on = f < 0.55f;
+                    flashThick = on ? Mathf.Lerp(2.2f, 1.4f, f / 0.55f) : 1f;   // slams in thick, settles
+                    if (flash != lastFlash)
+                    {
+                        lastFlash = flash;
+                        AudioManager.SfxPitched(flashSound, flashVolume, 1f + 0.18f * flash);
+                    }
+                }
+                else lastFlash = -1;
                 endReach = PredictReach() - MarkerShift();
             }
             else if (phase == Phase.Surge)
             {
                 float surge = lunge.surgeTime > 0f ? lunge.surgeTime : surgeTime;
                 on = phaseTime / Mathf.Max(0.01f, surge) < 0.55f;   // stays solid, then cuts off (no fading)
+                flashThick = 1f;
                 endReach = lungeTo - MarkerShift();
             }
         }
@@ -390,11 +426,13 @@ public class ChaseShark : MonoBehaviour
         {
             SpriteRenderer d = Dash(i);
             d.transform.position = new Vector3(x + dashLen * 0.5f, y, 0f);
+            d.transform.localScale = new Vector3(1f, flashThick, 1f);
             d.color = Color.white;
             d.enabled = true;
         }
         for (; i < dashes.Count; i++) dashes[i].enabled = false;
         crossA.transform.position = new Vector3(x1, y, 0f);
+        crossA.transform.localScale = Vector3.one * Mathf.Lerp(1f, 1.35f, (flashThick - 1f) / 1.2f);
         crossA.color = Color.white;
         crossA.enabled = true;
     }
@@ -415,16 +453,16 @@ public class ChaseShark : MonoBehaviour
     {
         if (dashSprite != null) return;
         Color32 fill = new Color32((byte)(lungeLineColor.r * 255f), (byte)(lungeLineColor.g * 255f), (byte)(lungeLineColor.b * 255f), 255);
-        Color32 edge = new Color32((byte)(fill.r * 0.22f), (byte)(fill.g * 0.22f), (byte)(fill.b * 0.3f), 255);
+        Color32 edge = new Color32(0, 0, 0, 0);   // no dark outline on the marker
         float ppu = 1f / Mathf.Max(0.02f, markerPixel);
 
         // Dash: a thin block (dashPixels x 1) inside a one-pixel dark outline.
-        int dw = Mathf.Max(1, dashPixels) + 2, dh = 3;
+        int dw = Mathf.Max(1, dashPixels), dh = 2;
         Texture2D dt = NewPixelTexture(dw, dh);
         Color32[] dp = new Color32[dw * dh];
         for (int y = 0; y < dh; y++)
             for (int x = 0; x < dw; x++)
-                dp[y * dw + x] = (x == 0 || y == 0 || x == dw - 1 || y == dh - 1) ? edge : fill;
+                dp[y * dw + x] = fill;
         dt.SetPixels32(dp);
         dt.Apply();
         dashSprite = Sprite.Create(dt, new Rect(0, 0, dw, dh), new Vector2(0.5f, 0.5f), ppu);
