@@ -326,8 +326,50 @@ public class TideGauge : MonoBehaviour
         "...wkwkwkw...",
         "...wwwwwww...",
     };
+    static readonly string[] FishSkullShape =     // a fishbone: skull, spine and tail
+    {
+        "......w.wwww.",
+        "w....w.wwwwww",
+        "ww..wwwwwkkww",
+        ".wwwwwwwwkkww",
+        "ww..wwwwwwwwk",
+        "w....w.wkwkw.",
+        "......w.wwww.",
+    };
+    static readonly string[] BirdSkullShape =     // a long beak
+    {
+        "...wwwww.....",
+        "..wwwwwww....",
+        ".wwwwkkwwww..",
+        ".wwwwkkwwwwww",
+        ".wwwwwwwwwwk.",
+        "..wwwwwwwwk..",
+        "...wkwkw.....",
+    };
+    static readonly string[] TurtleSkullShape =   // broad, with a hooked beak
+    {
+        "...wwwwwww...",
+        "..wwwwwwwww..",
+        ".wwwwwwwwwww.",
+        ".wkkkwwwkkkw.",
+        ".wkkkwwwkkkw.",
+        ".wwwwwkwwwww.",
+        "..wwwwwwwww..",
+        "...wwkkkww...",
+        "....wwwww....",
+    };
     char[][] skull;
     bool dead;
+
+    // The skull of whoever this is.
+    static char[][] SkullOf(Component who)
+    {
+        string[] shape = who == null ? SkullShape
+                       : who.GetComponent<TurtleController>() != null ? TurtleSkullShape
+                       : who.GetComponent<BirdController>() != null ? BirdSkullShape
+                       : who.GetComponent<PlayerMovement>() != null || who.GetComponent<PlayerMovement_chase>() != null ? FishSkullShape : SkullShape;
+        return Outlined(shape);
+    }
 
     // A picture with the blue outline all the way round.
     static char[][] Outlined(string[] shape)
@@ -489,8 +531,8 @@ public class TideGauge : MonoBehaviour
                 if (!Within(x - 1, y) || !Within(x + 1, y) || !Within(x, y - 1) || !Within(x, y + 1)) c = Ink;
                 heartPx[(HeartSize - 1 - y) * HeartSize + x] = c;
             }
-        // A skull once it has died, whoever it was.
-        if (dead && skull == null) skull = Outlined(SkullShape);
+        // The animal's own skull once it has died.
+        if (dead && skull == null) skull = SkullOf(owner);
         char[][] icon = dead ? skull : animal;
         if (icon == null) return;
         int ax = (HeartSize - icon[0].Length) / 2, ay = (HeartSize - icon.Length) / 2 - 1;

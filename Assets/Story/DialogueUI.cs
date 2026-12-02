@@ -16,6 +16,7 @@ public class DialogueUI : MonoBehaviour
     public Color textColor = new Color(0.05f, 0.08f, 0.32f, 1f);
 
     const float Px = 5f;                       // screen pixels (at 1920x1080) per art pixel
+    const float BoxPx = 4f;                    // the box and its name plate are drawn smaller than the rest
     Canvas canvas;
     RectTransform root, namePlate, arrow, choiceRoot;
     RawImage namePlateImage;
@@ -71,12 +72,12 @@ public class DialogueUI : MonoBehaviour
         return t;
     }
 
-    RawImage Picture(string name, Transform parent, Texture2D tex)
+    RawImage Picture(string name, Transform parent, Texture2D tex, float px = Px)
     {
         RawImage image = UIKit.Rect(name, parent).gameObject.AddComponent<RawImage>();
         image.texture = tex;
         image.raycastTarget = false;
-        if (tex != null) image.rectTransform.sizeDelta = new Vector2(tex.width * Px, tex.height * Px);
+        if (tex != null) image.rectTransform.sizeDelta = new Vector2(tex.width * px, tex.height * px);
         return image;
     }
 
@@ -92,29 +93,29 @@ public class DialogueUI : MonoBehaviour
         mouth = gameObject.AddComponent<AudioSource>();
         mouth.playOnAwake = false;
         canvas = UIKit.NewCanvas("Dialogue Canvas", 300, transform);
-        RawImage box = Picture("Box", canvas.transform, Art(flat ? "box_flat" : "box"));
-        if (flat) arrowY = 40f;
+        RawImage box = Picture("Box", canvas.transform, Art(flat ? "box_flat" : "box"), BoxPx);
+        if (flat) arrowY = 40f; else arrowY = 44f;
         root = box.rectTransform;
         Place(root, new Vector2(0.5f, 0f), new Vector2(0f, 30f + root.sizeDelta.y * 0.5f));
 
-        body = UIKit.Text("Body", root, "", 28, textColor, TextAnchor.UpperLeft, true);
+        body = UIKit.Text("Body", root, "", 26, textColor, TextAnchor.UpperLeft, true);
         body.supportRichText = true;
         body.lineSpacing = 1.35f;
         RectTransform b = body.rectTransform;
         b.anchorMin = Vector2.zero; b.anchorMax = Vector2.one;
-        b.offsetMin = new Vector2(90f, flat ? 24f : 40f); b.offsetMax = new Vector2(-90f, flat ? -56f : -85f);
+        b.offsetMin = new Vector2(72f, flat ? 22f : 30f); b.offsetMax = new Vector2(-72f, flat ? -48f : -68f);
 
         nameTex = Art("namebox");
         nameOrangeTex = Recolor(nameTex, false);
-        RawImage plate = Picture("Name Plate", root, nameTex);
+        RawImage plate = Picture("Name Plate", root, nameTex, BoxPx);
         namePlate = plate.rectTransform;
         namePlateImage = plate;
         Place(namePlate, new Vector2(0f, 1f), new Vector2(60f + namePlate.sizeDelta.x * 0.5f, -6f));
-        nameText = UIKit.Text("Name", namePlate, "", 30, textColor);
+        nameText = UIKit.Text("Name", namePlate, "", 26, textColor);
         UIKit.Stretch(nameText.rectTransform);
 
         arrow = Picture("Arrow", root, Art("arrow")).rectTransform;
-        Place(arrow, new Vector2(1f, 0f), new Vector2(-80f, arrowY));
+        Place(arrow, new Vector2(1f, 0f), new Vector2(-64f, arrowY));
         arrow.gameObject.SetActive(false);
 
         choiceRoot = UIKit.Rect("Choices", canvas.transform);
@@ -171,6 +172,53 @@ public class DialogueUI : MonoBehaviour
     public IEnumerator Say(string speaker, string text, string voiceId = null)
     {
         root.gameObject.SetActive(true);
+        foreach (string chunk in Chunks(text)) yield return SayOne(speaker, chunk, voiceId);
+    }
+
+    // A long speech is cut into boxes that each fit: at sentence ends where it can, between words where it must.
+    List<string> Chunks(string text)
+    {
+        var result = new List<string>();
+        Canvas.ForceUpdateCanvases();
+        Vector2 size = body.rectTransform.rect.size;
+        if (size.x < 50f || size.y < 20f || string.IsNullOrEmpty(text)) { result.Add(text); return result; }
+        TextGenerationSettings settings = body.GetGenerationSettings(new Vector2(size.x, 0f));
+        float scale = body.pixelsPerUnit;
+        bool Fits(string t) => body.cachedTextGeneratorForLayout.GetPreferredHeight(t, settings) / scale <= size.y;
+        if (Fits(text)) { result.Add(text); return result; }
+        var pieces = new List<string>();               // sentences, then words for any sentence too long for a box alone
+        foreach (string sentence in SplitSentences(text))
+        {
+            if (Fits(sentence)) { pieces.Add(sentence); continue; }
+            foreach (string word in sentence.Split(' ')) if (word.Length > 0) pieces.Add(word + " ");
+        }
+        string current = "";
+        foreach (string piece in pieces)
+        {
+            string trial = current + piece;
+            if (current.Length > 0 && !Fits(trial.TrimEnd())) { result.Add(current.TrimEnd()); current = piece; }
+            else current = trial;
+        }
+        if (current.Trim().Length > 0) result.Add(current.TrimEnd());
+        return result;
+    }
+
+    static IEnumerable<string> SplitSentences(string text)
+    {
+        int start = 0;
+        for (int i = 0; i < text.Length; i++)
+        {
+            bool end = (text[i] == '.' || text[i] == '!' || text[i] == '?') && (i + 1 >= text.Length || text[i + 1] == ' ' || text[i + 1] == '\n');
+            if (!end) continue;
+            while (i + 1 < text.Length && (text[i + 1] == '.' || text[i + 1] == ' ' || text[i + 1] == '\n')) i++;
+            yield return text.Substring(start, i + 1 - start);
+            start = i + 1;
+        }
+        if (start < text.Length) yield return text.Substring(start);
+    }
+
+    IEnumerator SayOne(string speaker, string text, string voiceId)
+    {
         bool named = !string.IsNullOrEmpty(speaker);
         namePlate.gameObject.SetActive(named);
         nameText.text = named ? speaker : "";
@@ -219,7 +267,7 @@ public class DialogueUI : MonoBehaviour
         arrow.gameObject.SetActive(true);
         while (Paused || !Confirm())
         {
-            arrow.anchoredPosition = new Vector2(-80f, arrowY + Mathf.Round(Mathf.Sin(Time.unscaledTime * 6f)) * Px);
+            arrow.anchoredPosition = new Vector2(-64f, arrowY + Mathf.Round(Mathf.Sin(Time.unscaledTime * 6f)) * Px);
             yield return null;
         }
         AudioManager.Sfx("ui_select", 0.35f, 0.08f);
@@ -227,8 +275,14 @@ public class DialogueUI : MonoBehaviour
     }
 
     // Shows the choices over the box (which keeps the last line) and returns the one picked.
-    public IEnumerator Choose(IList<string> options, System.Action<int> picked)
+    public IEnumerator Choose(IList<string> given, System.Action<int> picked)
     {
+        // The longest answer always sits at the bottom of the stack (nearest the box), the shortest at the top.
+        var order = new List<int>();
+        for (int i = 0; i < given.Count; i++) order.Add(i);
+        order.Sort((a, b) => given[a].Length != given[b].Length ? given[a].Length.CompareTo(given[b].Length) : a.CompareTo(b));
+        var options = new List<string>();
+        foreach (int i in order) options.Add(given[i]);
         foreach (Choice c in choices) Destroy(c.rt.gameObject);
         choices.Clear();
         // Like Genshin's: a short stack at the right of the screen, nothing it answers covered. Each box is as wide as its words
@@ -307,7 +361,7 @@ public class DialogueUI : MonoBehaviour
         AudioManager.PlaySelect();
         foreach (Choice c in choices) Destroy(c.rt.gameObject);
         choices.Clear();
-        picked(result);
+        picked(order[result]);
     }
 
     // "+1 KARMA" rising over the box.

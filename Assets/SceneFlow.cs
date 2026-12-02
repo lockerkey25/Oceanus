@@ -66,6 +66,8 @@ public static class SceneFlow
     // Bird stage (Overfishing) testing, editor only.
     public const string DevQuickNetKey = "Oceanus.Dev.QuickNet";
     public const string DevBirdNearEndKey = "Oceanus.Dev.BirdNearEnd";
+    public const string DevBirdDieKey = "Oceanus.Dev.BirdDies";
+    public static bool DevBirdDies => EditorPref(DevBirdDieKey);       // the bird stage ends with the bird dying, to test the whale cutscene
     public static bool DevQuickNet => EditorPref(DevQuickNetKey);
     public static bool DevBirdNearEnd => EditorPref(DevBirdNearEndKey);
     public static bool DevSkipChaseTutorial => EditorPref(DevSkipChaseTutorialKey);

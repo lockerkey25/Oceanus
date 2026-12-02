@@ -128,6 +128,8 @@ public static class OceanusDevToggles
             "The bird stage starts with the sea mostly oiled.", "The bird stage starts clean."),
         ("Oceanus/Test Shortcuts/Unlock Everything (stages + catalog)", Progress.DevUnlockAllKey,
             "Every stage and catalog page shows as unlocked.", "Stages and the catalog use the real save again."),
+        ("Oceanus/Test Shortcuts/Bird Stage: Die Straight Away (whale cutscene)", SceneFlow.DevBirdDieKey,
+            "The bird stage (story) ends a couple of seconds in: the sea is fully oiled and the bird dies, so the whale cutscene plays.", "The bird stage plays normally."),
     };
 
     static void Toggle(int i)
@@ -157,6 +159,8 @@ public static class OceanusDevToggles
     [MenuItem("Oceanus/Test Shortcuts/Bird Stage Starts Near The End", true)] static bool C4() => Check(4);
     [MenuItem("Oceanus/Test Shortcuts/Unlock Everything (stages + catalog)", false, 205)] static void T5() => Toggle(5);
     [MenuItem("Oceanus/Test Shortcuts/Unlock Everything (stages + catalog)", true)] static bool C5() => Check(5);
+    [MenuItem("Oceanus/Test Shortcuts/Bird Stage: Die Straight Away (whale cutscene)", false, 206)] static void T6() => Toggle(6);
+    [MenuItem("Oceanus/Test Shortcuts/Bird Stage: Die Straight Away (whale cutscene)", true)] static bool C6() => Check(6);
 
     [MenuItem("Oceanus/Test Shortcuts/Turn All Off", false, 220)]
     public static void TurnAllShortcutsOff()

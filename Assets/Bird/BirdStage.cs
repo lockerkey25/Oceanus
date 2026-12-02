@@ -262,6 +262,16 @@ public partial class BirdStage : MonoBehaviour
             else camX = story ? 0.85f * storyMeters : -endlessHalf * Mathf.Log(1f - 0.85f / endlessCap);
         }
         startX = camX;
+        if (story && SceneFlow.DevBirdDies) StartCoroutine(DevDie());
+    }
+
+    // Dev shortcut (Oceanus > Test Shortcuts): the sea is all oil and the bird dies, so the ending can be tested at once.
+    IEnumerator DevDie()
+    {
+        yield return new WaitForSeconds(2.5f);
+        storyMeters = 1f;                                   // coverage = flown / story length: full
+        yield return null; yield return null;
+        if (health != null) health.Damage(5000f, "Hunger");
     }
     void BuildCamera()
     {
@@ -320,7 +330,7 @@ public partial class BirdStage : MonoBehaviour
         water.waterSprite = FirstSprite("Bird/water");
         water.tileSize = new Vector2(9.2f, 5.18f);
         water.scrollSpeed = 0f;
-        water.tintBottomY = -12f;
+        water.tintBottomY = -80f;   // far below the dive: a tint that ended at -12 left a hard edge across the whale scene
         w.SetActive(true);
         // Plain water between the horizon and the wave line, behind the perspective rows. It fades out
         // below the line, so there is no hard edge where it ends over the water art.
@@ -332,6 +342,7 @@ public partial class BirdStage : MonoBehaviour
         // The same water effects and light as the fish stages: splash waves, spray, bubbles and foam
         // (WaterFX), god rays, caustics and the deepening tint under the surface (DepthFX).
         BuildWaterEffects();
+        BuildDeepFill();
         // Depth: the sea gets darker the deeper it is.
         depthQuad = new GameObject("Depth").transform;
         SpriteRenderer dr = depthQuad.gameObject.AddComponent<SpriteRenderer>();
@@ -349,6 +360,43 @@ public partial class BirdStage : MonoBehaviour
         else oil.Build(cam, horizonY);
     }
     Transform farBand;
+    Transform deepFill;
+    // The water art ends a few units under the line. When the camera sinks for the whale scene, this carries the
+    // sea on below it: it fades in over the last of the art and is solid after, so there is no edge. It stays off
+    // (the camera never sees that deep in play) until the farewell starts.
+    void BuildDeepFill()
+    {
+        const int h = 64;
+        Texture2D t = new Texture2D(2, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+        for (int y = 0; y < h; y++)
+        {
+            float down = 1f - y / (float)(h - 1);                     // 0 at the top of the sprite
+            Color c = WhaleHandoff.Bottom;
+            c.a = Mathf.SmoothStep(0f, 1f, down);
+            t.SetPixel(0, y, c); t.SetPixel(1, y, c);
+        }
+        t.Apply();
+        deepFill = new GameObject("Deep Fill").transform;
+        for (int i = 0; i < 2; i++)
+        {
+            SpriteRenderer r = new GameObject(i == 0 ? "Fade" : "Solid").AddComponent<SpriteRenderer>();
+            r.transform.SetParent(deepFill, false);
+            r.sprite = i == 0 ? Sprite.Create(t, new Rect(0, 0, 2, h), new Vector2(0.5f, 1f), h)
+                              : Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, 4, 4), new Vector2(0.5f, 1f), 4f);
+            r.color = i == 0 ? Color.white : WhaleHandoff.Bottom;
+            r.sortingLayerName = "bg"; r.sortingOrder = -39;
+            // fade: 3 units tall; solid: 60. Both hang from their top edge.
+            r.transform.localScale = i == 0 ? new Vector3(1280f, 3f, 1f) : new Vector3(40f, 60f, 1f);
+            r.transform.localPosition = new Vector3(0f, i == 0 ? 0f : -3f, 0f);
+        }
+        deepFill.gameObject.SetActive(false);
+    }
+    void PlaceDeepFill()
+    {
+        if (deepFill == null || water == null) return;
+        // the top of the fade sits 2.2 units under the wave line: the art's bottom edge (5.1 under it) is inside the solid part
+        deepFill.position = new Vector3(camX, water.restY - 2.2f - 0.0f, 0f);
+    }
 
     // White, 1 world unit tall: solid from the top down to `solid` (0..1 of the height), then eases to clear.
     static Sprite MakeFadeSprite(float solid)
@@ -858,7 +906,7 @@ public partial class BirdStage : MonoBehaviour
     {
         if (oilBlind == null || bird == null) return;
         float want = Mathf.Clamp01(bird.Oiled01 * 0.85f + Mathf.Max(0f, coverageNow - 0.35f) * 0.6f) * oilClear;
-        blindAmount = Mathf.MoveTowards(blindAmount, want, dt * (want > blindAmount ? 2.5f : 0.4f));   // fast to smear, slow to clear
+        blindAmount = Mathf.MoveTowards(blindAmount, want, dt * (want > blindAmount ? 2.5f : (oilClear < 1f ? 3f : 0.4f)));   // fast to smear, slow to clear (but fast once the bird has died)
         // Show the middle part of a wide smear texture; more oil shows more of it, so it closes in.
         // The window always stays inside the texture (no clamped edge pixels = no streaks).
         float zoom = Mathf.Lerp(0.5f, 0.96f, blindAmount);
@@ -1014,6 +1062,7 @@ public partial class BirdStage : MonoBehaviour
             if (SeaInPerspective) sky.y = skyBaseY - horizonY + Mathf.Lerp(camY, water.restY, seaHorizon);
             else sky.y = skyBaseY + camY * 0.7f;              // the sky is far away, so it shifts less
         }
+        if (farewell || endDip > 0.01f) { if (deepFill != null && !deepFill.gameObject.activeSelf) deepFill.gameObject.SetActive(true); PlaceDeepFill(); }
         if (depthQuad != null)
         {
             float halfW = cam.orthographicSize * cam.aspect;
@@ -1480,6 +1529,13 @@ public partial class BirdStage : MonoBehaviour
         yield return new WaitForSecondsRealtime(3f);            // it plunges, and comes up to float
         yield return WhaleRises();
         yield return Farewell();
+        if (SceneFlow.CanLoad(SceneFlow.Whale))
+        {   // no black: the last picture is held over the load and melts into the whale's scene, which starts on the same picture
+            Progress.Complete(SceneFlow.Bird);   // unlocks Overfishing ENDLESS
+            Time.timeScale = 1f;
+            yield return SceneHold.Load(SceneFlow.Whale);
+            yield break;
+        }
         Canvas c = UIKit.NewCanvas("Bird Ending", 600, transform);
         c.pixelPerfect = false;
         Image black = UIKit.Image("Black", c.transform, new Color(0f, 0f, 0f, 0f));

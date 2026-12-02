@@ -26,7 +26,7 @@ public class WhaleStage : MonoBehaviour
     Spirit spirit;
     Light2D globalLight;
     float zoom = 1.16f;          // starts close and pulls back when Tubby introduces himself
-    bool awake, zoomed, spiritFree, spiritSnap = true;
+    bool awake, zoomed, spiritFree, spiritSnap = true, spiritAway;
     float whaleLift, driftBoost;
     Vector3 whaleHome;
     DialogueUI dialogue;
@@ -117,7 +117,7 @@ public class WhaleStage : MonoBehaviour
         Texture2D art = Resources.Load<Texture2D>("Whale/whale");
         if (art == null) { Debug.LogError("WhaleStage: Resources/Whale/whale.png is missing."); return; }
         art.filterMode = FilterMode.Point;
-        SpriteRenderer r = LitSprites.Apply(new GameObject("Whale").AddComponent<SpriteRenderer>());
+        SpriteRenderer r = LitSprites.Unlit(new GameObject("Whale").AddComponent<SpriteRenderer>());
         r.sprite = Sprite.Create(art, new Rect(0, 0, art.width, art.height), new Vector2(0f, 1f), 100f, 0, SpriteMeshType.FullRect);   // pivot: top left
         r.sortingLayerName = "Default";
         r.sortingOrder = 5;
@@ -156,13 +156,16 @@ public class WhaleStage : MonoBehaviour
             float s = Mathf.Min(halfW * 2f * whaleFill.x / size.x, halfH * 2f * whaleFill.y / size.y) * zoom;
             whale.localScale = new Vector3(s, s, 1f);
             float t = Time.time;
-            whale.position = new Vector3(-halfW - 0.35f, halfH - 0.25f + WhaleHandoff.PoseOffY + Mathf.Sin(t * 0.55f) * 0.08f + whaleLift, 0f);   // same place as the ending left it
+            whale.position = new Vector3(-halfW - 0.35f + WhaleHandoff.PoseOffX, halfH - 0.25f + WhaleHandoff.PoseOffY + Mathf.Sin(t * 0.55f) * 0.08f + whaleLift, 0f);   // same place as the ending left it
             whale.rotation = Quaternion.identity;
             if (spirit != null && !spiritFree)
             {   // the spirit stays on top of the whale's back, talk or no talk
+                // It rides on the whale's back (through the shaking and the first words); when Tubby introduces himself it floats off to
+                // a fixed place on the screen ahead of the whale's nose (80% across, 26% down).
                 Vector3 on = whale.TransformPoint(new Vector3(2.45f, -0.05f, 0f)) + new Vector3(0.1f, 0.75f, 0f);
                 on.y = Mathf.Min(on.y, halfH - 0.9f);
-                spirit.transform.position = spiritSnap ? on : Vector3.Lerp(spirit.transform.position, on, 1f - Mathf.Exp(-6f * dt));
+                if (spiritAway) on = new Vector3((0.8f - 0.5f) * 2f * halfW, (0.5f - 0.263f) * 2f * halfH, 0f);
+                spirit.transform.position = spiritSnap ? on : Vector3.Lerp(spirit.transform.position, on, 1f - Mathf.Exp(-(spiritAway ? 2.2f : 6f) * dt));
                 spiritSnap = false;
             }
         }
@@ -212,7 +215,7 @@ public class WhaleStage : MonoBehaviour
             globalLight.intensity = 1f;
         }
         spirit = Spirit.Create(new Vector3(0f, halfH - 1f, 0f), "overlay", 100, true);
-        spirit.glow = 1.3f;
+        spirit.glow = 1.5f;                                  // as the bird's ending left it
     }
 
     // How far through the conversation, 0 to 1 (for the journey card).
@@ -231,7 +234,7 @@ public class WhaleStage : MonoBehaviour
             yield return new WaitForSecondsRealtime(1.6f);
             yield return Fade(1f, 0f, 2.2f);
         }
-        else yield return Fade(1f, 0f, 0.6f);
+        else black.color = new Color(0f, 0f, 0f, 0f);       // (the held picture of the bird's last frame is melting away over this scene)
         CanisterGoal.Hidden = true;                          // no quest marker while they talk
         yield return Hush(0.6f);
         yield return SpiritSpeech.Speak(this, cam, spirit);
@@ -250,7 +253,7 @@ public class WhaleStage : MonoBehaviour
             {
                 case DialogueScript.Kind.Line:
                     if (!awake && step.speaker != null && step.speaker.ToLowerInvariant() == "mc" && spirit != null) { awake = true; spirit.Awaken(); }
-                    if (!zoomed && step.text != null && step.text.Contains("Tubby")) { zoomed = true; StartCoroutine(ZoomOut()); }
+                    if (!zoomed && step.text != null && step.text.Contains("Tubby")) { zoomed = true; spiritAway = true; StartCoroutine(ZoomOut()); }
                     yield return dialogue.Say(NameFor(step.speaker), step.text, step.speaker);
                     break;
                 case DialogueScript.Kind.Jump:
@@ -358,7 +361,7 @@ public class WhaleStage : MonoBehaviour
         }
         else yield return Fade(0f, 1f, 1.8f);
         PauseMenu.Block(false);
-        if (SceneFlow.CanLoad(SceneFlow.Oceanus)) SceneManager.LoadScene(SceneFlow.Oceanus);   // the screen is black
+        if (SceneFlow.CanLoad(SceneFlow.Oceanus)) yield return SceneHold.Load(SceneFlow.Oceanus);   // the last picture is held over the load
         else yield return StoryEndings.Play(transform);
     }
 

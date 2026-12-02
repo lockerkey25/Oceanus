@@ -5,7 +5,8 @@ using UnityEngine;
 public static class WhaleHandoff
 {
     public static bool Active;
-    public const float PoseOffY = -1.9f;       // the whale sits low in the talk: room above its back for the spirit, the box below
+    public const float PoseOffX = -1.0f;       // and a little to the left, so its nose clears the spirit's place on the right
+    public const float PoseOffY = -1.3f;       // the whale sits low in the talk: room above its back for the spirit, the box below
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics() { Active = false; }

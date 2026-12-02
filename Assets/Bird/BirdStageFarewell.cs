@@ -8,7 +8,7 @@ using UnityEngine.UI;
 //      and a whale rises from below, nose up (WhaleRises).
 //   2. The whale levels out under the spirit and swims on over the oiled sea: the sea and sky slide by, the distance
 //      to the canister counts down. The bird stays where it fell: only the spirit goes with the whale.
-//   3. Days pass: slow clock swipes, each followed by a different scene (morning, golden evening, grey dusk, dawn).
+//   3. Days pass: slow clock swipes, each followed by a different scene (golden evening, night).
 //   4. The spirit leads the dive. The camera sinks, the old whale scene's water and drifting specks fade in over
 //      the bird scene, and the whale settles into the pose it talks in (WhaleStage), so that scene can take over.
 public partial class BirdStage
@@ -65,7 +65,8 @@ public partial class BirdStage
         art.filterMode = FilterMode.Point;
         whaleR = new GameObject("Whale").AddComponent<SpriteRenderer>();
         whaleR.sprite = Sprite.Create(art, new Rect(0, 0, art.width, art.height), new Vector2(0f, 1f), 100f, 0, SpriteMeshType.FullRect);
-        whaleR.sortingLayerName = "Default"; whaleR.sortingOrder = 12;
+        whaleR.sortingLayerName = "Default"; whaleR.sortingOrder = 25;       // above the sea, but under the blue tint (30), so the dusk colours it like the rest; the spirit (overlay 100) stays on top
+        LitSprites.Unlit(whaleR);                                                   // unlit: no light can darken it
         whaleSize = new Vector2(art.width * 0.01f, art.height * 0.01f);
         whaleR.color = new Color(0.5f, 0.6f, 0.8f, 0f);
         PlaceWhale(Vector2.zero, 0f, scale);
@@ -93,13 +94,19 @@ public partial class BirdStage
     {
         const float Scale = 2.6f;
         BuildFarewellSkip();
+        AudioClip journey = AudioManager.Track("whale_journey");              // the sequence's own music (a snip of a long aquarium track)
+        if (journey != null) AudioManager.FadeMusicTo(journey, 1.2f, 3f);
         // overlays that tinted or banded the whale (switched off by their renderers: DepthFX turns the sea plane's object back on every frame)
         foreach (string n in new[] { "Depth Tint", "Water Distortion", "Oil Under Water", "Water Surface FX", "Surface Plane", "Sea Life" }) KillRenderers(n);     // (Sea Life: the boats and litter)
+        // The sky is a lit sprite: once the spirit's point light is in the scene it showed black wherever that light did not reach.
+        // Drawn unlit it keeps its own colours, and the blue dusk (fwTint) is the only thing that darkens it.
+        GameObject skyObject = GameObject.Find("Sky");
+        if (skyObject != null) foreach (SpriteRenderer sr in skyObject.GetComponentsInChildren<SpriteRenderer>(true)) { LitSprites.Unlit(sr); if (sky != null) sky.material = sr.sharedMaterial; }
         EnsureWhale(Scale);
         EnsureTint();
         Vector3 birdPos = bird.transform.position;
         Vector3 inside = birdPos + new Vector3(0.05f, 0.05f, 0f);                    // the spirit starts inside the bird's body
-        fwSpirit = Spirit.Create(inside, "overlay", 100, false);                       // above the blue multiply layer
+        fwSpirit = Spirit.Create(inside, "overlay", 100, true);                        // above the blue multiply layer
         fwSpirit.glow = 0f; fwSpirit.size = 0.35f; fwSpirit.rim = 1f;                 // a dark blue edge: pale gold vanishes in daylight
         // a flash on the bird as it leaves, and a thread of light that joins them for a while
         Material plain = new Material(Shader.Find("Sprites/Default"));
@@ -115,10 +122,10 @@ public partial class BirdStage
         for (float t = 0f; t < Total && !fwSkip; t += Time.deltaTime)
         {
             endDip = Mathf.Lerp(0f, 3.4f, Mathf.SmoothStep(0f, 1f, t / 3f));
-            oilClear = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.5f, 10f, t));      // the oil's look clears gradually
+            oilClear = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, 1.2f, t));      // the oil's look clears fast: it is gone before the spirit comes out
             float camBottom = camY - 5f;
             // The daylight dims so the spirit shows: a blue dusk comes over the sea while it leaves.
-            fwTint.color = new Color(0.04f, 0.07f, 0.22f, 0.42f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.3f, 1.8f, t)));
+            fwTint.color = new Color(0.04f, 0.07f, 0.22f, 0.26f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.5f, 9f, t)));      // the dusk comes on slowly, and not too dark
             fwTint.transform.position = new Vector3(camX, camY, 0f);
             float lit = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.7f, 1.5f, t));
             float grow = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.9f, 3.6f, t));
@@ -245,7 +252,7 @@ public partial class BirdStage
         if (!fwSkip) yield return Spend(6f);
 
         // 3. days pass: just two, each a fan wipe over a clock; the whale and the spirit stay put, only the sea and the hour change
-        string[] looks = { "golden", "dawn" };
+        string[] looks = { "golden", "night" };
         for (int i = 0; i < looks.Length && !fwSkip; i++)
         {
             yield return FarewellSwipe(looks[i]);
@@ -254,7 +261,7 @@ public partial class BirdStage
 
         // 4. the dive: the camera sinks, the old whale water and specks fade in, the whale settles into its talking pose
         if (!fwSkip) WhaleCry.Play("whale_high", 0.8f, 0f);
-        float restY = poseOffGoal.y;
+        float restY = poseOffGoal.y, restX = poseOffGoal.x;
         float diveLen = fwSkip ? 0.01f : 14f;
         CanvasGroup hudFade = hudCanvas != null ? (hudCanvas.GetComponent<CanvasGroup>() ?? hudCanvas.gameObject.AddComponent<CanvasGroup>()) : null;
         for (float t = 0f; t < diveLen && !fwSkip; t += Time.deltaTime)
@@ -263,7 +270,7 @@ public partial class BirdStage
             endDip = Mathf.Lerp(3.4f, 11f, u);
             farewellSpeed = Mathf.Lerp(4.2f, 2f, u);
             fwDeepAlpha = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.03f, 0.5f, u));
-            poseOffGoal = new Vector2(0f, Mathf.Lerp(restY, WhaleHandoff.PoseOffY, u));
+            poseOffGoal = new Vector2(Mathf.Lerp(restX, WhaleHandoff.PoseOffX, u), Mathf.Lerp(restY, WhaleHandoff.PoseOffY, u));
             poseScaleGoal = Mathf.Lerp(JourneyScale, 3.47f * 1.16f, u);
             poseTiltGoal = Mathf.Lerp(-7f, 0f, u);
             tintGoal = Color.Lerp(tintGoal, Color.clear, 0.03f);
@@ -277,7 +284,7 @@ public partial class BirdStage
         KillRenderers("Depth Tint"); KillRenderers("Surface Plane"); KillRenderers("Depth"); KillRenderers("Oil Sheet");
         endDip = 11f;
         if (hudFade != null) hudFade.alpha = 0f;
-        poseOff = poseOffGoal = new Vector2(0f, WhaleHandoff.PoseOffY); poseScale = poseScaleGoal = 3.47f * 1.16f; poseTilt = poseTiltGoal = 0f;
+        poseOff = poseOffGoal = new Vector2(WhaleHandoff.PoseOffX, WhaleHandoff.PoseOffY); poseScale = poseScaleGoal = 3.47f * 1.16f; poseTilt = poseTiltGoal = 0f;
         fwDeepAlpha = 1f; tintGoal = Color.clear; tintNow = Color.clear;
         if (fwSkip) fwClock = FarewellSeconds;
         for (float t = 0f; t < 0.7f; t += Time.deltaTime) { FarewellFrame(Time.deltaTime); yield return null; }
@@ -323,7 +330,11 @@ public partial class BirdStage
             float rot = Mathf.Lerp(riseRot, poseTilt, whaleBlend);
             float sc = Mathf.Lerp(riseScale, poseScale, whaleBlend);
             PlaceWhale(CamXY + rel, rot, sc);
-            whaleR.color = new Color(Mathf.Lerp(0.5f, 1f, whaleBlend), Mathf.Lerp(0.6f, 1f, whaleBlend), Mathf.Lerp(0.8f, 1f, whaleBlend), 1f);
+            Color whaleCol = new Color(Mathf.Lerp(0.5f, 1f, whaleBlend), Mathf.Lerp(0.6f, 1f, whaleBlend), Mathf.Lerp(0.8f, 1f, whaleBlend), 1f);
+            // The whale sits above the scene's tint and takes only part of it, so it stays plainly visible at night.
+            Color toned = Color.Lerp(whaleCol, new Color(tintNow.r * 1.6f, tintNow.g * 1.6f, tintNow.b * 1.6f, 1f), tintNow.a * 0.35f);
+            toned.a = 1f;
+            whaleR.color = toned;
         }
         if (fwSpirit != null && whaleR != null)
         {
@@ -368,6 +379,6 @@ public partial class BirdStage
     // Only the light changes between scenes: the whale and the spirit keep their places.
     void SetFarewellLook(string look)
     {
-        tintGoal = look == "golden" ? new Color(1f, 0.68f, 0.3f, 0.2f) : new Color(1f, 0.86f, 0.9f, 0.1f);
+        tintGoal = look == "golden" ? new Color(1f, 0.68f, 0.3f, 0.2f) : new Color(0.02f, 0.05f, 0.2f, 0.6f);    // night: the deep blue the leaving dusk uses, darker
     }
 }

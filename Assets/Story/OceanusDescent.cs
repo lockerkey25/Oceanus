@@ -102,7 +102,7 @@ public class OceanusDescent : MonoBehaviour
         {   // it arrives as the spirit from the whale's scene, and becomes the turtle as it dives
             Turtle.shapeAlpha = 0f;
             orb = Spirit.Create(Turtle.Position, "Default", 90, false);
-            orb.glow = 1.3f; orb.bob = false;
+            orb.glow = 1.5f; orb.bob = false; orb.Awaken(false);       // exactly as the whale scene left it: the same glow, and the face
         }
         Paint();
     }
@@ -203,7 +203,7 @@ public class OceanusDescent : MonoBehaviour
                 float m = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.4f, 0.58f, Progress));    // a spirit until about 24 m from her, then the turtle
                 Turtle.shapeAlpha = m;
                 orb.transform.position = Turtle.Position;
-                orb.glow = Mathf.Lerp(1.3f, 0f, m);
+                orb.glow = Mathf.Lerp(1.5f, 0f, m);
                 if (m >= 1f) { Destroy(orb.gameObject); orb = null; Turtle.shapeAlpha = 1f; SpiritHandoff.Active = false; }
             }
             gloom = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.35f, 0.95f, Progress));

@@ -17,6 +17,19 @@ public static class LitSprites
         }
     }
 
+    static Material unlit;
+    // For things that must stay plainly visible whatever the lights are doing (the whale).
+    public static SpriteRenderer Unlit(SpriteRenderer r)
+    {
+        if (unlit == null)
+        {
+            Shader s = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
+            if (s == null) s = Shader.Find("Sprites/Default");
+            if (s != null) unlit = new Material(s) { name = "Sprite-Unlit (runtime)" };
+        }
+        if (r != null && unlit != null) r.sharedMaterial = unlit;
+        return r;
+    }
     public static SpriteRenderer Apply(SpriteRenderer r)
     {
         Material m = Material;

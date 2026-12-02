@@ -43,7 +43,7 @@ public class Spirit : MonoBehaviour
         // A small soft circle of pixels: no outline, the edge just thins out in steps.
         const int N = 11;
         Texture2D tex = new Texture2D(N, N, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
-        Color core = new Color(1f, 0.97f, 0.76f, 1f), gold = new Color(1f, 0.82f, 0.4f, 1f);
+        Color core = new Color(1f, 0.86f, 0.42f, 1f), gold = new Color(1f, 0.62f, 0.16f, 1f);       // an orange-yellow ball: it stays defined against its own glow
         float c = (N - 1) * 0.5f;
         for (int y = 0; y < N; y++)
             for (int x = 0; x < N; x++)
@@ -152,9 +152,12 @@ public class Spirit : MonoBehaviour
             if (m != null) r.sharedMaterial = m;
             r.sortingLayerName = layer;
         }
-        halo.sortingOrder = order - 30;   // (lower than it looks: right behind the body it somehow drew over it)
-        body.sortingOrder = order;
-        rimR.sortingOrder = order - 1;
+        // The halo drew over the body in play-tests whatever small gap there was between their orders (it left only a pale
+        // blob), and only a body far above it stays on top, so the body, its rim and the sparks sit well up.
+        const int Lift = 4900;
+        halo.sortingOrder = order - 30;
+        body.sortingOrder = order + Lift;
+        rimR.sortingOrder = order + Lift - 1;
         Sprite dot = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f), 4f);
         for (int i = 0; i < Sparks; i++)
         {
@@ -163,7 +166,7 @@ public class Spirit : MonoBehaviour
             sp.sprite = dot;
             if (m != null) sp.sharedMaterial = m;
             sp.sortingLayerName = layer;
-            sp.sortingOrder = order + 1;
+            sp.sortingOrder = order + Lift + 1;
             sp.enabled = false;
             sparks.Add(sp); sparkVel.Add(Vector3.zero); sparkAge.Add(9f);
         }
@@ -177,18 +180,29 @@ public class Spirit : MonoBehaviour
             pointLight.pointLightOuterRadius = 7f;
             pointLight.falloffIntensity = 0.6f;
             pointLight.intensity = 0f;
+            SetNormalMapDistance(pointLight, 0.9f);      // held a little in front of the picture, so a normal map is lit (the whale)
             int[] layers = new int[SortingLayer.layers.Length];
             for (int i = 0; i < layers.Length; i++) layers[i] = SortingLayer.layers[i].id;
             pointLight.targetSortingLayers = layers;
         }
     }
 
+    // How far in front of the picture the light is held. It has no public setter, so it is set on the field
+    // (0 would light only the edges of a normal-mapped sprite).
+    static void SetNormalMapDistance(Light2D light, float distance)
+    {
+        foreach (string name in new[] { "m_PointLightDistance", "m_NormalMapDistance" })
+        {
+            System.Reflection.FieldInfo f = typeof(Light2D).GetField(name, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            if (f != null) { f.SetValue(light, distance); return; }
+        }
+    }
     // The main character has woken: the circle shows his closed eyes and his plus-shaped mole, with a flash.
-    public void Awaken()
+    public void Awaken(bool withFlash = true)
     {
         if (body == null) return;
         body.sprite = FaceSprite();
-        flash = 1f;
+        flash = withFlash ? 1f : 0f;
     }
 
     void Update()
@@ -201,8 +215,8 @@ public class Spirit : MonoBehaviour
         float pulse = 0.92f + 0.08f * Mathf.Sin(t * 3.1f);
         float a = Mathf.Clamp01(g * 1.4f);
         body.color = new Color(1f, 1f, 1f, Mathf.Clamp01(g * 2f));
-        halo.color = new Color(1f, 1f, 1f, Mathf.Clamp01(1.2f * g + flash * 0.4f));
-        halo.transform.localScale = Vector3.one * (0.75f + 0.5f * Mathf.Min(g, 1.6f) + flash * 0.6f) * size;
+        halo.color = new Color(1f, 1f, 1f, Mathf.Clamp01(0.5f * g + flash * 0.4f));       // a soft glow, never strong enough to swallow the ball
+        halo.transform.localScale = Vector3.one * (0.5f + 0.25f * Mathf.Min(g, 1.6f) + flash * 0.5f) * size;
         body.transform.localScale = Vector3.one * 0.85f * size;
         rimR.sprite = body.sprite;
         rimR.transform.localScale = Vector3.one * 1.3f * 0.85f * size;
@@ -210,10 +224,10 @@ public class Spirit : MonoBehaviour
         if (pointLight != null)
         {
             pointLight.intensity = 1.3f * g * pulse;
-            pointLight.pointLightOuterRadius = 2.2f + 2.4f * Mathf.Min(g, 1.6f);      // it lights only the part of the whale near it
+            pointLight.pointLightOuterRadius = 1.9f + 2.0f * Mathf.Min(g, 1.6f);      // it lights only the part of the whale near it
         }
         // sparks drift up off it
-        spawn += Time.deltaTime * 7f * a;
+        spawn += Time.deltaTime * 10f * a;
         float dt = Time.deltaTime;
         for (int i = 0; i < sparks.Count; i++)
         {
@@ -223,7 +237,7 @@ public class Spirit : MonoBehaviour
                 sparkAge[i] += dt;
                 sp.transform.position += sparkVel[i] * dt;
                 float k = sparkAge[i] / 1.1f;
-                sp.color = new Color(1f, 0.85f, 0.4f, (1f - k) * a);
+                sp.color = new Color(1f, 0.74f, 0.28f, (1f - k) * a);
                 if (k >= 1f) sp.enabled = false;
             }
             else if (spawn >= 1f)
