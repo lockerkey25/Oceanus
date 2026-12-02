@@ -65,7 +65,7 @@
 
 # SHOWN WHEN: none of the above.
 [reef.any]
-- Reminder: You got this.
+- You got this.
 
 
 # ================= STAGE 3: OVERFISHING (BIRD) =================
@@ -88,16 +88,15 @@
 
 # SHOWN WHEN: you died while trapped in a bubble.
 [boss.bubble]
-- Gotta mash SPACE. Or dash into it.
+- Dash into the bubble.
 
 # SHOWN WHEN: the last hit was the charging shark.
 [boss.shark]
-- Watch out for the flashing dashed line of the raging shark.
+- Watch out for the flashing dashed line of the shark.
 
 # SHOWN WHEN: the last hit was a sweeping strand of hair.
 [boss.hair]
 - Watch where the red glow starts for Oceanus's hair.
-- Free knots in an order that keeps sweeps apart.
 
 # SHOWN WHEN: none of the above.
 [boss.any]

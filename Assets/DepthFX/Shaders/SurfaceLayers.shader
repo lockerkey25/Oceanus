@@ -108,11 +108,13 @@ Shader "Oceanus/DepthFX/SurfaceLayers"
                         float par = 1 - 1 / z0;
                         // Near is big, far is small: the art is drawn smaller the farther the layer, and each layer
                         // is shifted, mirrored and slightly stretched on its own, so no two read as copies.
-                        float sc = pow(1 / z0, 0.55);
+                        float sc = pow(1 / z0, 0.55) * 1.45;                    // the waves are drawn bigger
                         float hk = frac(sin(k * 12.9898 + 4.1) * 43758.5453);
-                        float tileK = _TileW * sc * lerp(0.85, 1.2, frac(hk * 7.0));
+                        float tileK = _TileW * sc * lerp(0.8, 1.3, frac(hk * 7.0));
                         float pxK = px * sc;
                         float X = wp.x - _CamPos.x * par + _Time.y * _Drift / z0 + hk * tileK * 3.0;
+                        // two slow swells bend the layer sideways, so the same piece of art never lines up twice
+                        X += sin(X * 0.21 + k * 1.7) * 1.1 + sin(X * 0.063 + k * 2.9) * 2.4;
                         if (fmod((float)k, 2.0) > 0.5) X = -X;
                         float top = y0;
                         if (k == 0) top = wave;

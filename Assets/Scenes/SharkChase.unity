@@ -4871,7 +4871,7 @@ MonoBehaviour:
   godRays: 1
   caustics: 1
   depthTint: 1
-  marineSnow: 0
+  marineSnow: 1
   diverLight: 0
   ridgeDepths:
   - 0.12

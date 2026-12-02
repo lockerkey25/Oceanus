@@ -139,7 +139,20 @@ public class GameOverMenu : MonoBehaviour
     // ------------------------------------------------------------------ built in code
     // The same menu the editor's "Create Game Over Menu" builds into a scene, for stages that are built in
     // code (the bird stage), so every stage has the same game over screen. Art comes from Resources/UI.
-    public static GameOverMenu CreateRuntime(FishHealth fish)
+    // Plays a list of pictures once, in real time, and holds the last.
+    class FramePlayer : MonoBehaviour
+    {
+        RawImage image; Texture2D[] frames; float fps, start;
+        public void Init(RawImage i, Texture2D[] f, float rate) { image = i; frames = f; fps = rate; start = Time.unscaledTime; }
+        void OnEnable() { start = Time.unscaledTime; }
+        void Update()
+        {
+            if (image == null || frames == null) return;
+            image.texture = frames[Mathf.Min(frames.Length - 1, (int)((Time.unscaledTime - start) * fps))];
+        }
+    }
+
+    public static GameOverMenu CreateRuntime(FishHealth fish, string backgroundResource = null)
     {
         Color dimColor = new Color(0.01f, 0.05f, 0.14f, 0.72f);
         Color selFill = new Color(0.2f, 0.5f, 0.82f, 1f);
@@ -162,6 +175,18 @@ public class GameOverMenu : MonoBehaviour
         RectTransform root = UIKit.Rect("Menu", canvasGO.transform);
         UIKit.Stretch(root);
         CanvasGroup fade = root.gameObject.AddComponent<CanvasGroup>();
+        // A picture behind the menu (Oceanus: her eyes opening in the dark, from the first cutscene), under a lighter dim.
+        // (a folder of frames: they play once, her eyes opening, and stay on the last one)
+        Texture2D[] backdrop = string.IsNullOrEmpty(backgroundResource) ? null : Resources.LoadAll<Texture2D>(backgroundResource);
+        if (backdrop != null && backdrop.Length > 0)
+        {
+            System.Array.Sort(backdrop, (a, b) => string.CompareOrdinal(a.name, b.name));
+            RawImage pic = UIKit.Rect("Background", root).gameObject.AddComponent<RawImage>();
+            pic.texture = backdrop[0]; pic.raycastTarget = false;
+            UIKit.Stretch(pic.rectTransform);
+            pic.gameObject.AddComponent<FramePlayer>().Init(pic, backdrop, 9f);
+            dimColor = new Color(0f, 0.02f, 0.08f, 0.3f);
+        }
         UIKit.Stretch(UIKit.Image("Dim", root, dimColor).rectTransform);
 
         Sprite title = Resources.Load<Sprite>("UI/GameOver");

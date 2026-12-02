@@ -143,8 +143,13 @@ public class CanisterGoal : MonoBehaviour
         distanceText.gameObject.SetActive(showDistance);
     }
 
+    public static bool Hidden;      // set while a conversation is on
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetHidden() { Hidden = false; }
+
     bool HasControl()
     {
+        if (Hidden) return false;
         if (reefPlayer != null) return reefPlayer.inputEnabled && !reefPlayer.IsDead;
         if (chasePlayer != null) return chasePlayer.inputEnabled && !chasePlayer.IsDead;
         if (birdStage) return bird != null && !bird.IsDead && bird.inputEnabled && Time.timeScale > 0f;

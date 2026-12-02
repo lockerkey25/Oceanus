@@ -47,12 +47,14 @@ public partial class BirdStage
         new Vector2(-ViewHalfW - 0.35f + off.x + whaleSize.x * 0.5f * scale, ViewHalfH - 0.25f + off.y - whaleSize.y * 0.5f * scale);
 
     // How far the whale's own back is below the top of the screen when it rides at the surface.
-    float SurfacePoseOffY => -(ViewHalfH - 0.25f - 1.2f);
+    // The whale rides low: its back on the lower third line of the screen (rule of thirds), big, with water above it.
+    float SurfacePoseOffY => -(ViewHalfH - 0.25f + 1.5f);
+    const float JourneyScale = 4.1f;
 
     Vector3 WhaleBackWorld()
     {
         if (whaleR == null) return Vector3.zero;
-        return whaleR.transform.TransformPoint(new Vector3(1.55f, 0f, 0f));
+        return whaleR.transform.TransformPoint(new Vector3(2.45f, -0.05f, 0f));    // the top of its back
     }
 
     void EnsureWhale(float scale)
@@ -70,25 +72,82 @@ public partial class BirdStage
     }
 
     // ------------------------------------------------------------------ 1. the spirit leaves, the whale rises
+    static void KillRenderers(string objectName)
+    {
+        GameObject g = GameObject.Find(objectName);
+        if (g == null) return;
+        foreach (Renderer r in g.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
+    }
+
+    void EnsureTint()
+    {
+        if (fwTint != null) return;
+        fwTint = new GameObject("Farewell Tint").AddComponent<SpriteRenderer>();
+        fwTint.sprite = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f), 4f);
+        fwTint.sortingLayerName = "Default"; fwTint.sortingOrder = 30;
+        fwTint.transform.localScale = new Vector3(ViewHalfW * 2.6f, ViewHalfH * 2.6f, 1f);
+        fwTint.color = Color.clear;
+    }
+
     IEnumerator WhaleRises()
     {
         const float Scale = 2.6f;
+        BuildFarewellSkip();
+        // overlays that tinted or banded the whale (switched off by their renderers: DepthFX turns the sea plane's object back on every frame)
+        foreach (string n in new[] { "Depth Tint", "Water Distortion", "Oil Under Water", "Water Surface FX", "Surface Plane", "Sea Life" }) KillRenderers(n);     // (Sea Life: the boats and litter)
         EnsureWhale(Scale);
+        EnsureTint();
         Vector3 birdPos = bird.transform.position;
-        fwSpirit = Spirit.Create(birdPos + new Vector3(0f, 0.3f, 0f), "Default", 40, false);
-        fwSpirit.glow = 0f;
+        Vector3 inside = birdPos + new Vector3(0.05f, 0.05f, 0f);                    // the spirit starts inside the bird's body
+        fwSpirit = Spirit.Create(inside, "overlay", 100, false);                       // above the blue multiply layer
+        fwSpirit.glow = 0f; fwSpirit.size = 0.35f; fwSpirit.rim = 1f;                 // a dark blue edge: pale gold vanishes in daylight
+        // a flash on the bird as it leaves, and a thread of light that joins them for a while
+        Material plain = new Material(Shader.Find("Sprites/Default"));
+        SpriteRenderer flash = new GameObject("Spirit Flash").AddComponent<SpriteRenderer>();
+        flash.sprite = Spirit.HaloSprite(); flash.sharedMaterial = plain;
+        flash.sortingLayerName = "overlay"; flash.sortingOrder = 98; flash.color = Color.clear;
+        LineRenderer thread = new GameObject("Spirit Thread").AddComponent<LineRenderer>();
+        thread.positionCount = 14; thread.useWorldSpace = true; thread.widthMultiplier = 0.07f; thread.sharedMaterial = plain;
+        thread.sortingLayerName = "overlay"; thread.sortingOrder = 99; thread.enabled = false;
         const float Total = 11f;
         float halfLen = whaleSize.x * 0.5f * Scale;
         bool called = false;
-        for (float t = 0f; t < Total; t += Time.deltaTime)
+        for (float t = 0f; t < Total && !fwSkip; t += Time.deltaTime)
         {
             endDip = Mathf.Lerp(0f, 3.4f, Mathf.SmoothStep(0f, 1f, t / 3f));
+            oilClear = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.5f, 10f, t));      // the oil's look clears gradually
             float camBottom = camY - 5f;
-            float appear = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.8f, 2.8f, t));
-            fwSpirit.glow = appear * 1.1f;
-            float rise = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.8f, 3.4f, t)) * 0.9f;
-            float sink = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(4.2f, 10.2f, t)) * 3.1f;
-            fwSpirit.transform.position = birdPos + new Vector3(0f, 0.3f + rise - sink, 0f);
+            // The daylight dims so the spirit shows: a blue dusk comes over the sea while it leaves.
+            fwTint.color = new Color(0.04f, 0.07f, 0.22f, 0.42f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.3f, 1.8f, t)));
+            fwTint.transform.position = new Vector3(camX, camY, 0f);
+            float lit = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.7f, 1.5f, t));
+            float grow = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.9f, 3.6f, t));
+            fwSpirit.glow = lit * (0.7f + 0.45f * grow);
+            fwSpirit.size = Mathf.Lerp(0.35f, 1f, grow);
+            fwSpirit.rim = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(3.5f, 9f, t));
+            float rise = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1.2f, 5.5f, t)) * 1.15f;
+            float sink = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(5.5f, 10.4f, t)) * 3.1f;
+            Vector3 at = inside + new Vector3(Mathf.Sin(t * 1.3f) * 0.08f * lit, 0.25f * lit + rise - sink, 0f);
+            fwSpirit.transform.position = at;
+            // flash on the bird (a burst of light, so it is plain where the spirit comes from)
+            float f = Mathf.Sin(Mathf.InverseLerp(0.7f, 1.8f, t) * Mathf.PI);
+            flash.transform.position = new Vector3(birdPos.x, birdPos.y, 0f);
+            flash.transform.localScale = Vector3.one * (1.1f + 2.2f * Mathf.InverseLerp(0.7f, 1.8f, t));
+            flash.color = new Color(1f, 1f, 1f, Mathf.Clamp01(f) * 0.95f);
+            // the thread
+            float tAlpha = lit * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(2.5f, 6.5f, t)));
+            thread.enabled = tAlpha > 0.01f && Vector3.Distance(at, birdPos) > 0.2f;
+            if (thread.enabled)
+            {
+                for (int i = 0; i < thread.positionCount; i++)
+                {
+                    float k = i / (thread.positionCount - 1f);
+                    Vector3 p = Vector3.Lerp(birdPos + new Vector3(0f, 0.1f, 0f), at, k);
+                    p.x += Mathf.Sin(k * Mathf.PI) * 0.18f * Mathf.Sin(t * 2.1f);
+                    thread.SetPosition(i, p);
+                }
+                thread.startColor = new Color(1f, 0.9f, 0.5f, tAlpha); thread.endColor = new Color(1f, 0.9f, 0.5f, 0f);
+            }
             if (whaleR != null)
             {
                 float a = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(2.6f, 4.2f, t));
@@ -104,21 +163,55 @@ public partial class BirdStage
             }
             yield return null;
         }
+        Destroy(flash.gameObject); Destroy(thread.gameObject);
+        fwSpirit.size = 1f; fwSpirit.rim = Mathf.Min(fwSpirit.rim, 0.3f);
     }
 
     // ------------------------------------------------------------------ 2-4. over the sea, days pass, the dive
+    bool fwSkip;
+    Canvas skipCanvas;
+
+    // The same SKIP >> box the other cutscenes have: one click ends the whole of it.
+    void BuildFarewellSkip()
+    {
+        if (skipCanvas != null) return;
+        skipCanvas = UIKit.NewCanvas("Farewell Skip", 520, transform);
+        Image border = UIKit.Image("Skip Button", skipCanvas.transform, UIKit.Ink);
+        RectTransform rect = border.rectTransform;
+        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(1f, 0f);
+        rect.sizeDelta = new Vector2(220f, 64f);
+        rect.anchoredPosition = new Vector2(-48f, 40f);
+        Image face = UIKit.Image("Face", rect, new Color(0.03f, 0.09f, 0.19f, 0.85f));
+        UIKit.Stretch(face.rectTransform, 4f);
+        Text label = UIKit.Text("Label", face.rectTransform, "SKIP >>", 20, UIKit.LightBlue);
+        UIKit.Stretch(label.rectTransform);
+        skipCanvas.gameObject.AddComponent<FarewellSkipButton>().Init(rect, face, label, () => fwSkip = true);
+    }
+
+    class FarewellSkipButton : MonoBehaviour
+    {
+        RectTransform rect; Image face; Text label; System.Action go; float born;
+        public void Init(RectTransform r, Image f, Text l, System.Action a) { rect = r; face = f; label = l; go = a; born = Time.unscaledTime; }
+        void Update()
+        {
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            if (mouse == null || rect == null) return;
+            bool over = RectTransformUtility.RectangleContainsScreenPoint(rect, mouse.position.ReadValue(), null);
+            face.color = over ? UIKit.Blue : new Color(0.03f, 0.09f, 0.19f, 0.85f);
+            label.color = over ? Color.white : UIKit.LightBlue;
+            if (over && mouse.leftButton.wasPressedThisFrame && Time.unscaledTime - born > 0.4f) { AudioManager.PlaySelect(); go(); }
+        }
+    }
+
     IEnumerator Farewell()
     {
         farewell = true;
         farewellSpeed = 0f;
         if (bird != null) bird.enabled = false;                     // the bird stays where it fell
+        BuildFarewellSkip();
         float halfH = ViewHalfH;
-        // the tint over the scene (the light of the hour) and the old whale scene's water, to fade in later
-        fwTint = new GameObject("Farewell Tint").AddComponent<SpriteRenderer>();
-        fwTint.sprite = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f), 4f);
-        fwTint.sortingLayerName = "Default"; fwTint.sortingOrder = 30;
-        fwTint.transform.localScale = new Vector3(ViewHalfW * 2.6f, halfH * 2.6f, 1f);
-        fwTint.color = Color.clear;
+        EnsureTint();
+        tintNow = fwTint.color; tintGoal = Color.clear;                  // the dusk of the leaving lifts slowly
         fwDeep = new GameObject("Farewell Deep Water").AddComponent<SpriteRenderer>();
         Texture2D grad = WhaleHandoff.MakeGradient();
         fwDeep.sprite = Sprite.Create(grad, new Rect(0, 0, 2, grad.height), new Vector2(0.5f, 0.5f), 1f);
@@ -137,59 +230,64 @@ public partial class BirdStage
             fwDriftSpeed.Add(Random.Range(0.3f, 1.0f));
         }
 
-        // 2. the whale levels out under the spirit and swims on
+        // 2. the whale levels out under the spirit and swims on (its place on the screen never changes after this)
         poseOff = poseOffGoal = new Vector2(0f, SurfacePoseOffY);
-        poseScale = poseScaleGoal = 3.0f;
+        poseScale = poseScaleGoal = JourneyScale;
         whaleBlend = 0f;
-        for (float t = 0f; t < 4.5f; t += Time.deltaTime)
+        for (float t = 0f; t < 4.5f && !fwSkip; t += Time.deltaTime)
         {
             whaleBlend = Mathf.SmoothStep(0f, 1f, t / 4.5f);
-            farewellSpeed = Mathf.Lerp(0f, 6f, Mathf.SmoothStep(0f, 1f, t / 3f));
+            farewellSpeed = Mathf.Lerp(0f, 4.2f, Mathf.SmoothStep(0f, 1f, t / 3f));
             FarewellFrame(Time.deltaTime);
             yield return null;
         }
         whaleBlend = 1f;
-        yield return Spend(7f);
+        if (!fwSkip) yield return Spend(6f);
 
-        // 3. days pass: a swipe each, then a different scene
-        string[] looks = { "golden", "dusk", "dawn" };
-        for (int i = 0; i < looks.Length; i++)
+        // 3. days pass: just two, each a fan wipe over a clock; the whale and the spirit stay put, only the sea and the hour change
+        string[] looks = { "golden", "dawn" };
+        for (int i = 0; i < looks.Length && !fwSkip; i++)
         {
-            yield return FarewellSwipe(4.4f, looks[i]);
-            yield return Spend(i == 2 ? 3.5f : 5.5f);
+            yield return FarewellSwipe(looks[i]);
+            if (!fwSkip) yield return Spend(i == looks.Length - 1 ? 3.5f : 5f);
         }
 
-        // 4. the spirit leads the dive
-        WhaleCry.Play("whale_high", 0.8f, 0f);
+        // 4. the dive: the camera sinks, the old whale water and specks fade in, the whale settles into its talking pose
+        if (!fwSkip) WhaleCry.Play("whale_high", 0.8f, 0f);
         float restY = poseOffGoal.y;
-        const float Dive = 16f;
+        float diveLen = fwSkip ? 0.01f : 14f;
         CanvasGroup hudFade = hudCanvas != null ? (hudCanvas.GetComponent<CanvasGroup>() ?? hudCanvas.gameObject.AddComponent<CanvasGroup>()) : null;
-        for (float t = 0f; t < Dive; t += Time.deltaTime)
+        for (float t = 0f; t < diveLen && !fwSkip; t += Time.deltaTime)
         {
-            float u = Mathf.SmoothStep(0f, 1f, t / Dive);
+            float u = Mathf.SmoothStep(0f, 1f, t / diveLen);
             endDip = Mathf.Lerp(3.4f, 11f, u);
-            farewellSpeed = Mathf.Lerp(6f, 3f, u);
-            fwDeepAlpha = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.15f, 0.85f, u));
-            poseOffGoal = new Vector2(0f, Mathf.Lerp(restY, 0f, u));
-            poseScaleGoal = Mathf.Lerp(3.0f, 3.47f, u);
-            poseTiltGoal = Mathf.Lerp(-7f, 0f, u) - Mathf.Sin(u * Mathf.PI) * 4f;
+            farewellSpeed = Mathf.Lerp(4.2f, 2f, u);
+            fwDeepAlpha = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.03f, 0.5f, u));
+            poseOffGoal = new Vector2(0f, Mathf.Lerp(restY, WhaleHandoff.PoseOffY, u));
+            poseScaleGoal = Mathf.Lerp(JourneyScale, 3.47f * 1.16f, u);
+            poseTiltGoal = Mathf.Lerp(-7f, 0f, u);
             tintGoal = Color.Lerp(tintGoal, Color.clear, 0.03f);
-            spiritLead = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.05f, 0.75f, u));
-            if (fwSpirit != null) fwSpirit.glow = Mathf.Lerp(1.1f, 1.4f, u);
+            if (u > 0.01f) { KillRenderers("Depth Tint"); KillRenderers("Surface Plane"); KillRenderers("Depth"); KillRenderers("Oil Sheet"); }      // the layered sea's horizon made the dark band across the screen
+            if (fwSpirit != null) { fwSpirit.glow = Mathf.Lerp(1.3f, 1.5f, u); fwSpirit.rim = Mathf.Lerp(0.3f, 0f, u); }
             if (hudFade != null) hudFade.alpha = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.5f, 0.9f, u));
             FarewellFrame(Time.deltaTime);
             yield return null;
         }
         // settle where the next scene starts
-        poseOff = poseOffGoal = Vector2.zero; poseScale = poseScaleGoal = 3.47f; poseTilt = poseTiltGoal = 0f; spiritLead = 1f;
-        fwDeepAlpha = 1f;
+        KillRenderers("Depth Tint"); KillRenderers("Surface Plane"); KillRenderers("Depth"); KillRenderers("Oil Sheet");
+        endDip = 11f;
+        if (hudFade != null) hudFade.alpha = 0f;
+        poseOff = poseOffGoal = new Vector2(0f, WhaleHandoff.PoseOffY); poseScale = poseScaleGoal = 3.47f * 1.16f; poseTilt = poseTiltGoal = 0f;
+        fwDeepAlpha = 1f; tintGoal = Color.clear; tintNow = Color.clear;
+        if (fwSkip) fwClock = FarewellSeconds;
         for (float t = 0f; t < 0.7f; t += Time.deltaTime) { FarewellFrame(Time.deltaTime); yield return null; }
+        if (skipCanvas != null) Destroy(skipCanvas.gameObject);
         WhaleHandoff.Active = true;
     }
 
     IEnumerator Spend(float seconds)
     {
-        for (float t = 0f; t < seconds; t += Time.deltaTime) { FarewellFrame(Time.deltaTime); yield return null; }
+        for (float t = 0f; t < seconds && !fwSkip; t += Time.deltaTime) { FarewellFrame(Time.deltaTime); yield return null; }
     }
 
     // Each frame of all of it: the whale, the spirit over it, the light, the specks, the distance.
@@ -200,7 +298,8 @@ public partial class BirdStage
         poseOff = Vector2.Lerp(poseOff, poseOffGoal, 1f - Mathf.Exp(-1.6f * dt));
         poseTilt = Mathf.Lerp(poseTilt, poseTiltGoal, 1f - Mathf.Exp(-1.4f * dt));
         poseScale = Mathf.Lerp(poseScale, poseScaleGoal, 1f - Mathf.Exp(-1.2f * dt));
-        tintNow = Color.Lerp(tintNow, tintGoal, 1f - Exp2(2f * dt));
+        tintNow = Color.Lerp(tintNow, tintGoal, 1f - Exp2(0.8f * dt));
+        stageAudio = Mathf.MoveTowards(stageAudio, 0f, dt / 6f);
         if (fwTint != null) { fwTint.color = tintNow; fwTint.transform.position = new Vector3(camX, camY, 0f); }
         if (fwDeep != null)
         {
@@ -218,87 +317,57 @@ public partial class BirdStage
         }
         if (whaleR != null)
         {
-            // the pose, blended from where the rise left it
             Vector2 poseCentre = PoseCentreRel(poseOff, poseScale);
-            float swayY = Mathf.Sin(Time.time * 0.55f) * 0.18f, swayX = Mathf.Sin(Time.time * 0.31f) * 0.22f;
-            Vector2 rel = Vector2.Lerp(riseRel, poseCentre + new Vector2(swayX, swayY), whaleBlend);
-            float rot = Mathf.Lerp(riseRot, poseTilt + Mathf.Sin(Time.time * 0.42f) * 0.5f, whaleBlend);
+            float swayY = Mathf.Sin(Time.time * 0.55f) * 0.08f;
+            Vector2 rel = Vector2.Lerp(riseRel, poseCentre + new Vector2(0f, swayY), whaleBlend);
+            float rot = Mathf.Lerp(riseRot, poseTilt, whaleBlend);
             float sc = Mathf.Lerp(riseScale, poseScale, whaleBlend);
             PlaceWhale(CamXY + rel, rot, sc);
             whaleR.color = new Color(Mathf.Lerp(0.5f, 1f, whaleBlend), Mathf.Lerp(0.6f, 1f, whaleBlend), Mathf.Lerp(0.8f, 1f, whaleBlend), 1f);
         }
         if (fwSpirit != null && whaleR != null)
         {
-            // over the whale's back; on the dive, ahead of it
-            Vector3 rest = WhaleBackWorld() + new Vector3(0.1f, 0.9f, 0f);
-            Vector3 lead = new Vector3(camX + halfW * 0.6f, camY + 0.2f, 0f);
-            Vector3 want = Vector3.Lerp(rest, lead, spiritLead);
-            float follow = whaleBlend < 1f ? 1.4f : (2.2f + spiritLead * 2f);
+            // always on top of the whale's back (and so it stays there while they talk)
+            Vector3 want = WhaleBackWorld() + new Vector3(0.1f, 0.75f, 0f);
+            want.y = Mathf.Min(want.y, camY + halfH - 0.9f);                           // never out of frame
+            float follow = Mathf.Lerp(1.6f, 5f, whaleBlend);          // one steady rate: no jump when the whale settles
             fwSpirit.transform.position = Vector3.Lerp(fwSpirit.transform.position, want, 1f - Mathf.Exp(-follow * dt));
         }
-        // the distance to the canister counts down the whole way
         skippedMetres = skipMetres * Mathf.Clamp01(fwClock / FarewellSeconds);
     }
 
     static float Exp2(float x) => 1f - Mathf.Exp(-x);
 
-    // Night comes over (the clock turns), the scene changes under cover of it, and morning takes the night off.
-    IEnumerator FarewellSwipe(float length, string look)
+    // A fan wipe covers the screen in black; the clock turns on it; under the black the sea has moved on and the hour has
+    // changed (the whale and the spirit have not moved); a second fan takes the black off.
+    IEnumerator FarewellSwipe(string look)
     {
-        Canvas bars = UIKit.NewCanvas("Journey Bars", 250, transform);
-        var edges = new RectTransform[2];
-        for (int i = 0; i < 2; i++)
-        {
-            edges[i] = UIKit.Image("Bar", bars.transform, Color.black).rectTransform;
-            edges[i].anchorMin = new Vector2(0f, i); edges[i].anchorMax = new Vector2(1f, i);
-            edges[i].pivot = new Vector2(0.5f, i);
-            edges[i].sizeDelta = Vector2.zero;
-        }
-        for (float t = 0f; t < 0.7f; t += Time.deltaTime)
-        {
-            foreach (RectTransform r in edges) r.sizeDelta = new Vector2(0f, 90f * Mathf.SmoothStep(0f, 1f, t / 0.7f));
-            FarewellFrame(Time.deltaTime);
-            yield return null;
-        }
+        // The clock IS the wipe: its hands whirl round once while the fan sweeps over, and again as the second fan takes the black
+        // off (the sweep's edge is the hand). No stretch of black with only a clock on it: the moment the screen is covered the
+        // place changes and the black starts to lift. The whale and the spirit are worked out every frame all the way through.
+        System.Action frame = () => FarewellFrame(Time.deltaTime);
+        FanWipe wipe = FanWipe.Create(transform);
         TimeSkipView view = TimeSkipView.Create(transform);
-        view.showPlate = false;
+        view.showPlate = false; view.showNight = false;
         AudioManager.Sfx("card_show", 0.5f, 0.05f);
-        bool turned = false;
-        for (float t = 0f; t < length; t += Time.deltaTime)
-        {
-            float k = t / length;
-            float day = k < 0.42f ? k / 0.42f * 0.5f : k < 0.58f ? 0.5f : 0.5f + (k - 0.58f) / 0.42f * 0.5f;
-            if (!turned && k >= 0.5f) { turned = true; SetFarewellLook(look); }
-            float fade = Mathf.Clamp01(Mathf.Min(t / 0.4f, (length - t) / 0.4f));
-            view.Show(day, fade, "", 0f);
-            FarewellFrame(Time.deltaTime);
-            yield return null;
-        }
+        const float CoverLen = 0.85f, RevealLen = 0.85f;
+        float total = CoverLen + RevealLen, clock = 0f;
+        System.Action cover = () => { clock += Time.unscaledDeltaTime; frame(); view.Show(clock / total, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.05f, 0.5f, clock / CoverLen)), "", 0f); };
+        yield return wipe.Cover(CoverLen, cover);
+        // covered: the sea has slid far past, the hour has changed; the whale and the spirit stay exactly where they are
+        camX += 90f;
+        if (fwSpirit != null) fwSpirit.transform.position += new Vector3(90f, 0f, 0f);
+        SetFarewellLook(look);
+        tintNow = tintGoal;
+        System.Action uncover = () => { clock += Time.unscaledDeltaTime; frame(); view.Show(clock / total, 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.45f, 1f, (clock - CoverLen) / RevealLen)), "", 0f); };
+        yield return wipe.Reveal(RevealLen, uncover);
         Destroy(view.gameObject);
-        for (float t = 0f; t < 0.7f; t += Time.deltaTime)
-        {
-            foreach (RectTransform r in edges) r.sizeDelta = new Vector2(0f, 90f * Mathf.SmoothStep(0f, 1f, 1f - t / 0.7f));
-            FarewellFrame(Time.deltaTime);
-            yield return null;
-        }
-        Destroy(bars.gameObject);
+        Destroy(wipe.gameObject);
     }
 
-    // Each scene differs a little: the light, and how the whale carries itself.
+    // Only the light changes between scenes: the whale and the spirit keep their places.
     void SetFarewellLook(string look)
     {
-        float rest = SurfacePoseOffY;
-        switch (look)
-        {
-            case "golden":
-                tintGoal = new Color(1f, 0.68f, 0.3f, 0.2f);
-                poseOffGoal = new Vector2(0.5f, rest + 0.4f); poseTiltGoal = 2.5f; break;
-            case "dusk":
-                tintGoal = new Color(0.3f, 0.38f, 0.58f, 0.3f);
-                poseOffGoal = new Vector2(-0.4f, rest - 0.45f); poseTiltGoal = -1.5f; break;
-            default:
-                tintGoal = new Color(1f, 0.86f, 0.9f, 0.1f);
-                poseOffGoal = new Vector2(0f, rest + 0.1f); poseTiltGoal = -6f; break;
-        }
+        tintGoal = look == "golden" ? new Color(1f, 0.68f, 0.3f, 0.2f) : new Color(1f, 0.86f, 0.9f, 0.1f);
     }
 }

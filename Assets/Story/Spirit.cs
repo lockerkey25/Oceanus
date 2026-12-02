@@ -13,8 +13,12 @@ public class Spirit : MonoBehaviour
     [Tooltip("0 = unseen, 1 = glowing, above 1 = blazing (the deeper it is, the brighter).")]
     public float glow = 1f;
     public bool bob = true;
+    [Tooltip("A dark blue edge round the body, for bright daylight where the pale gold would vanish. 0 = none.")]
+    public float rim = 0f;
+    [Tooltip("Scales the whole spirit (it grows out of the bird).")]
+    public float size = 1f;
     public Light2D pointLight;
-    SpriteRenderer body, halo;
+    SpriteRenderer body, halo, rimR;
     Transform visual;
     readonly List<SpriteRenderer> sparks = new List<SpriteRenderer>();
     readonly List<Vector3> sparkVel = new List<Vector3>();
@@ -68,19 +72,19 @@ public class Spirit : MonoBehaviour
     public static Sprite HaloSprite()
     {
         if (haloSprite != null) return haloSprite;
-        // The glow is in pixels too: a few concentric steps, each fainter, the same pixel size as the body.
-        const int N = 49;
-        Texture2D tex = new Texture2D(N, N, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Point };
+        // The glow is continuous (smooth), not stepped: bright in the middle, falling off softly.
+        const int N = 64;
+        Texture2D tex = new Texture2D(N, N, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
         float c = (N - 1) * 0.5f;
         for (int y = 0; y < N; y++)
             for (int x = 0; x < N; x++)
             {
-                float d = Mathf.Sqrt((x - c) * (x - c) + (y - c) * (y - c));
-                float a = d < 7f ? 0.34f : d < 10.5f ? 0.22f : d < 14f ? 0.14f : d < 18f ? 0.08f : d < 23f ? 0.04f : 0f;
-                tex.SetPixel(x, y, new Color(1f, 0.86f, 0.45f, a));
+                float d = Mathf.Sqrt((x - c) * (x - c) + (y - c) * (y - c)) / (N * 0.5f);
+                float a = Mathf.Pow(Mathf.Clamp01(1f - d), 2.3f);
+                tex.SetPixel(x, y, new Color(1f, 0.88f, 0.5f, a));
             }
         tex.Apply();
-        return haloSprite = Sprite.Create(tex, new Rect(0, 0, N, N), new Vector2(0.5f, 0.5f), 24f);          // 2 units
+        return haloSprite = Sprite.Create(tex, new Rect(0, 0, N, N), new Vector2(0.5f, 0.5f), 32f);          // 2 units
     }
 
     // A small speech bubble with a tail at its lower left: white, outlined in the ink blue (the "!" bubble's look).
@@ -139,14 +143,18 @@ public class Spirit : MonoBehaviour
         body = new GameObject("Body").AddComponent<SpriteRenderer>();
         body.transform.SetParent(visual, false);
         body.sprite = BodySprite();
+        rimR = new GameObject("Rim").AddComponent<SpriteRenderer>();
+        rimR.transform.SetParent(visual, false);
+        rimR.sprite = BodySprite();
         Material m = Unlit();
-        foreach (SpriteRenderer r in new[] { halo, body })
+        foreach (SpriteRenderer r in new[] { halo, body, rimR })
         {
             if (m != null) r.sharedMaterial = m;
             r.sortingLayerName = layer;
         }
         halo.sortingOrder = order - 30;   // (lower than it looks: right behind the body it somehow drew over it)
         body.sortingOrder = order;
+        rimR.sortingOrder = order - 1;
         Sprite dot = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f), 4f);
         for (int i = 0; i < Sparks; i++)
         {
@@ -193,13 +201,16 @@ public class Spirit : MonoBehaviour
         float pulse = 0.92f + 0.08f * Mathf.Sin(t * 3.1f);
         float a = Mathf.Clamp01(g * 1.4f);
         body.color = new Color(1f, 1f, 1f, Mathf.Clamp01(g * 2f));
-        halo.color = new Color(1f, 1f, 1f, Mathf.Clamp01(0.8f * g + flash * 0.4f));
-        halo.transform.localScale = Vector3.one * (0.8f + 0.55f * Mathf.Min(g, 1.6f) + flash * 0.7f);
-        body.transform.localScale = Vector3.one;
+        halo.color = new Color(1f, 1f, 1f, Mathf.Clamp01(1.2f * g + flash * 0.4f));
+        halo.transform.localScale = Vector3.one * (0.75f + 0.5f * Mathf.Min(g, 1.6f) + flash * 0.6f) * size;
+        body.transform.localScale = Vector3.one * 0.85f * size;
+        rimR.sprite = body.sprite;
+        rimR.transform.localScale = Vector3.one * 1.3f * 0.85f * size;
+        rimR.color = new Color(0.1f, 0.14f, 0.6f, Mathf.Clamp01(rim) * Mathf.Clamp01(g * 2f));
         if (pointLight != null)
         {
-            pointLight.intensity = 1.5f * g * pulse;
-            pointLight.pointLightOuterRadius = 4f + 5f * Mathf.Min(g, 1.8f);
+            pointLight.intensity = 1.3f * g * pulse;
+            pointLight.pointLightOuterRadius = 2.2f + 2.4f * Mathf.Min(g, 1.6f);      // it lights only the part of the whale near it
         }
         // sparks drift up off it
         spawn += Time.deltaTime * 7f * a;

@@ -284,11 +284,12 @@ public class BossBar : MonoBehaviour
             float bx = Mathf.Lerp(From + 2f, To, u);
             if (bx > Mathf.Lerp(From, To, shown) - 3f) continue;
             int by = (int)(Cy + 3f - Mathf.Repeat(i * 2.3f + now * (2f + i % 3), 6f));
-            Blend((int)bx, by, new Color(1f, 1f, 1f, 0.75f));
+            for (int k = 0; k < 7; k++)                                     // a tiny wave (a squiggle) instead of a speck, still faint
+                Blend((int)bx + k, by + Mathf.RoundToInt(Mathf.Sin((k + now * 3f + i) * 1.1f) * 1.2f), new Color(1f, 1f, 1f, 0.3f));
         }
         // Light on the glass.
         for (int x = (int)(X0 + R); x < (int)(X1 - R); x++)
-            Blend(x, (int)(Cy - R + 2.6f), new Color(1f, 1f, 1f, x % 31 < 25 ? 0.42f : 0.12f));
+            Blend(x, (int)(Cy - R + 2.6f + Mathf.Sin(x * 0.16f + now * 1.4f) * 1.1f), new Color(1f, 1f, 1f, 0.32f));      // a wavy line of light, not dashes
 
         // A starfish holding each end; the right-hand one is bumped as the pulse arrives.
         float bob = Mathf.Sin(now * 1.7f) * 0.6f;

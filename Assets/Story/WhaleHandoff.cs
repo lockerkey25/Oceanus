@@ -5,13 +5,14 @@ using UnityEngine;
 public static class WhaleHandoff
 {
     public static bool Active;
+    public const float PoseOffY = -1.9f;       // the whale sits low in the talk: room above its back for the spirit, the box below
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics() { Active = false; }
 
-    // The water of the dialogue scene, top and bottom: the old scene's colours, darker (the talk is in the deep).
-    public static readonly Color Top = new Color(0.075f, 0.165f, 0.29f, 1f);
-    public static readonly Color Bottom = new Color(0.02f, 0.045f, 0.1f, 1f);
+    // The water of the dialogue scene, top and bottom: the old scene's gradient in the dark of the turtle's dive.
+    public static readonly Color Top = new Color(0.27f, 0.47f, 0.77f, 1f);       // the colour the turtle's dive starts in (OceanusDescent.surfaceWater),
+    public static readonly Color Bottom = new Color(0.18f, 0.34f, 0.63f, 1f);   // a little darker below: the dive carries on from here
 
     public static Texture2D MakeGradient()
     {
@@ -25,4 +26,13 @@ public static class WhaleHandoff
         t.Apply();
         return t;
     }
+}
+
+// The whale's scene runs on into the dive without a break: the spirit flows out of the whale to the top of the screen
+// (where the turtle starts), and the dive begins with it still a spirit; it turns into the turtle as it sinks.
+public static class SpiritHandoff
+{
+    public static bool Active;
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics() { Active = false; }
 }

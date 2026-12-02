@@ -269,7 +269,7 @@ public class OceanusStage : MonoBehaviour
         rig.gameObject.SetActive(false);                          // not there yet
         dive.Build();
         yield return StoryCard.Show(this, "oceanus.dive", "THE DIVE",
-            "You are a turtle now.\n\nSwim with WASD or the arrow keys, and dash with SPACE.\n" +
+            "The spirit takes a turtle's shape.\n\nSwim with WASD or the arrow keys, and dash with SPACE.\n" +
             "Keep swimming down: the light fades, but Oceanus is waiting.\n\n" +
             "Let go and you only sink slowly.");
         yield return dive.Dive();
@@ -290,6 +290,7 @@ public class OceanusStage : MonoBehaviour
         yield return new WaitForSeconds(0.6f);
         yield return dive.Talk(rig);
         yield return dive.MoveOff(OceanusPhase1.StartSpot);
+        CanisterGoal.Hidden = false;
     }
 
     IEnumerator Run()

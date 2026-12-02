@@ -61,7 +61,10 @@ public partial class BirdStage : MonoBehaviour
     public float drainDelay = 1.2f;
     float swipedOil, skippedMetres, drainFrom;
     bool swiped;
-    float endDip;                  // the camera looking down at the sea as the whale comes up (the ending)
+    float endDip;
+    float stageAudio = 1f;         // the sea's own sounds fade out through the ending
+    bool oilGone;
+    float oilClear = 1f;           // 1 = the oil's look on the sea and the screen, 0 = clean (it clears after the bird dies)                  // the camera looking down at the sea as the whale comes up (the ending)
     public bool Skipping { get; private set; }               // the cutscene of swipes is playing
     // Metres of the journey covered in this stage: flown (a metre each world unit) and swiped past.
     public float Travelled => Mathf.Max(0f, camX - startX) + skippedMetres;
@@ -105,10 +108,10 @@ public partial class BirdStage : MonoBehaviour
     [Tooltip("HP lost when the bird swoops into trash.")]
     public float trashDamage = 18f;
     [Tooltip("Seconds between pieces of trash at the start and late in the flight (min..max each).")]
-    public Vector2 trashIntervalEarly = new Vector2(2.6f, 4f);
-    public Vector2 trashIntervalLate = new Vector2(1.1f, 2f);
+    public Vector2 trashIntervalEarly = new Vector2(1.5f, 2.4f);
+    public Vector2 trashIntervalLate = new Vector2(0.6f, 1.2f);
     [Tooltip("No trash for this many seconds at the start.")]
-    public float trashStartSeconds = 10f;
+    public float trashStartSeconds = 7f;
     public float trashWidth = 0.75f;
     [Header("Fish combo")]
     [Tooltip("Show the fish caught in one dive chain as a combo.")]
@@ -157,6 +160,8 @@ public partial class BirdStage : MonoBehaviour
     private bool story;
     private float coverageNow;
     private int fishEaten;
+    private int hungerSeenEaten;
+    private float hungryFor;            // seconds since the last fish
     private float baseFlyHeight;
     private WaterSurface water;
     private Image[] divePips; private Image breathFill, breathBack;
@@ -198,10 +203,10 @@ public partial class BirdStage : MonoBehaviour
     {
         return new[]
         {
-            new Species { name = "minnow", sprite = "npcfish1", width = 0.75f, food = 6f,  speed = new Vector2(1.8f, 3.0f), depth = new Vector2(-3.5f, -2.5f), weight = 3f },
-            new Species { name = "fish",   sprite = "npcfish2", width = 1.0f,  food = 10f, speed = new Vector2(1.2f, 2.2f), depth = new Vector2(-4.5f, -3.2f), weight = 2.2f },
-            new Species { name = "large",  sprite = "npcfish3", width = 1.4f,  food = 14f, speed = new Vector2(0.9f, 1.6f), depth = new Vector2(-5.6f, -4.2f), weight = 1.4f },
-            new Species { name = "big",    sprite = "npcfish4", width = 1.9f,  food = 26f, speed = new Vector2(0.5f, 1.0f), depth = new Vector2(-6.5f, -5.0f), weight = 0.7f },
+            new Species { name = "minnow", sprite = "npcfish1", width = 0.55f, food = 6f,  speed = new Vector2(1.8f, 3.0f), depth = new Vector2(-3.5f, -2.5f), weight = 3f },
+            new Species { name = "fish",   sprite = "npcfish2", width = 0.75f, food = 10f, speed = new Vector2(1.2f, 2.2f), depth = new Vector2(-4.5f, -3.2f), weight = 2.2f },
+            new Species { name = "large",  sprite = "npcfish3", width = 0.95f, food = 14f, speed = new Vector2(0.9f, 1.6f), depth = new Vector2(-5.6f, -4.2f), weight = 1.4f },
+            new Species { name = "big",    sprite = "npcfish4", width = 1.2f,  food = 26f, speed = new Vector2(0.5f, 1.0f), depth = new Vector2(-6.5f, -5.0f), weight = 0.7f },
         };
     }
     // ------------------------------------------------------------------ hook
@@ -387,7 +392,7 @@ public partial class BirdStage : MonoBehaviour
             d.surfacePlane = perspectiveSea;      // the same layered sea surface as the fish stages
             d.planeOrder = -38;
             d.planeHorizon = seaHorizon;
-            d.parallaxRidges = false; d.foregroundKelp = false; d.marineSnow = false; d.layeredTerrain = false;
+            d.parallaxRidges = false; d.foregroundKelp = false; d.marineSnow = true; d.layeredTerrain = false;   // (a few specks, no more)
             d.diverLight = false; d.raysLightFish = false; d.spotLight = false; d.rayShadows = false;
             d.godRays = true; d.raysFan = false; d.raysIntensity = 0.22f; d.raysDepthFade = 0.2f;   // the Reef's textured shafts
             d.caustics = true; d.causticsIntensity = 0.1f;
@@ -399,7 +404,7 @@ public partial class BirdStage : MonoBehaviour
     void BuildBird()
     {
         Sprite[] frames = new Sprite[7];
-        for (int i = 0; i < frames.Length; i++) frames[i] = FirstSprite("Bird/bird_" + i);
+        for (int i = 0; i < frames.Length; i++) { frames[i] = FirstSprite("Bird/bird_" + i); if (frames[i] != null) frames[i].texture.filterMode = FilterMode.Point; }   // pixel art: never smoothed
         birdFrames = frames;
         GameObject go = new GameObject("Bird");
         SpriteRenderer sr = LitSprites.Apply(go.AddComponent<SpriteRenderer>());   // lit: reacts to the light
@@ -415,6 +420,7 @@ public partial class BirdStage : MonoBehaviour
         // (Stamina is shown as DIVES pips under the HP bar now, not as a bar under the bird.)
         bird.WaterCrossed += OnWaterCrossed;
         bird.DiveStarted += () => { shake = Mathf.Max(shake, 0.02f); chainOn = true; };
+        ComboMeter.Ended += OnComboEnded;
         bird.ReDived += () => { shake = Mathf.Max(shake, 0.05f); punch = Mathf.Max(punch, 0.08f); };
         health.OnDied += OnDied;
         // Fish art.
@@ -680,7 +686,7 @@ public partial class BirdStage : MonoBehaviour
     void UpdateStageAudio(float dt)
     {
         float baseVol = AudioManager.Instance != null ? AudioManager.Instance.SfxBaseVolume : 1f;
-        if (waves != null) waves.volume = wavesVolume * baseVol * (bird != null && bird.IsUnderwater ? 0.5f : 1f);
+        if (waves != null) waves.volume = wavesVolume * baseVol * (bird != null && bird.IsUnderwater ? 0.5f : 1f) * stageAudio;
         if (wings == null || bird == null) return;
         bool flying = !bird.IsDead && !bird.IsDiving && !ended;           // flapping only while flying, not swooping
         wingsLevel = Mathf.MoveTowards(wingsLevel, flying ? 1f : 0f, dt / 0.25f);
@@ -714,7 +720,7 @@ public partial class BirdStage : MonoBehaviour
     // filling up. They sit back (fainter) while all are ready.
     readonly SpriteRenderer[] pipRims = new SpriteRenderer[3], pipBacks = new SpriteRenderer[3], pipFills = new SpriteRenderer[3];
     float pipAlpha;
-    const float PipsW = 1.05f, PipGap = 0.09f, PipH = 0.17f;
+    const float PipsW = 1.05f, PipGap = 0.08f, PipH = 0.085f;      // thin, like the fish's dash bar
 
     SpriteRenderer BarPiece(string name, int order)
     {
@@ -737,18 +743,50 @@ public partial class BirdStage : MonoBehaviour
             float k = i < full ? 1f : i == full ? Mathf.Clamp01(bird.NextDive01) : 0f;
             Vector3 middle = at + new Vector3(i * (width + PipGap) + width * 0.5f, 0f, 0f);
             pipRims[i].transform.position = middle;                          // a pale edge, to stand out on water and oil
-            pipRims[i].transform.localScale = new Vector3(width + 0.085f, PipH + 0.085f, 1f);
+            pipRims[i].transform.localScale = new Vector3(width + 0.05f, PipH + 0.05f, 1f);
             pipRims[i].color = new Color(0.9f, 0.97f, 1f, 0.9f * pipAlpha);
             pipBacks[i].transform.position = middle;
-            pipBacks[i].transform.localScale = new Vector3(width + 0.045f, PipH + 0.045f, 1f);
+            pipBacks[i].transform.localScale = new Vector3(width + 0.03f, PipH + 0.03f, 1f);
             Color back = i == 0 && full == 0 ? new Color(0.55f, 0.1f, 0.18f) : (Color)UIKit.Ink;   // none left: it warns
             back.a = 0.95f * pipAlpha;
             pipBacks[i].color = back;
             pipFills[i].transform.position = middle + new Vector3(-width * 0.5f * (1f - k), 0f, 0f);
-            pipFills[i].transform.localScale = new Vector3(Mathf.Max(0.001f, width * k), PipH - 0.02f, 1f);
+            pipFills[i].transform.localScale = new Vector3(Mathf.Max(0.001f, width * k), PipH - 0.012f, 1f);
             Color c = i < full ? new Color(0.45f, 1f, 0.95f) : new Color(0.3f, 0.55f, 0.95f);
             c.a = (k > 0f ? 1f : 0f) * pipAlpha;
             pipFills[i].color = c;
+        }
+    }
+
+    // No dives left: little stars circle over the bird's head (it is dizzy) until one is ready again.
+    SpriteRenderer[] dizzy;
+    float dizzyAlpha;
+    void UpdateDizzy(float dt)
+    {
+        if (bird == null) return;
+        if (dizzy == null)
+        {
+            Texture2D t = new Texture2D(5, 5, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+            string[] star = { "..y..", ".yyy.", "yyyyy", ".yyy.", "..y.." };
+            for (int y = 0; y < 5; y++) for (int x = 0; x < 5; x++) t.SetPixel(x, 4 - y, star[y][x] == 'y' ? Color.white : Color.clear);
+            t.Apply();
+            Sprite sp = Sprite.Create(t, new Rect(0, 0, 5, 5), new Vector2(0.5f, 0.5f), 40f);
+            dizzy = new SpriteRenderer[3];
+            for (int i = 0; i < 3; i++)
+            {
+                dizzy[i] = new GameObject("Dizzy Star").AddComponent<SpriteRenderer>();
+                dizzy[i].sprite = sp; dizzy[i].sortingLayerName = "Default"; dizzy[i].sortingOrder = 62; dizzy[i].color = Color.clear;
+            }
+        }
+        bool out_ = bird.DivesFull == 0 && !bird.IsDead && bird.inputEnabled && !bird.IsUnderwater;
+        dizzyAlpha = Mathf.MoveTowards(dizzyAlpha, out_ ? 1f : 0f, dt / 0.15f);
+        for (int i = 0; i < 3; i++)
+        {
+            float a = Time.time * 5f + i * 2.094f;
+            Vector3 p = bird.transform.position + new Vector3(Mathf.Cos(a) * 0.5f, 0.52f + Mathf.Sin(a) * 0.12f, 0f);
+            dizzy[i].transform.position = p;
+            dizzy[i].transform.localScale = Vector3.one * (0.9f + 0.25f * Mathf.Sin(a * 1.7f));
+            dizzy[i].color = new Color(1f, 0.9f, 0.35f, dizzyAlpha * (Mathf.Sin(a) > 0f ? 1f : 0.65f));
         }
     }
 
@@ -819,7 +857,7 @@ public partial class BirdStage : MonoBehaviour
     void UpdateOilBlind(float dt)
     {
         if (oilBlind == null || bird == null) return;
-        float want = Mathf.Clamp01(bird.Oiled01 * 0.85f + Mathf.Max(0f, coverageNow - 0.35f) * 0.6f);
+        float want = Mathf.Clamp01(bird.Oiled01 * 0.85f + Mathf.Max(0f, coverageNow - 0.35f) * 0.6f) * oilClear;
         blindAmount = Mathf.MoveTowards(blindAmount, want, dt * (want > blindAmount ? 2.5f : 0.4f));   // fast to smear, slow to clear
         // Show the middle part of a wide smear texture; more oil shows more of it, so it closes in.
         // The window always stays inside the texture (no clamped edge pixels = no streaks).
@@ -962,6 +1000,8 @@ public partial class BirdStage : MonoBehaviour
         // Camera dips when the bird dives, so the dive reveals more sea.
         float diveFrac = Mathf.Clamp01((bird.flyHeight - bird.transform.position.y) / Mathf.Max(0.1f, bird.flyHeight - bird.diveBottomY));
         float wantY = -diveCameraDip * Mathf.SmoothStep(0f, 1f, diveFrac) - endDip;
+        // Dive on down (letting go a moment at the bottom and diving again) and the scene follows: the bird never leaves the screen.
+        if (!bird.IsDead) wantY = Mathf.Min(wantY, bird.transform.position.y + 3.6f);
         camY = Mathf.Lerp(camY, wantY, 1f - Mathf.Exp(-9f * dt));
         shake = Mathf.MoveTowards(shake, 0f, 0.25f * dt);
         punch = Mathf.MoveTowards(punch, 0f, 1.6f * dt);
@@ -983,12 +1023,22 @@ public partial class BirdStage : MonoBehaviour
             depthQuad.localScale = new Vector3((halfW * 2f + 4f) / 2f, h / 128f, 1f);
         }
         // The sea fills with oil.
-        oil.coverage = coverageNow;
+        oil.coverage = coverageNow * oilClear;
+        if (oilClear < 1f)
+        {   // the clean cells are pale squares too: they fade with the rest, and go once it is clear
+            oil.cleanColor = new Color(1f, 1f, 1f, 0.35f * oilClear);
+            oil.oilColor = new Color(1f, 1f, 1f, 0.6f * oilClear);
+            if (oilClear <= 0.01f && !oilGone) { oilGone = true; KillRenderers("Oil Surface"); }
+        }
         // Hunger bites harder when oiled and when the sea is nearly gone.
         // Hunger bites harder and more often as the sea fills with oil (and when the bird is oiled), so HP
         // runs out around the time the sea is gone instead of staying full.
         health.decayInterval = Mathf.Lerp(hungerIntervalClean, hungerIntervalOiled, Wear);
         health.decayAmount = baseHunger * (1f + 0.5f * bird.Oiled01) * (1f + 0.8f * Wear);
+        // The longer it goes with nothing to eat (or if you are just away), the faster the hunger bites: up to four times as hard.
+        if (fishEaten != hungerSeenEaten) { hungerSeenEaten = fishEaten; hungryFor = 0f; }
+        else if (!Skipping && !bird.IsDead) hungryFor += dt;
+        health.decayAmount *= 1f + Mathf.Clamp(hungryFor / 20f, 0f, 3f);
         // A fully oiled sea: nothing left to eat, the bird dies within a few seconds.
         // (in 5 HP bites, so the hurt flash and the -HP numbers don't fire every frame)
         if (story && !bird.IsDead && !Skipping && Time.time >= drainFrom && coverageNow >= successCoverage)
@@ -996,7 +1046,7 @@ public partial class BirdStage : MonoBehaviour
             fullOilDebt += fullOilDrain * dt;
             if (fullOilDebt >= 5f) { health.Damage(5f, "Hunger"); fullOilDebt -= 5f; }
         }
-        darken.color = new Color(0f, 0f, 0.02f, 0.4f * coverageNow * coverageNow);
+        darken.color = new Color(0f, 0f, 0.02f, 0.4f * coverageNow * coverageNow * oilClear);
         if (oilFill != null)
         {
             RectTransform f = oilFill.rectTransform;
@@ -1023,6 +1073,7 @@ public partial class BirdStage : MonoBehaviour
         }
         UpdateBreathBar(dt);
         UpdateDivePips(dt);
+        UpdateDizzy(dt);
         UpdateHoldHint(dt);
         UpdateStageProgress(dt);
         UpdateStageAudio(dt);
@@ -1038,7 +1089,6 @@ public partial class BirdStage : MonoBehaviour
         if (!bird.IsDead) { Spawning(dt); SpawnSchools(dt); SpawnTrash(dt); }
         MoveFish(dt);
         MoveTrash(dt);
-        if (chainOn && (!bird.IsDiving || bird.IsDead)) EndChain();
         UpdateParticles(dt);
     }
     void LateUpdate()
@@ -1214,16 +1264,13 @@ public partial class BirdStage : MonoBehaviour
     }
 
     // The dive chain is over (the bird is back in the air): a big CHAIN xN! if it caught several.
-    void EndChain()
+    // The combo runs on across dives and ends when this short time passes without a fish (or on trash).
+    const float ComboSeconds = 2.2f;
+    void OnComboEnded(int n)
     {
         chainOn = false;
         if (!fishCombo) return;
-        int n = ComboMeter.End();
-        if (n >= 2 && bird != null && !bird.IsDead)
-        {
-            ComboMeter.Popup(bird.transform.position + Vector3.up * 0.4f, "CHAIN x" + n + "!", ComboMeter.Gold, 60 + Mathf.Min(n, 8) * 6);
-            AudioManager.Sfx("achievement", Mathf.Min(0.9f, 0.4f + n * 0.08f), 0f, 0.3f);
-        }
+        // (no "CHAIN x" banner any more: the counter just goes when the time runs out)
     }
     void MoveFish(float dt)
     {
@@ -1255,7 +1302,7 @@ public partial class BirdStage : MonoBehaviour
         Kill(f);
         health.Heal(f.sp.food, "Food");
         fishEaten++;
-        if (fishCombo && bird.IsDiving) ComboMeter.Hit("FISH!", at, 30f);   // ends when the dive chain does
+        if (fishCombo) ComboMeter.Hit("FISH!", at, ComboSeconds);          // a time window across dives, not one dive
         AudioManager.SfxRandom(1f, "eat_food_1", "eat_food_2");
         Emit(at, 12, new Color(0.85f, 0.95f, 1f, 0.9f), 3.2f, 0.5f, 0f, 0.07f, 0.6f);        // bubbles
         Emit(at, 6, new Color(1f, 0.85f, 0.4f, 1f), 2.6f, 0.3f, 0f, 0.06f, 0.4f);
@@ -1421,14 +1468,15 @@ public partial class BirdStage : MonoBehaviour
     {
         if (ended) return;
         ended = true;
-        AudioManager.FadeOutMusic(1.5f, false);
+        AudioManager.FadeOutMusic(story && coverageNow >= successCoverage ? 5f : 1.5f, false);   // slow only for the ending (a long fade would still be running when the retry starts its music)
         if (story && coverageNow >= successCoverage) StartCoroutine(StoryEnding());   // the sea is gone: that was the point
         else if (!story) StartCoroutine(GameOver());   // endless: its own panel with the distance and best
         // (story deaths before that open the shared Game Over menu by themselves)
     }
     IEnumerator StoryEnding()
     {
-        StartCoroutine(FadeProgressAway(5f));                    // the track along the top goes, slowly, in a drift of sparks
+        StartCoroutine(FadeProgressAway(5f));
+        StartCoroutine(ClearSea());                    // the track along the top goes, slowly, in a drift of sparks
         yield return new WaitForSecondsRealtime(3f);            // it plunges, and comes up to float
         yield return WhaleRises();
         yield return Farewell();
@@ -1463,6 +1511,20 @@ public partial class BirdStage : MonoBehaviour
         if (SceneFlow.CanLoad("Oceanus")) SceneManager.LoadScene("Oceanus");   // stage 4, when it exists
         else SceneFlow.LoadMainMenu();
     }
+    // Fish and trash still in the water fade away at the ending, so nothing pulls the eye from the cutscene.
+    IEnumerator ClearSea()
+    {
+        for (float t = 0f; t < 1.4f; t += Time.deltaTime)
+        {
+            float k = 1f - t / 1.4f;
+            foreach (Fish f in fish) if (f.alive && f.sr != null) { Color c = f.sr.color; c.a = Mathf.Min(c.a, k); f.sr.color = c; }
+            foreach (Trash r in trash) if (r.alive && r.sr != null) { Color c = r.sr.color; c.a = Mathf.Min(c.a, k); r.sr.color = c; }
+            yield return null;
+        }
+        foreach (Fish f in fish) { f.alive = false; if (f.t != null) f.t.gameObject.SetActive(false); }
+        foreach (Trash r in trash) { r.alive = false; if (r.t != null) r.t.gameObject.SetActive(false); }
+    }
+
     // The progress track fades out slowly while little squares of it drift up and away.
     IEnumerator FadeProgressAway(float seconds)
     {
@@ -1601,6 +1663,7 @@ public partial class BirdStage : MonoBehaviour
     }
     void OnDestroy()
     {
+        ComboMeter.Ended -= OnComboEnded;
         if (panel != null) Time.timeScale = 1f;
     }
     // ------------------------------------------------------------------ art made in code

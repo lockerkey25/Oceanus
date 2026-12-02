@@ -91,7 +91,7 @@ public class OceanusPhase1 : MonoBehaviour
         hazards.Init(turtle);
         snacks = gameObject.AddComponent<OceanusSnacks>();
         snacks.Init(turtle);
-        GameOverMenu.CreateRuntime(turtle.Health);
+        GameOverMenu.CreateRuntime(turtle.Health, "Oceanus/eyes");
         turtle.Health.OnDied += BossAssist.Died;           // keep dying and the fight eases
         BuildHud();
         turtle.Hurt += () => { if (rig != null) rig.Anger(0.35f); };
@@ -99,7 +99,8 @@ public class OceanusPhase1 : MonoBehaviour
         yield return Intro();
         // Her own music (Resources/Music/oceanus_fight), in at once; the chase theme if it is missing.
         AudioClip fightMusic = AudioManager.Track("oceanus_fight");
-        if (fightMusic != null) AudioManager.FadeMusicTo(fightMusic, 0f, 0.15f); else AudioManager.PlayChaseMusic();
+        OceanusDescent.TalkSounding = false;                 // the whale's calls end with her talk music
+        if (fightMusic != null) AudioManager.FadeMusicTo(fightMusic, 0.5f, 0.2f); else AudioManager.PlayChaseMusic();
         playing = true;
         turtle.safe = false;
         hazards.Begin();
@@ -200,7 +201,7 @@ public class OceanusPhase1 : MonoBehaviour
                 k.tilt = Random.Range(-35f, 35f);
                 k.offset = n * 0.37f;
                 // Some pieces are tucked into the lower layers of her hair, in the cracks, behind the front locks.
-                int tuck = depth > 0 && n % 2 == 1 ? -12 : 0;
+                int tuck = 0;     // (tucking pieces under the front hair hid them completely: all stay in view)
                 k.shade = Piece(k.root, piece, 43 + tuck, Vector3.one * 1.04f);
                 k.trash = Piece(k.root, piece, 44 + tuck, Vector3.one);
                 k.tangle = Piece(k.root, Tangle(11 + n * 13, 1f / artPixel, HairColour(drawing, k.art)), 45 + tuck, Vector3.one);
@@ -604,6 +605,7 @@ public class OceanusPhase1 : MonoBehaviour
         // A word from the dictionary file to type, longer for knots deeper in the hair.
         int lastLayer = k.strand.knots.Length - 1;
         string word = PickWord(k.depth == 0 ? 3 : k.depth == lastLayer ? 5 : 4);     // 3, 4, and 5 letters only for the innermost layer
+        if (knots.Count - freed == 1) word = "ATONE";                                // the very last piece is always this word
         int count = word.Length;
 
         qteRoot = UIKit.Rect("Quick Time Event", hud.transform);

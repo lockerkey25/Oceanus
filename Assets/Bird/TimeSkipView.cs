@@ -12,9 +12,9 @@ public class TimeSkipView : MonoBehaviour
     const int Order = 240;                    // just under the cutscene bars (250)
 
     static readonly Color32 Ink = new Color32(32, 34, 189, 255);
-    static readonly Color32 Brass = new Color32(226, 168, 78, 255);
-    static readonly Color32 BrassDark = new Color32(170, 112, 52, 255);
-    static readonly Color32 Face = new Color32(252, 246, 224, 255);
+    static readonly Color32 Brass = new Color32(96, 204, 214, 255);          // a ship's porthole: aqua rim, foam face, ink hands
+    static readonly Color32 BrassDark = new Color32(40, 122, 160, 255);
+    static readonly Color32 Face = new Color32(226, 246, 252, 255);
     static readonly Color32 Clear = new Color32(0, 0, 0, 0);
 
     Texture2D picture, dial;
@@ -27,6 +27,8 @@ public class TimeSkipView : MonoBehaviour
     float shownNight = -1f;
     [Tooltip("The plate with the distance and the oil share. Off for the whale's journey.")]
     public bool showPlate = true;
+    [Tooltip("The night laid over the scene as a dither. Off: only the clock (it sits on the fan wipe's black).")]
+    public bool showNight = true;
 
     public static TimeSkipView Create(Transform parent)
     {
@@ -101,7 +103,7 @@ public class TimeSkipView : MonoBehaviour
         // How dark the sky is: it falls with the evening, holds through the night, lifts at dawn.
         float dark = day <= 0.5f ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.02f, 0.46f, day))
                                  : 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.54f, 0.98f, day));
-        Sky(dark);
+        if (showNight) Sky(dark); else if (sheet != null && sheet.enabled) sheet.enabled = false;   // (an unfilled picture is grey)
         Dial(day, dark, fade);
 
         plate.alpha = showPlate ? fade : 0f;
@@ -151,7 +153,7 @@ public class TimeSkipView : MonoBehaviour
         // Hands: hour, minute, and a thin red one that races.
         Beam(c, hour * Mathf.Deg2Rad, 0f, 14f, 3, Ink);
         Beam(c, minute * Mathf.Deg2Rad, 0f, 22f, 2, Ink);
-        Beam(c, second * Mathf.Deg2Rad, 0f, 25f, 1, new Color32(214, 60, 56, 255));
+        Beam(c, second * Mathf.Deg2Rad, 0f, 25f, 1, new Color32(255, 128, 104, 255));                       // coral
         for (int y = -2; y <= 2; y++)
             for (int x = -2; x <= 2; x++)
                 if (x * x + y * y <= 5) Put((int)c + x, (int)c + y, x * x + y * y <= 2 ? Brass : Ink);
@@ -188,7 +190,7 @@ public class TimeSkipView : MonoBehaviour
                 int d = x * x + y * y;
                 if (sun)
                 {
-                    if (d <= 6) Put(cx + x, cy + y, new Color32(255, 200, 60, 255));
+                    if (d <= 6) Put(cx + x, cy + y, new Color32(255, 214, 120, 255));
                     else if (d <= 9 && (x == 0 || y == 0 || Mathf.Abs(x) == Mathf.Abs(y))) Put(cx + x, cy + y, new Color32(255, 160, 50, 255));
                 }
                 else if (d <= 14 && (x + 2) * (x + 2) + (y - 1) * (y - 1) > 10) Put(cx + x, cy + y, new Color32(250, 232, 150, 255));

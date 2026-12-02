@@ -319,8 +319,8 @@ public class DepthFX : MonoBehaviour
 
         if (marineSnow && particleShader != null)
         {
-            snowFar = MakeSnow("Marine Snow (far)", backSortingLayer, backSortingOrder + 10, 0.05f, 0.25f, 60);
-            snowNear = MakeSnow("Marine Snow (near)", frontSortingLayer, 3, 0.09f, 0.45f, 25);
+            snowFar = MakeSnow("Marine Snow (far)", backSortingLayer, backSortingOrder + 10, 0.05f, 0.22f, 12);
+            snowNear = MakeSnow("Marine Snow (near)", frontSortingLayer, 3, 0.09f, 0.4f, 4);
         }
 
         if (spotLight)
@@ -431,7 +431,7 @@ public class DepthFX : MonoBehaviour
         var em = ps.emission; em.rateOverTime = rate;
         var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Box; sh.scale = new Vector3(30f, 20f, 0.1f);
         var vel = ps.velocityOverLifetime; vel.enabled = true; vel.space = ParticleSystemSimulationSpace.World;
-        vel.x = new ParticleSystem.MinMaxCurve(-0.08f, 0.08f); vel.y = new ParticleSystem.MinMaxCurve(-0.12f, -0.03f); vel.z = 0f;
+        vel.x = new ParticleSystem.MinMaxCurve(-0.08f, 0.08f); vel.y = new ParticleSystem.MinMaxCurve(-0.12f, -0.03f); vel.z = new ParticleSystem.MinMaxCurve(0f, 0f);
         var noise = ps.noise; noise.enabled = true; noise.strength = 0.15f; noise.frequency = 0.3f; noise.scrollSpeed = 0.2f;
         var col = ps.colorOverLifetime; col.enabled = true;
         Gradient gr = new Gradient();
@@ -548,6 +548,7 @@ public class DepthFX : MonoBehaviour
             bool shadows = rayShadows && occMat != null && RenderShadowMask(w, h);
             raysMat.SetFloat("_ShadowOn", shadows ? 1f : 0f);
             if (shadows) raysMat.SetTexture("_ShadowMask", shadowRT);
+            raysMat.SetVector("_MaskRect", new Vector4(cp.x - w * 0.5f, cp.y - h * 0.5f, w, h));
             UpdateWaveTexture(cp.x - w * 1.5f, w * 3f);
             if (spot != null)
             {

@@ -17,8 +17,11 @@ public class MenuStyleToggle : MonoBehaviour
 
     static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
+        return;     // removed: no "BETA: NEW/CLASSIC MENU" link any more
+#pragma warning disable CS0162
         if (!SceneFlow.IsMainMenu(scene.name) || !SceneFlow.CanLoad(SceneFlow.CanisterMenu)) return;
         new GameObject("Menu Style Toggle (beta)").AddComponent<MenuStyleToggle>();
+#pragma warning restore CS0162
     }
 
     Text label;

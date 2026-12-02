@@ -19,7 +19,7 @@ public class OceanusDescent : MonoBehaviour
 {
     [Header("Dive")]
     [Tooltip("Seconds of swimming down to reach her. Letting go still sinks, much more slowly.")]
-    public float diveSeconds = 11f;
+    public float diveSeconds = 15f;
     [Range(0f, 1f)] public float sinkWithoutSwimming = 0.22f;
     [Tooltip("How far down (0..1) the drifting trash starts to disappear, so the water round her is clear.")]
     [Range(0f, 1f)] public float clearTrashFrom = 0.62f;
@@ -98,8 +98,15 @@ public class OceanusDescent : MonoBehaviour
         dark = Piece("Dark", Disc(true, lightRadius), "Default", 80);
         Turtle = TurtleController.Create(new Vector2(0f, half.y - 1.4f), transform);
         Turtle.safe = true;
+        if (SpiritHandoff.Active)
+        {   // it arrives as the spirit from the whale's scene, and becomes the turtle as it dives
+            Turtle.shapeAlpha = 0f;
+            orb = Spirit.Create(Turtle.Position, "Default", 90, false);
+            orb.glow = 1.3f; orb.bob = false;
+        }
         Paint();
     }
+    Spirit orb;
 
     // Half the whole view, however close the camera is at the moment.
     Vector2 Half()
@@ -167,6 +174,7 @@ public class OceanusDescent : MonoBehaviour
     public IEnumerator Dive()
     {
         hintCanvas = UIKit.NewCanvas("Dive Hint", 110, transform);
+        CanisterGoal.Hidden = false;                          // the quest marker shows at the start of the dive (hidden again as the hint goes)
         hint = UIKit.Text("Hint", hintCanvas.transform, "HOLD S TO DIVE", 26, Color.white);
         hint.rectTransform.anchorMin = hint.rectTransform.anchorMax = new Vector2(0.5f, 0f);
         hint.rectTransform.sizeDelta = new Vector2(800f, 50f);
@@ -190,6 +198,14 @@ public class OceanusDescent : MonoBehaviour
             Vector2 at = Turtle.Position;
             float floor = -0.6f * OceanusStage.WorldScale;
             if (at.y < floor) Turtle.transform.position = new Vector3(at.x, Mathf.MoveTowards(at.y, floor, 8f * Time.deltaTime), 0f);
+            if (orb != null)
+            {   // the spirit sinks and gradually becomes the turtle
+                float m = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.4f, 0.58f, Progress));    // a spirit until about 24 m from her, then the turtle
+                Turtle.shapeAlpha = m;
+                orb.transform.position = Turtle.Position;
+                orb.glow = Mathf.Lerp(1.3f, 0f, m);
+                if (m >= 1f) { Destroy(orb.gameObject); orb = null; Turtle.shapeAlpha = 1f; SpiritHandoff.Active = false; }
+            }
             gloom = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.35f, 0.95f, Progress));
             glowing = gloom;
             // The music goes down with you.
@@ -202,6 +218,7 @@ public class OceanusDescent : MonoBehaviour
                 if (rumble != null && AudioManager.Instance != null) AudioManager.Instance.PlaySfx(rumble, 0.5f);
             }
             Color c = hint.color; c.a = Mathf.Clamp01((0.55f - Progress) * 6f); hint.color = c;
+            if (Progress > 0.5f) CanisterGoal.Hidden = true;
             // Her music comes in as the screen goes dark, well before she appears (it used to start in silence).
             if (!talkMusic && Progress > 0.74f) StartTalkMusic(3.5f);
             yield return null;
@@ -237,9 +254,27 @@ public class OceanusDescent : MonoBehaviour
     }
 
     bool talkMusic;
+    // True from when her music comes in until the fight's own music starts: a whale calls now and then over it.
+    public static bool TalkSounding;
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetTalk() { TalkSounding = false; }
+
+    static IEnumerator WhaleCalls()
+    {
+        yield return new WaitForSeconds(Random.Range(14f, 20f));       // none right as the music starts
+        string[] calls = { "whale_low", "whale_call", "whale_low", "whale_high" };
+        while (TalkSounding)
+        {
+            WhaleCry.Play(calls[Random.Range(0, calls.Length)], 0.55f, Random.Range(-0.4f, 0.4f), true);
+            yield return new WaitForSeconds(Random.Range(18f, 28f));
+        }
+    }
+
     void StartTalkMusic(float fade)
     {
         talkMusic = true;
+        TalkSounding = true;
+        if (AudioManager.Instance != null) AudioManager.Instance.StartCoroutine(WhaleCalls());
         AudioClip words = AudioManager.Track("oceanus_talk");
         if (words != null) AudioManager.FadeMusicTo(words, Mathf.Min(fade, 2f), 1.2f);
     }
@@ -247,6 +282,7 @@ public class OceanusDescent : MonoBehaviour
     // ------------------------------------------------------------------ 4: she speaks (seen close), then all of her
     public IEnumerator Talk(OceanusRig rig)
     {
+        CanisterGoal.Hidden = true;                          // no quest marker while she speaks
         DialogueScript script = DialogueScript.Load("oceanus");
         if (script != null)
         {
@@ -305,11 +341,10 @@ public class OceanusDescent : MonoBehaviour
     // The turtle moves off to where the fight starts.
     public IEnumerator MoveOff(Vector2 to)
     {
-        Turtle.autoTarget = to;
-        AudioManager.FadeOutMusic(1.8f, false);            // the fight brings its own
+        Turtle.autoTarget = null;                          // it stays where it is: the fight starts from here
+        // (her music keeps playing right through to the fight's own: no silence between them)
         if (sounds != null) sounds.FadeOut(2.5f);
-        for (float t = 0f; t < 4f && Vector2.Distance(Turtle.Position, to) > 0.25f; t += Time.deltaTime) yield return null;
-        Turtle.autoTarget = null;
+        yield return new WaitForSeconds(0.4f);
     }
 
     // Letterbox bars for the cutscene.

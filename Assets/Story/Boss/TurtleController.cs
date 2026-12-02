@@ -94,6 +94,7 @@ public class TurtleController : MonoBehaviour, IDashCooldown
         lunge = Frame("turtle_dash");
         if (stroke.Length > 0) sprite.sprite = stroke[0];
         sprite.sortingOrder = 55;
+        sprite.color = new Color(0.86f, 1f, 0.9f, 1f);          // a touch greener
         BuildGlow();
         Health = gameObject.AddComponent<FishHealth>();
         Health.decayOverTime = false;
@@ -108,6 +109,7 @@ public class TurtleController : MonoBehaviour, IDashCooldown
     }
 
     // The turtle glows a little, like the spirit, and wears an orange outline so it is never lost against Oceanus's blue.
+    public float shapeAlpha = 1f;          // 0 while it is still only a spirit (the dive turns it into a turtle)
     SpriteRenderer halo;
     readonly SpriteRenderer[] rim = new SpriteRenderer[8];
     static readonly Vector2[] RimDirs =
@@ -139,10 +141,11 @@ public class TurtleController : MonoBehaviour, IDashCooldown
     void LateUpdate()
     {
         if (halo == null || sprite == null) return;
+        if (shapeAlpha < 1f) { Color sc = sprite.color; sc.a = shapeAlpha; sprite.color = sc; }
         float t = Time.time;
         float width = sprite.sprite != null ? sprite.sprite.bounds.size.x * Mathf.Abs(transform.lossyScale.x) : 1.5f;
         halo.transform.localScale = Vector3.one * (width / 2f) * (1.05f + 0.06f * Mathf.Sin(t * 2.4f)) / Mathf.Max(0.0001f, Mathf.Abs(transform.lossyScale.x));
-        halo.color = new Color(1f, 0.82f, 0.45f, 0.5f + 0.1f * Mathf.Sin(t * 2.4f));
+        halo.color = new Color(1f, 0.82f, 0.38f, (0.55f + 0.1f * Mathf.Sin(t * 2.4f)) * shapeAlpha);
         Camera cam = Camera.main;
         float per = cam != null ? 2f * cam.orthographicSize / Mathf.Max(1, Screen.height) : 0.01f;
         Vector3 s = transform.lossyScale;
@@ -151,7 +154,7 @@ public class TurtleController : MonoBehaviour, IDashCooldown
             SpriteRenderer r = rim[i];
             r.sprite = sprite.sprite; r.flipX = sprite.flipX; r.flipY = sprite.flipY;
             r.transform.localPosition = new Vector3(RimDirs[i].x * per * 2f / Mathf.Max(0.0001f, Mathf.Abs(s.x)), RimDirs[i].y * per * 2f / Mathf.Max(0.0001f, Mathf.Abs(s.y)), 0f);
-            r.color = new Color(1f, 0.55f, 0.16f, sprite.color.a);
+            r.color = new Color(1f, 0.74f, 0.2f, sprite.color.a);       // yellowish orange: the butterflyfish's colours
         }
     }
 
@@ -176,7 +179,7 @@ public class TurtleController : MonoBehaviour, IDashCooldown
             deadTime += dt;
             transform.position += new Vector3(0f, Mathf.Min(1.2f, deadTime) * Pace * dt, 0f);
             transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Min(180f, deadTime * 220f) * facing);
-            sprite.color = Color.white;
+            sprite.color = new Color(0.86f, 1f, 0.9f, 1f);
             return;
         }
 

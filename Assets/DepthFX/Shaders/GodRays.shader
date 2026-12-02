@@ -32,6 +32,7 @@ Shader "Oceanus/DepthFX/GodRays"
         _SurfaceY ("Surface Y (set by script)", Float) = 3
         _ShadowOn ("Shadows On (set by script)", Float) = 0
         _FloorGlow ("Floor Glow (set by script)", Float) = 0
+        _MaskRect ("World rect of the occlusion mask: min xy, size xy (set by script)", Vector) = (0,0,1,1)
     }
     SubShader
     {
@@ -49,7 +50,7 @@ Shader "Oceanus/DepthFX/GodRays"
             CBUFFER_START(UnityPerMaterial)
                 half4 _Color; half _Intensity; half _Slant; half _Density; half _Speed; half _Falloff; float _ScrollX;
                 float _Fan; float _FanWidth; half _SourceGlow; float _WaveFocus; float _PixelWorld; float _ShadowDensity;
-                float4 _WaveRange; float4 _SourceW; float4 _SourceS; float4 _QuadRect; float _SurfaceY; float _ShadowOn; float _FloorGlow;
+                float4 _WaveRange; float4 _SourceW; float4 _SourceS; float4 _QuadRect; float _SurfaceY; float _ShadowOn; float _FloorGlow; float4 _MaskRect;
             CBUFFER_END
             struct A { float4 pos : POSITION; };
             struct V { float4 pos : SV_POSITION; float2 wp : TEXCOORD0; float4 scr : TEXCOORD1; };
@@ -78,6 +79,10 @@ Shader "Oceanus/DepthFX/GodRays"
                     wp = q;
                 }
                 float2 uv = (wp - _QuadRect.xy) / _QuadRect.zw;
+                // Where this pixel is in the occlusion mask, worked out from the world position (not the screen
+                // position), so it does not matter whether the camera draws to the screen or to a texture: the
+                // mask used to come out upside down in one of the two (a ghost of the can tilted the wrong way).
+                float2 muv = (wp - _MaskRect.xy) / _MaskRect.zw;
                 float t = _Time.y * _Speed;
 
                 // Where this ray came through the surface.
@@ -120,12 +125,12 @@ Shader "Oceanus/DepthFX/GodRays"
                 float floorLit = 0;
                 if (_ShadowOn > 0.5 && _FloorGlow > 0)
                 {
-                    float onFloor = SAMPLE_TEXTURE2D_LOD(_ShadowMask, sampler_linear_clamp, suv, 0).r;
+                    float onFloor = SAMPLE_TEXTURE2D_LOD(_ShadowMask, sampler_linear_clamp, muv, 0).r;
                     if (onFloor > 0.02)
                     {
-                        float a1 = 1 - SAMPLE_TEXTURE2D_LOD(_ShadowMask, sampler_linear_clamp, suv + float2(0, 0.012), 0).r;
-                        float a2 = 1 - SAMPLE_TEXTURE2D_LOD(_ShadowMask, sampler_linear_clamp, suv + float2(0, 0.03), 0).r;
-                        float a3 = 1 - SAMPLE_TEXTURE2D_LOD(_ShadowMask, sampler_linear_clamp, suv + float2(0, 0.06), 0).r;
+                        float a1 = 1 - SAMPLE_TEXTURE2D_LOD(_ShadowMask, sampler_linear_clamp, muv + float2(0, 0.012), 0).r;
+                        float a2 = 1 - SAMPLE_TEXTURE2D_LOD(_ShadowMask, sampler_linear_clamp, muv + float2(0, 0.03), 0).r;
+                        float a3 = 1 - SAMPLE_TEXTURE2D_LOD(_ShadowMask, sampler_linear_clamp, muv + float2(0, 0.06), 0).r;
                         float exposure = a1 * 0.45 + a2 * 0.35 + a3 * 0.2;
                         float rr = saturate(r * 0.9 + 0.35) * edge;
                         floorLit = onFloor * exposure * rr * _FloorGlow;
@@ -137,17 +142,17 @@ Shader "Oceanus/DepthFX/GodRays"
                 float trans = 1;
                 if (_ShadowOn > 0.5)
                 {
-                    float2 target = _Fan > 0.5 ? _SourceS.xy : suv + normalize(float2(_Slant * 0.6, 1)) * 1.5;
+                    float2 target = _Fan > 0.5 ? (_SourceW.xy - _MaskRect.xy) / _MaskRect.zw : muv + normalize(float2(_Slant * 0.6, 1)) * 1.5;
                     float occ = 0;
                     const int N = 20;   // was 32; the jitter hides the coarser steps
                     float jitter = frac(sin(dot(floor(suv * 400), float2(12.9898, 78.233))) * 43758.5453);   // breaks up banding
                     for (int s = 1; s <= N; s++)
                     {
-                        float2 p = lerp(suv, target, (s - jitter) / (float)N);
+                        float2 p = lerp(muv, target, (s - jitter) / (float)N);
                         occ += SAMPLE_TEXTURE2D_LOD(_ShadowMask, sampler_linear_clamp, p, 0).r * step(p.y, 1.0);
                     }
                     trans = exp(-occ / N * _ShadowDensity);
-                    trans *= 1 - 0.35 * SAMPLE_TEXTURE2D_LOD(_ShadowMask, sampler_linear_clamp, suv, 0).r;   // on the object itself
+                    trans *= 1 - 0.35 * SAMPLE_TEXTURE2D_LOD(_ShadowMask, sampler_linear_clamp, muv, 0).r;   // on the object itself
                 }
                 return half4(_Color.rgb, saturate(lit * trans + glow * trans + floorLit) * under);
             }

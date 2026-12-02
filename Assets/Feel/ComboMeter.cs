@@ -166,7 +166,7 @@ public class ComboMeter : MonoBehaviour
             float urgent = left < 1f ? 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 30f) : 0f;   // blinks as it runs out
             barFill.GetComponent<Image>().color = Color.Lerp(Gold, Hot, urgent);
         }
-        float s = 1f + 0.55f * pop * pop + Mathf.Min(count, 10) * 0.02f;
+        float s = (1f + 0.4f * pop * pop + Mathf.Min(count, 10) * 0.012f) * 0.62f;     // a smaller counter
         root.localScale = new Vector3(s, s, 1f);
         root.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(pop * 20f) * 6f * pop);
 

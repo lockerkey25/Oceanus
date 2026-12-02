@@ -18,6 +18,7 @@ public class DialogueUI : MonoBehaviour
     const float Px = 5f;                       // screen pixels (at 1920x1080) per art pixel
     Canvas canvas;
     RectTransform root, namePlate, arrow, choiceRoot;
+    RawImage namePlateImage;
     Text nameText, body, popup;
     AudioSource mouth;
     readonly Dictionary<string, DialogueVoice> voices = new Dictionary<string, DialogueVoice>();
@@ -26,7 +27,8 @@ public class DialogueUI : MonoBehaviour
     class Choice { public RectTransform rt; public Image face; public Text label; }
     readonly List<Choice> choices = new List<Choice>();
     Texture2D choiceTex, choiceSelectedTex;
-    Sprite choiceSprite, choiceSelectedSprite;     // the same art, sliced so the choices can be short
+    Sprite choiceSprite, choiceSelectedSprite;
+    Texture2D nameTex, nameOrangeTex;                   // the name plate, and the same plate in the main character's orange     // the same art, sliced so the choices can be short
 
     bool flat;                                  // the shorter box (Dialogue/box_flat)
     float arrowY = 55f;
@@ -38,6 +40,28 @@ public class DialogueUI : MonoBehaviour
         ui.flat = flat && Resources.Load<Texture2D>("Dialogue/box_flat") != null;
         ui.Build();
         return ui;
+    }
+
+    // A copy of a picture in the main character's colours. outlineOnly: only the dark blue outline changes (to the soul's
+    // yellowish orange); otherwise the whole picture goes orange (light fill, dark orange outline).
+    static Texture2D Recolor(Texture2D src, bool outlineOnly)
+    {
+        if (src == null) return null;
+        Texture2D t = new Texture2D(src.width, src.height, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+        Color32[] px = new Color32[src.width * src.height];
+        Color32[] from;
+        try { from = src.GetPixels32(); }
+        catch { return src; }                                        // not readable: keep the original
+        for (int i = 0; i < px.Length; i++)
+        {
+            Color c = from[i];
+            float lum = (c.r + c.g + c.b) / 3f;
+            bool outline = c.r < 0.34f && c.b > 0.45f && lum < 0.5f;
+            if (outlineOnly) px[i] = outline ? new Color(1f, 0.72f, 0.2f, c.a) : c;
+            else px[i] = Color.Lerp(new Color(0.78f, 0.38f, 0.08f, c.a), new Color(1f, 0.88f, 0.55f, c.a), Mathf.Clamp01((lum - 0.2f) / 0.7f));
+        }
+        t.SetPixels32(px); t.Apply();
+        return t;
     }
 
     static Texture2D Art(string name)
@@ -80,8 +104,11 @@ public class DialogueUI : MonoBehaviour
         b.anchorMin = Vector2.zero; b.anchorMax = Vector2.one;
         b.offsetMin = new Vector2(90f, flat ? 24f : 40f); b.offsetMax = new Vector2(-90f, flat ? -56f : -85f);
 
-        RawImage plate = Picture("Name Plate", root, Art("namebox"));
+        nameTex = Art("namebox");
+        nameOrangeTex = Recolor(nameTex, false);
+        RawImage plate = Picture("Name Plate", root, nameTex);
         namePlate = plate.rectTransform;
+        namePlateImage = plate;
         Place(namePlate, new Vector2(0f, 1f), new Vector2(60f + namePlate.sizeDelta.x * 0.5f, -6f));
         nameText = UIKit.Text("Name", namePlate, "", 30, textColor);
         UIKit.Stretch(nameText.rectTransform);
@@ -94,6 +121,7 @@ public class DialogueUI : MonoBehaviour
         UIKit.Stretch(choiceRoot);
         choiceTex = Art("choice");
         choiceSelectedTex = Art("choice_selected");
+        if (choiceSelectedTex != null) choiceSelectedTex = Recolor(choiceSelectedTex, true);       // hovered: the outline turns the soul's yellowish orange
         if (choiceTex != null)
         {
             // 1 art pixel = Px canvas units; the 15 pixel caps at either end keep their shape however wide it is drawn
@@ -146,6 +174,13 @@ public class DialogueUI : MonoBehaviour
         bool named = !string.IsNullOrEmpty(speaker);
         namePlate.gameObject.SetActive(named);
         nameText.text = named ? speaker : "";
+        bool mc = voiceId == "mc" || voiceId == "MC";
+        if (namePlate != null)
+        {   // the main character's plate sits on the right of the box, everyone else's on the left
+            float half = namePlate.sizeDelta.x * 0.5f;
+            Place(namePlate, new Vector2(mc ? 1f : 0f, 1f), new Vector2(mc ? -(60f + half) : 60f + half, -6f));
+        }
+        if (namePlateImage != null) namePlateImage.texture = (voiceId == "mc" || voiceId == "MC") && nameOrangeTex != null ? nameOrangeTex : nameTex;   // his name plate is orange
         body.fontStyle = named ? FontStyle.Normal : FontStyle.Italic;
         arrow.gameObject.SetActive(false);
 
@@ -196,24 +231,35 @@ public class DialogueUI : MonoBehaviour
     {
         foreach (Choice c in choices) Destroy(c.rt.gameObject);
         choices.Clear();
-        // Like Genshin's: a short stack at the right of the screen, so nothing it answers is covered.
-        const float Width = 780f, Height = 92f, Gap = 22f;
-        float stack = options.Count * Height + (options.Count - 1) * Gap;
+        // Like Genshin's: a short stack at the right of the screen, nothing it answers covered. Each box is as wide as its words
+        // need (so none overflow), the longest ones taking two lines; the stack sits right on top of the dialogue box.
+        const float Height = 74f, TallHeight = 108f, Gap = 14f, MaxWidth = 760f, Right = -40f;
+        float bottomFromScreenBottom = 30f + root.sizeDelta.y + 26f;              // just above the box
+        float y = bottomFromScreenBottom - 540f;                                  // anchored to the screen's middle
+        var heights = new float[options.Count]; var widths = new float[options.Count];
         for (int i = 0; i < options.Count; i++)
+        {
+            float oneLine = options[i].Length * 18f * 0.95f + 130f;               // the pixel font is about 17 px a letter at size 18
+            bool two = oneLine > MaxWidth;
+            widths[i] = two ? MaxWidth : Mathf.Max(300f, oneLine);
+            heights[i] = two ? TallHeight : Height;
+        }
+        for (int i = options.Count - 1; i >= 0; i--)                              // last option lowest, the rest piled above it
         {
             Image face = UIKit.Image("Choice", choiceRoot, Color.white);
             face.sprite = choiceSprite;
             face.type = Image.Type.Sliced;
             RectTransform fr = face.rectTransform;
             fr.anchorMin = fr.anchorMax = new Vector2(1f, 0.5f);
-            fr.pivot = new Vector2(1f, 0.5f);
-            fr.sizeDelta = new Vector2(Width, Height);
-            fr.anchoredPosition = new Vector2(-70f, 90f + stack * 0.5f - Height * 0.5f - i * (Height + Gap));
-            Text label = UIKit.Text("Label", fr, options[i], 21, textColor, TextAnchor.MiddleCenter, true);
+            fr.pivot = new Vector2(1f, 0f);
+            fr.sizeDelta = new Vector2(widths[i], heights[i]);
+            fr.anchoredPosition = new Vector2(Right, y);
+            y += heights[i] + Gap;
+            Text label = UIKit.Text("Label", fr, options[i], 18, textColor, TextAnchor.MiddleCenter, true);
             label.lineSpacing = 1.15f;
             UIKit.Stretch(label.rectTransform);
-            label.rectTransform.offsetMin = new Vector2(60f, 4f); label.rectTransform.offsetMax = new Vector2(-60f, -4f);
-            choices.Add(new Choice { rt = fr, face = face, label = label });
+            label.rectTransform.offsetMin = new Vector2(52f, 6f); label.rectTransform.offsetMax = new Vector2(-52f, -6f);
+            choices.Insert(0, new Choice { rt = fr, face = face, label = label });
         }
 
         int selected = 0;

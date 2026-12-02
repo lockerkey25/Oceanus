@@ -16,7 +16,7 @@ public class OilSurface : MonoBehaviour
     [Tooltip("Short pale dashes on clean water. Off: they read as random white streaks, not waves.")]
     public bool cleanRipples = false;
     public Color cleanColor = new Color(1f, 1f, 1f, 0.35f);
-    public Color oilColor = new Color(1f, 1f, 1f, 0.97f);
+    public Color oilColor = new Color(1f, 1f, 1f, 0.6f);
     public string sortingLayer = "bg";
 
     private class Cell
@@ -203,6 +203,7 @@ public class OilSurface : MonoBehaviour
         sheetView.transform.SetParent(transform, false);
         sheetView.sortingLayerName = sortingLayer;
         sheetView.sortingOrder = -36;                      // on the sea, under the boats' litter
+        sheetView.color = new Color(1f, 1f, 1f, 0.72f);    // the oil is see-through
         below = new GameObject("Oil Under Water").AddComponent<SpriteRenderer>();
         below.transform.SetParent(transform, false);
         below.sortingLayerName = sortingLayer;
@@ -282,7 +283,7 @@ public class OilSurface : MonoBehaviour
         below.transform.position = new Vector3(camX, surfaceY, 0f);
         Vector2 unit = below.sprite.bounds.size;                    // the fade picture is one pixel wide
         below.transform.localScale = new Vector3((halfW * 2f + 4f) / unit.x, 4.5f / unit.y, 1f);
-        below.color = new Color(0.04f, 0.02f, 0.1f, 0.7f * Mathf.SmoothStep(0f, 1f, fill));
+        below.color = new Color(0.04f, 0.02f, 0.1f, 0.35f * Mathf.SmoothStep(0f, 1f, fill));
     }
 
     void OnDestroy()

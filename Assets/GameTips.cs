@@ -113,11 +113,14 @@ public static class GameTips
     public static void Show(Transform menu, string tip)
     {
         if (menu == null || string.IsNullOrEmpty(tip)) return;
-        Image face = UIKit.Box("Tip", menu, new Vector2(1500f, 74f), new Vector2(0f, -395f),
+        Image face = UIKit.Box("Reminder", menu, new Vector2(600f, 74f), new Vector2(0f, -395f),
                                new Color(0.06f, 0.07f, 0.3f, 0.94f), 4f, out Image border);
         border.color = Color.black;
-        Text words = UIKit.Text("Words", face.rectTransform, "<color=#FFE07A>TIP</color>   " + tip, 22, Color.white);
+        Text words = UIKit.Text("Words", face.rectTransform, "<color=#FFE07A>TIP:</color>   " + tip, 22, Color.white);
         words.supportRichText = true;
         UIKit.Stretch(words.rectTransform, 10f);
+        // The box wraps the words: as wide as they are (plus a margin), never more than the screen allows.
+        float wide = Mathf.Min(1700f, words.preferredWidth + 90f);
+        border.rectTransform.sizeDelta = new Vector2(wide, 74f);
     }
 }

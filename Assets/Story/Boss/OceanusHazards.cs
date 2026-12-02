@@ -28,8 +28,8 @@ public class OceanusHazards : MonoBehaviour
     public float sweepWarning = 1.15f;
     public float sweepTime = 1.5f;
     public float sweepDamage = 20f;
-    public Color hairColor = new Color(0.55f, 0.72f, 0.98f, 1f);
-    public Color hairEdge = new Color(0.07f, 0.12f, 0.52f, 1f);
+    public Color hairColor = new Color(0.6f, 0.77f, 1f, 1f);
+    public Color hairEdge = new Color(0.09f, 0.29f, 0.61f, 1f);        // the same line colour as her drawn hair
     public Color warningColor = new Color(0.85f, 0.45f, 1f, 1f);
 
     TurtleController turtle;
@@ -290,7 +290,8 @@ public class OceanusHazards : MonoBehaviour
             float reach = a.r.sprite.bounds.extents.x * 0.65f;
             Vector2 p = a.t.position, hero = turtle.Position;
             Vector2 near = new Vector2(Mathf.Clamp(hero.x, p.x - reach, p.x + reach), p.y);
-            if (Vector2.Distance(hero, near) < a.radius + turtle.radius) turtle.Hit(a.damage, near, a.frames == shark ? "Shark" : "Lionfish");
+            if (Vector2.Distance(hero, near) < a.radius + turtle.radius && turtle.Hit(a.damage, near, a.frames == shark ? "Shark" : "Lionfish") && holding != null)
+            { Bubble held = holding; Release(); Pop(held); }       // a bite bursts the bubble it is caught in
             if (Mathf.Abs(p.x) > half.x + 4f && Mathf.Sign(p.x) == Mathf.Sign(a.velocity.x)) { Destroy(a.t.gameObject); animals.RemoveAt(i); }
         }
     }
@@ -301,7 +302,7 @@ public class OceanusHazards : MonoBehaviour
 
     IEnumerator SweepRoutine(Vector2 pivot, float startAngle, float arc)
     {
-        const int N = 46;
+        const int N = 84;                                                  // close together: a smooth edge, not scallops
         float length = 13f * K, from = 1.4f * K;
         var holder = new GameObject("Hair Sweep");
         holder.transform.SetParent(transform, false);
@@ -340,7 +341,7 @@ public class OceanusHazards : MonoBehaviour
                 points[i] = pivot + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r;
                 float thick = Mathf.Lerp(0.72f, 0.16f, u) * K;
                 edge[i].transform.position = fill[i].transform.position = points[i];
-                edge[i].transform.localScale = Vector3.one * (thick + 0.14f * K);
+                edge[i].transform.localScale = Vector3.one * (thick + 0.075f * K);   // a thin outline, like her hair
                 fill[i].transform.localScale = Vector3.one * thick;
                 Color ec = hairEdge; ec.a = alpha; edge[i].color = ec;
                 Color fc = Color.Lerp(hairColor, Color.white, 0.25f * Mathf.Max(0f, Mathf.Sin(u * 14f - time * 8f))); fc.a = alpha; fill[i].color = fc;
