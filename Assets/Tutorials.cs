@@ -27,7 +27,7 @@ public static class Tutorials
     // Every tutorial there is, so they can all be taught again.
     public static readonly string[] All =
     {
-        "chase", "chase.net", "reef.predator", "reef.microplastic", "reef.net", "hunger", "bird.dive", "bird.trash", "oceanus.howto", "whale.talk", "oceanus.dive",
+        "chase", "chase.net", "chase.food", "chase.trash", "reef.predator", "reef.microplastic", "reef.net", "hunger", "bird.dive", "bird.trash", "oceanus.howto", "whale.talk",
     };
 
     public static void ForgetAll() => Forget(All);

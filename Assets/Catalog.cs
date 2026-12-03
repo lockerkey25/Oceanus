@@ -26,9 +26,82 @@ public static class Catalog
         db = null;
         Discovered = null;
         seenIcons.Clear();
+        filePictures.Clear();
     }
 
     public static IReadOnlyList<CatalogEntry> Entries => Database().entries;
+
+    // The pages that sit inside the page `id` (in list order).
+    public static List<CatalogEntry> ChildrenOf(string id)
+    {
+        var list = new List<CatalogEntry>();
+        foreach (CatalogEntry e in Entries) if (!string.IsNullOrEmpty(e.parent) && e.parent == id) list.Add(e);
+        return list;
+    }
+
+    // The pictures of a page's gallery: the ones written on it, then one for every page that names it as its parent
+    // (a page that has such children and no pictures of its own starts with its own picture).
+    public static List<CatalogItem> GalleryOf(CatalogEntry e)
+    {
+        var list = new List<CatalogItem>();
+        if (e == null) return list;
+        if (e.gallery != null) list.AddRange(e.gallery);
+        List<CatalogEntry> kids = ChildrenOf(e.id);
+        if (kids.Count == 0) return list;
+        if (list.Count == 0 && IconFor(e) != null)
+            list.Add(new CatalogItem { name = e.title, subtitle = "", icon = IconFor(e),
+                text = string.IsNullOrEmpty(e.longText) ? e.shortText : e.shortText + "\n\n" + e.longText });
+        foreach (CatalogEntry k in kids)
+            list.Add(new CatalogItem
+            {
+                name = k.title, subtitle = k.category, icon = IconFor(k), unlock = "entry:" + k.id,
+                text = string.IsNullOrEmpty(k.longText) ? k.shortText : k.shortText + "\n\n" + k.longText,
+            });
+        return list;
+    }
+
+    // Gallery pictures: shown unless tied to a story ending that has not been reached.
+    public static bool ItemUnlocked(CatalogItem item)
+    {
+        if (item == null || string.IsNullOrEmpty(item.unlock)) return true;
+        if (item.unlock.StartsWith("entry:")) return IsDiscovered(item.unlock.Substring(6));
+        if (item.unlock.StartsWith("coral:")) return Progress.DevUnlockAll || ReefCoralGuide.IsKindRead(item.unlock.Substring(6));
+        if (item.unlock.StartsWith("ending:") && int.TryParse(item.unlock.Substring(7), out int n)) return StoryEndings.IsReached(n);
+        return true;
+    }
+
+    // A gallery picture: the sprite set on it, or the PNG kept as Resources/<pictureFile>.bytes (pixel art, so no smoothing).
+    static readonly Dictionary<string, Sprite> filePictures = new Dictionary<string, Sprite>();
+    public static Sprite ItemIcon(CatalogItem item)
+    {
+        if (item == null) return null;
+        if (item.icon != null) return item.icon;
+        if (string.IsNullOrEmpty(item.pictureFile)) return null;
+        if (filePictures.TryGetValue(item.pictureFile, out Sprite cached) && cached != null) return cached;
+        TextAsset data = Resources.Load<TextAsset>(item.pictureFile);
+        if (data == null) return null;
+        Texture2D tex = new Texture2D(2, 2, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+        if (!tex.LoadImage(data.bytes)) { UnityEngine.Object.Destroy(tex); return null; }
+        Sprite s = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
+        filePictures[item.pictureFile] = s;
+        return s;
+    }
+
+    // A gallery picture's words (an ending's are the ending text itself).
+    public static string ItemText(CatalogItem item)
+    {
+        if (item == null) return "";
+        if (!ItemUnlocked(item))
+            return item.unlock.StartsWith("coral:") ? "Not found yet. Swim up to this coral in the Reef and press F to read it."
+                 : item.unlock.StartsWith("entry:") ? "Not discovered yet. Keep exploring the ocean."
+                 : "Not reached yet. Finish the story to find out how it can end.";
+        if (!string.IsNullOrEmpty(item.unlock) && item.unlock.StartsWith("ending:") && int.TryParse(item.unlock.Substring(7), out int n))
+        {
+            string text = StoryEndings.EndingText(n);
+            return StoryEndings.IsReachedSaved(n) ? text + "\n\n" + StoryEndings.karmaName + "  " + StoryEndings.KarmaAt(n) : text;
+        }
+        return item.text;
+    }
 
     static CatalogDatabase Database()
     {
@@ -59,6 +132,7 @@ public static class Catalog
     {
         if (e == null) return false;
         string c = (e.category ?? "").ToLowerInvariant();
+        if (GalleryOf(e).Count > 0) return true;     // gallery pages use the tall card, with the arrows
         return c.Contains("plant") || c.Contains("animal") || c.Contains("habitat") || e.id == "seaweed" || e.id == "predator" || e.id == "coral";
     }
 
@@ -70,6 +144,9 @@ public static class Catalog
         { "microplastics", "https://oceanservice.noaa.gov/facts/microplastics.html" },
         { "predator", "https://oceanservice.noaa.gov/facts/ocean-food-web.html" },
         { "coral", "https://oceanservice.noaa.gov/education/tutorial_corals/welcome.html" },
+        { "fishing", "https://oceanservice.noaa.gov/facts/coral-overfishing.html" },
+        { "net", "https://marinedebris.noaa.gov/" },
+        { "oil", "https://response.restoration.noaa.gov/oil-and-chemical-spills/oil-spills" },
     };
 
     public static string UrlFor(CatalogEntry e)
@@ -114,7 +191,8 @@ public static class Catalog
     // Marks an entry as discovered. Returns true if it was new (and the toast will show).
     // 'seen' is the sprite of the thing that was met; it becomes the page's picture if the
     // asset has none.
-    public static bool Discover(string id, Sprite seen = null)
+    // silent = remember it without the "ADDED TO CATALOG" toast (story scenes and cutscenes).
+    public static bool Discover(string id, Sprite seen = null, bool silent = false)
     {
         if (string.IsNullOrEmpty(id)) return false;
         if (seen != null && !seenIcons.ContainsKey(id)) seenIcons[id] = seen;
@@ -128,8 +206,11 @@ public static class Catalog
 
         PlayerPrefs.SetInt(Prefix + id, 1);
         PlayerPrefs.Save();
-        CatalogUI.Ensure();
-        Discovered?.Invoke(entry);
+        if (!silent)
+        {
+            CatalogUI.Ensure();
+            Discovered?.Invoke(entry);
+        }
         return true;
     }
 

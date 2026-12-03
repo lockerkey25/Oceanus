@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -15,7 +16,7 @@ using UnityEngine.UI;
 // to Back. Built and wired by "Oceanus > Scene Setup (already done) > Set Up Audio".
 public class OptionsMenu : MonoBehaviour
 {
-    public enum RowKind { MusicToggle, SfxToggle, MusicVolume, SfxVolume, Back }
+    public enum RowKind { MusicToggle, SfxToggle, MusicVolume, SfxVolume, Back, Controls }
 
     [Serializable]
     public class Row
@@ -62,27 +63,151 @@ public class OptionsMenu : MonoBehaviour
     private Vector2 lastMouse;
     private bool draggingSlider;
 
-    private bool closeButtonAdded;
+    // ------------------------------------------------------------------ the panel
+    // Built here, in the same style as the Catalog and the other menus (ink border, navy face, white rows, the X in the
+    // corner), for the main menu and the pause menu alike. A scene-built panel, if there is one, is switched off for good.
+    // The last row, CONTROLS, opens a second page with the keys (read only).
+    private bool built, viewControls;
+    private RectTransform listRoot, controlsRoot;
+    private Text titleText;
+    private GameObject shell;       // the main menu's own canvas, switched off while closed: it opens and closes with the panel
 
-    // The X in the panel's top-right corner (same as every card and menu): it does what Back does.
-    void Start()
+    static readonly string[,] Controls =
     {
-        if (rows != null) foreach (Row r in rows) UIKit.RoundButton(r.root, r.fill);
-        if (closeButtonAdded || panelRoot == null) return;
-        closeButtonAdded = true;
-        Transform box = FindPanel(panelRoot.transform);
-        CloseButton.Add((RectTransform)(box != null ? box : panelRoot.transform), Back, 60f, 20f);
+        { "MOVE", "W,A,S,D|ARROWS" },
+        { "DASH / DIVE", "SPACE" },
+        { "HOLD BREATH", "HOLD SPACE" },
+        { "READ A CORAL", "F" },
+        { "CATALOG", "C" },
+        { "FLIP PICTURES", "A,D" },
+        { "PAUSE", "ESC" },
+        { "TALK ON", "SPACE|ENTER|CLICK" },
+        { "CHOOSE", "W,S|MOUSE|1,2,3" },
+    };
+
+    void Awake() => EnsureBuilt();
+
+    void EnsureBuilt()
+    {
+        if (built) return;
+        built = true;
+        Transform parent = transform;
+        if (rows != null && panelRoot == gameObject)
+        {
+            // The scene's "panel" is this whole canvas (its dimmer and its old box): keep the canvas, drop the box.
+            shell = gameObject;
+            Transform old = transform.Find("Panel");
+            if (old != null) old.gameObject.SetActive(false);
+        }
+        else if (rows != null && panelRoot != null && panelRoot.transform.parent != null)
+        {
+            parent = panelRoot.transform.parent;
+            panelRoot.SetActive(false);                       // the old, scene-built panel
+        }
+        const float W = 880f, H = 650f;
+        Image face = UIKit.Box("Options Panel", parent, new Vector2(W, H), Vector2.zero, UIKit.Navy, 8f, out Image border);
+        panelRoot = border.gameObject;
+        CloseButton.Add(border.rectTransform, Back, 60f, 20f);
+
+        titleText = UIKit.Text("Title", face.rectTransform, "OPTIONS", 44, Color.white);
+        UIKit.Center(titleText.rectTransform, new Vector2(780f, 60f), new Vector2(0f, H * 0.5f - 66f));
+
+        listRoot = UIKit.Rect("List", face.rectTransform);
+        UIKit.Stretch(listRoot);
+        var kinds = new[] { RowKind.MusicToggle, RowKind.SfxToggle, RowKind.MusicVolume, RowKind.SfxVolume, RowKind.Controls };
+        string[] names = { "MUSIC", "SOUND FX", "MUSIC VOL", "SFX VOL", "CONTROLS" };
+        rows = new Row[kinds.Length];
+        for (int i = 0; i < kinds.Length; i++)
+        {
+            bool slider = kinds[i] == RowKind.MusicVolume || kinds[i] == RowKind.SfxVolume;
+            float y = H * 0.5f - 160f - i * 88f - (i == 4 ? 18f : 0f);
+            Image fill = UIKit.Box(names[i], listRoot, new Vector2(780f, 72f), new Vector2(0f, y), Color.white, 5f, out Image edge);
+            var row = new Row { kind = kinds[i], root = edge.rectTransform, fill = fill };
+            Text arrow = UIKit.Text("Arrow", fill.rectTransform, ">", 26, Color.black, TextAnchor.MiddleLeft);
+            UIKit.Stretch(arrow.rectTransform);
+            arrow.rectTransform.offsetMin = new Vector2(18f, 0f);
+            row.arrow = arrow;
+            row.label = UIKit.Text("Label", fill.rectTransform, names[i], 22, Color.black, TextAnchor.MiddleLeft);
+            UIKit.Stretch(row.label.rectTransform);
+            row.label.rectTransform.offsetMin = new Vector2(52f, 0f);
+            if (kinds[i] != RowKind.Controls)
+            {
+                row.valueText = UIKit.Text("Value", fill.rectTransform, "", 24, Color.black, TextAnchor.MiddleRight);
+                UIKit.Stretch(row.valueText.rectTransform);
+                row.valueText.rectTransform.offsetMax = new Vector2(-32f, 0f);
+            }
+            if (slider)
+            {
+                Image track = UIKit.Image("Track", fill.rectTransform, new Color(0f, 0f, 0f, 0.28f));
+                UIKit.Center(track.rectTransform, new Vector2(280f, 16f), Vector2.zero);
+                Image level = UIKit.Image("Level", track.rectTransform, UIKit.Navy);
+                UIKit.Stretch(level.rectTransform);
+                Image handle = UIKit.Image("Handle", track.rectTransform, UIKit.Ink);
+                UIKit.Center(handle.rectTransform, new Vector2(16f, 40f), Vector2.zero);
+                row.sliderTrack = track.rectTransform;
+                row.sliderFill = level.rectTransform;
+                row.sliderHandle = handle.rectTransform;
+            }
+            rows[i] = row;
+        }
+
+        BuildControlsPage(face.rectTransform, W, H);
+        controlsRoot.gameObject.SetActive(false);
+        panelRoot.SetActive(false);
     }
 
-    static Transform FindPanel(Transform t)
+    // The keys, Genshin style: the action on the left, its keys on the right, each in a box of its own.
+    void BuildControlsPage(RectTransform face, float W, float H)
     {
-        foreach (Transform c in t)
+        controlsRoot = UIKit.Rect("Controls", face);
+        UIKit.Stretch(controlsRoot);
+        Color rowTint = new Color(0.1f, 0.2f, 0.4f, 0.55f);
+        Color keyFace = new Color(0.16f, 0.28f, 0.56f, 1f);
+        float y = H * 0.5f - 136f;
+        for (int i = 0; i < Controls.GetLength(0); i++)
         {
-            if (c.name == "Panel" && c is RectTransform) return c;
-            Transform deeper = FindPanel(c);
-            if (deeper != null) return deeper;
+            Image bar = UIKit.Image("Row", controlsRoot, rowTint);
+            UIKit.Center(bar.rectTransform, new Vector2(780f, 46f), new Vector2(0f, y - i * 54f));
+            UIKit.Round(bar);
+            Text action = UIKit.Text("Action", bar.rectTransform, Controls[i, 0], 20, Color.white, TextAnchor.MiddleLeft);
+            UIKit.Stretch(action.rectTransform);
+            action.rectTransform.offsetMin = new Vector2(24f, 0f);
+
+            // keys, laid out from the right edge inwards
+            string[] groups = Controls[i, 1].Split('|');
+            float x = 390f - 14f;
+            for (int g = groups.Length - 1; g >= 0; g--)
+            {
+                string[] keys = groups[g].Split(',');
+                for (int k = keys.Length - 1; k >= 0; k--)
+                {
+                    Text cap = UIKit.Text("Cap", bar.rectTransform, keys[k], 18, Color.white);
+                    float w = Mathf.Max(38f, cap.preferredWidth + 26f);
+                    Destroy(cap.gameObject);
+                    Image kf = UIKit.Box("Key", bar.rectTransform, new Vector2(w, 34f), new Vector2(x - w * 0.5f, 0f), keyFace, 3f, out Image kb);
+                    Text label = UIKit.Text("Label", kf.rectTransform, keys[k], 18, Color.white);
+                    UIKit.Stretch(label.rectTransform);
+                    x -= w + 8f;
+                }
+                if (g > 0)
+                {
+                    Text or = UIKit.Text("Or", bar.rectTransform, "/", 18, new Color(0.6f, 0.82f, 1f, 0.8f));
+                    UIKit.Center(or.rectTransform, new Vector2(24f, 34f), new Vector2(x - 8f, 0f));
+                    x -= 30f;
+                }
+            }
         }
-        return null;
+        Text hint = UIKit.Text("Hint", controlsRoot, "ESC / X  BACK", 14, new Color(0.5f, 0.8f, 1f, 0.7f));
+        UIKit.Center(hint.rectTransform, new Vector2(500f, 24f), new Vector2(0f, -H * 0.5f + 26f));
+    }
+
+    void ShowControls(bool on)
+    {
+        if (listRoot == null) return;
+        viewControls = on;
+        listRoot.gameObject.SetActive(!on);
+        controlsRoot.gameObject.SetActive(on);
+        titleText.text = on ? "CONTROLS" : "OPTIONS";
     }
 
     void OnEnable()
@@ -95,6 +220,9 @@ public class OptionsMenu : MonoBehaviour
 
     public void Open()
     {
+        EnsureBuilt();
+        if (shell != null) shell.SetActive(true);
+        ShowControls(false);
         if (panelRoot != null) panelRoot.SetActive(true);
         shownAt = Time.unscaledTime;
         draggingSlider = false;
@@ -106,6 +234,7 @@ public class OptionsMenu : MonoBehaviour
     public void Close()
     {
         if (panelRoot != null) panelRoot.SetActive(false);
+        if (shell != null) shell.SetActive(false);
     }
 
     void Update()
@@ -113,6 +242,12 @@ public class OptionsMenu : MonoBehaviour
         if (!IsOpen || rows == null || rows.Length == 0) return;
 
         bool ready = Time.unscaledTime - shownAt >= inputDelay;
+        if (viewControls)
+        {
+            Keyboard k = Keyboard.current;
+            if (ready && k != null && (k.escapeKey.wasPressedThisFrame || k.backspaceKey.wasPressedThisFrame)) Back();
+            return;
+        }
         if (ready)
         {
             HandleKeyboard();
@@ -180,12 +315,17 @@ public class OptionsMenu : MonoBehaviour
             case RowKind.Back:
                 Back();
                 break;
+            case RowKind.Controls:
+                AudioManager.PlaySelect();
+                ShowControls(true);
+                break;
             // Enter on a slider does nothing; it's changed with left/right or the mouse.
         }
     }
 
     void Back()
     {
+        if (viewControls) { AudioManager.PlaySelect(); ShowControls(false); return; }   // the keys page goes back to the options
         AudioManager.PlaySelect();
         Close();
         Closed?.Invoke();

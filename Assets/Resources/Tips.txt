@@ -90,9 +90,21 @@
 [boss.bubble]
 - Dash into the bubble.
 
+# SHOWN WHEN: the last hit was a lionfish or a tuna swimming in from the side.
+[boss.lionfish]
+- Predators swim in from the sides. Dash out of their way.
+
 # SHOWN WHEN: the last hit was the charging shark.
 [boss.shark]
 - Watch out for the flashing dashed line of the shark.
+
+# SHOWN WHEN: time ran out at the canister with enough karma for the good ending (the first time only).
+[boss.canister.worked]
+- You worked so hard for this.
+
+# SHOWN WHEN: time ran out at the canister.
+[boss.canister]
+- Press SPACE before the timer runs out, and dash into the canister.
 
 # SHOWN WHEN: the last hit was a sweeping strand of hair.
 [boss.hair]

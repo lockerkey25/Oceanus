@@ -228,6 +228,7 @@ public class NetFinale : MonoBehaviour
         }
         yield return new WaitForSecondsRealtime(3f);
 
+        Karma.Commit(SceneFlow.Game);        // the reef was survived: the fish freed in it count
         Progress.Complete(SceneFlow.Game);   // unlocks Reef ENDLESS
         Time.timeScale = 1f;
         PauseMenu.Block(false);
@@ -280,26 +281,35 @@ public class NetFinale : MonoBehaviour
         float drop = Mathf.Max(1f, dropSeconds);
         Vector2 hold = held;
         float viewHeight = cam.orthographicSize;
+        // Held from the moment the ending triggers (it used to keep swimming for the first 40% of the drop, so
+        // the bag chased it and then yanked it up). The net now comes down on a fish that is already still.
+        Catch();
+        void Catch()
+        {
+            caught = true;
+            player.inputEnabled = false;
+            if (health != null) health.decayOverTime = false;
+            hold = held;
+            player.constrainPosition = pos => hold;
+            TrappedFish.CatchFollowers(() => hold);   // the fish you freed are caught with you
+            if (follow != null) follow.enabled = false;
+            if (brain != null) brain.enabled = false;
+        }
         for (float t = 0f; t < drop; t += Time.deltaTime)
         {
             float k = t / drop;
-            if (!caught) held = player.transform.position;
-            float fall = 1f - (1f - k / 0.34f) * (1f - k / 0.34f);
+            // Falls in the first third and then stays down. (The curve wasn't clamped, so past k 0.34 it ran back
+            // up: the sheet rose off the screen and left the fish behind, and the bag popped in only afterwards.)
+            float f = Mathf.Clamp01(k / 0.34f);
+            float fall = 1f - (1f - f) * (1f - f);
             float lift = (viewHeight * 2f + 4f) * (1f - Mathf.Clamp01(fall));        // the sheet starts above the screen
             Vector2 at = held + new Vector2(0f, lift);
             net.Cover((Vector2)cam.transform.position + new Vector2(0f, lift), new Vector2(viewHeight * cam.aspect, viewHeight));
-            net.Shape(at, Mathf.SmoothStep(0f, 1f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.32f, 1f, k))), 0f, at.y + 14f, 1f);   // a slow, eased gathering: no jump from sheet to bag
-            if (!caught && k > 0.4f)
-            {   // caught: the fish can't act any more
-                caught = true;
-                player.inputEnabled = false;
-                if (health != null) health.decayOverTime = false;
-                hold = held;
-                player.constrainPosition = pos => hold;
-                TrappedFish.CatchFollowers(() => hold);   // the fish you freed are caught with you
-                if (follow != null) follow.enabled = false;
-                if (brain != null) brain.enabled = false;
-            }
+            // The gathering starts as soon as the sheet lands and slows as it closes into the bag. (It was eased in
+            // twice, so for about a second after the sheet landed nothing moved: it looked like a lag.)
+            float gather = Mathf.InverseLerp(0.3f, 1f, k);
+            gather = 1f - (1f - gather) * (1f - gather);
+            net.Shape(at, gather, 0f, at.y + 14f, 1f);
             yield return null;
         }
         AudioManager.Sfx("predator_bite", 0.8f, 0f);
@@ -460,6 +470,7 @@ public class NetFinale : MonoBehaviour
         }
 
         // 5. On, into the next stage, which opens on this same view.
+        Karma.Commit(SceneFlow.Game);        // the reef was survived: the fish freed in it count
         Progress.Complete(SceneFlow.Game);   // unlocks Reef ENDLESS
         Time.timeScale = 1f;
         PauseMenu.Block(false);
@@ -578,9 +589,39 @@ public class NetFinale : MonoBehaviour
         Image halo = UIKit.Image("Spirit Halo", canvas.transform, new Color(1f, 1f, 1f, 0f));
         halo.sprite = Spirit.HaloSprite();
         halo.rectTransform.sizeDelta = new Vector2(49f * 7f, 49f * 7f);
+        Image star = UIKit.Image("Spirit Star", canvas.transform, new Color(1f, 1f, 1f, 0f));      // the faint four-pointed star over the glow
+        star.sprite = Spirit.StarSprite();
+        star.rectTransform.sizeDelta = new Vector2(64f * 7f, 64f * 7f);
         Image body = UIKit.Image("Spirit", canvas.transform, new Color(1f, 1f, 1f, 0f));
         body.sprite = Spirit.BodySprite();
         body.rectTransform.sizeDelta = new Vector2(11f * 7f, 11f * 7f);
+        // the same faint "+" twinkles it has everywhere
+        var plus = new Image[3];
+        for (int i = 0; i < plus.Length; i++)
+        {
+            plus[i] = UIKit.Image("Spirit Twinkle", canvas.transform, Color.clear);
+            plus[i].rectTransform.sizeDelta = new Vector2(5f * 4.5f, 5f * 4.5f);
+        }
+        float born = Time.time;
+        void Twinkle(Vector2 centre, float alpha)
+        {
+            for (int i = 0; i < plus.Length; i++)
+            {
+                float turns = (Time.time - born) / 1.1f + i / (float)plus.Length;
+                float k = turns - Mathf.Floor(turns), seed = Mathf.Floor(turns) * 2.4f + i * 2.4f;
+                plus[i].sprite = Spirit.PlusSprites()[Spirit.TwinkleFrame(k)];
+                plus[i].rectTransform.anchoredPosition = centre + new Vector2(Mathf.Cos(seed), Mathf.Sin(seed)) * (75f + 50f * Mathf.Repeat(seed * 0.37f, 1f)) + Vector2.up * 24f * k;
+                plus[i].color = new Color(1f, 0.86f, 0.48f, 0.55f * Mathf.Sin(k * Mathf.PI) * alpha);
+            }
+        }
+        void Star(Vector2 centre, float scale, float alpha)
+        {
+            Spirit.StarPose(Time.time, out Vector3 stretch, out Quaternion turn, out float shine);
+            star.rectTransform.anchoredPosition = centre;
+            star.rectTransform.localScale = stretch * scale;
+            star.rectTransform.localRotation = turn;
+            star.color = new Color(1f, 1f, 1f, Mathf.Clamp01(0.32f * shine * alpha));
+        }
         black.transform.SetAsLastSibling();
         Vector2 at = from;
         for (float t = 0f; t < 0.9f; t += Time.deltaTime)               // out of the fish, hanging there
@@ -590,6 +631,8 @@ public class NetFinale : MonoBehaviour
             body.rectTransform.anchoredPosition = halo.rectTransform.anchoredPosition = at;
             body.color = new Color(1f, 1f, 1f, k);
             halo.color = new Color(1f, 1f, 1f, k);
+            Star(at, 1f, k);
+            Twinkle(at, k);
             yield return null;
         }
         Vector2 start = at;
@@ -600,6 +643,8 @@ public class NetFinale : MonoBehaviour
             at = Vector2.Lerp(start, target, k);
             body.rectTransform.anchoredPosition = halo.rectTransform.anchoredPosition = at;
             body.rectTransform.localScale = halo.rectTransform.localScale = Vector3.one * (1f - 0.6f * k);
+            Star(at, 1f - 0.6f * k, 1f);
+            Twinkle(at, 1f - k);
             yield return null;
         }
         for (float t = 0f; t < 0.25f; t += Time.deltaTime)              // a flash as it goes in
@@ -607,11 +652,14 @@ public class NetFinale : MonoBehaviour
             float k = t / 0.25f;
             halo.rectTransform.localScale = Vector3.one * (0.4f + 1.4f * k);
             halo.color = new Color(1f, 1f, 1f, 1f - k);
+            Twinkle(at, 0f);
             body.color = new Color(1f, 1f, 1f, 1f - k);
             if (birdRect != null) halo.rectTransform.anchoredPosition = birdRect.anchoredPosition;
+            Star(halo.rectTransform.anchoredPosition, halo.rectTransform.localScale.x, 1f - k);
             yield return null;
         }
-        Destroy(body.gameObject); Destroy(halo.gameObject);
+        Destroy(body.gameObject); Destroy(halo.gameObject); Destroy(star.gameObject);
+        foreach (Image p in plus) Destroy(p.gameObject);
     }
 
     static Vector2 Bezier(Vector2 a, Vector2 b, Vector2 c, float t) =>

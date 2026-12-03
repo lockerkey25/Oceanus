@@ -15,8 +15,7 @@
 
 @sound whale_rumble
 Narrator: [placeholder] Two eyes open in the dark.
-Oceanus: [placeholder] Another small thing, come all the way down here.
 MC: [placeholder] I'm looking for a canister. They say it's in your heart.
 Oceanus: [placeholder] Everything your world throws away ends up in me.
-MC: [placeholder] Then let me take some of it back.
-Oceanus: [placeholder] Come closer, and you will only add to it.
+MC: [placeholder] I'm here to take it back!
+Oceanus: [placeholder] ...you will only add to it.

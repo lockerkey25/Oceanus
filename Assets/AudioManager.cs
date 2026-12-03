@@ -388,14 +388,18 @@ public class AudioManager : MonoBehaviour
         if (Instance != null) Instance.PlaySfx(Instance.died);
     }
 
+    // The pixel menu blips are recorded far hotter than the rest, so they are turned down here (the files and the
+    // Options slider are left alone). MenuBlip: hover/select_menu.mp3; UiBlip: SFX/ui_hover and ui_select.
+    const float MenuBlip = 0.4f, UiBlip = 0.6f;
+
     public static void PlayHover()
     {
-        if (Instance != null) Instance.PlaySfx(Instance.hover);
+        if (Instance != null) Instance.PlaySfx(Instance.hover, MenuBlip);
     }
 
     public static void PlaySelect()
     {
-        if (Instance != null) Instance.PlaySfx(Instance.select);
+        if (Instance != null) Instance.PlaySfx(Instance.select, MenuBlip);
     }
 
     // Load every sound effect's audio up front. Without this, the first play of a clip
@@ -462,6 +466,7 @@ public class AudioManager : MonoBehaviour
         float now = Time.unscaledTime;
         if (lastPlayed.TryGetValue(name, out float last) && now >= last && now - last < minGap) return true;
         lastPlayed[name] = now;
+        if (name == "ui_hover" || name == "ui_select") volume *= UiBlip;
 
         float pitch = 1f + Random.Range(-pitchJitter, pitchJitter);
         Instance.PlaySfx(clip, volume, pitch);

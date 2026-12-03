@@ -45,7 +45,7 @@ public class OceanusHazards : MonoBehaviour
     float struggle, lastPress;
     float nextBubble, nextFish, nextShark;
     Sprite bubbleSprite, dot;
-    Sprite[] lionfish, shark;
+    Sprite[] lionfish, tuna, shark;
 
     // All eased for a player who keeps dying (BossAssist).
     float BubbleSpeed => bubbleSpeed * BossAssist.Ease(BossAssist.pace) * K;
@@ -61,6 +61,7 @@ public class OceanusHazards : MonoBehaviour
         bubbleSprite = MakeBubble(64);
         dot = MakeDisc(16);
         lionfish = Frames("lionfish_", 3, 1.55f);
+        tuna = Frames("tuna_", 5, 1.9f);
         shark = Frames("shark_", 2, 4.6f);
     }
 
@@ -233,7 +234,9 @@ public class OceanusHazards : MonoBehaviour
         Vector2 at = new Vector2(side * (half.x + 1.2f), Random.Range(-half.y * 0.9f, half.y * 0.6f));
         Vector2 aim = turtle.Position + Random.insideUnitCircle * 0.8f - at;
         aim.y = Mathf.Clamp(aim.y, -Mathf.Abs(aim.x) * 0.5f, Mathf.Abs(aim.x) * 0.5f);   // mostly sideways
-        Add("Lionfish", lionfish, at, aim.normalized * fishSpeed * Mathf.Lerp(1f, 1.3f, Progress) * BossAssist.Ease(BossAssist.pace), fishDamage, 0.45f, 0.7f);
+        // a random predator each time, not always the lionfish (the tuna is the bigger, plainer swimmer)
+        bool tunaNow = tuna.Length > 0 && Random.value < 0.4f;
+        Add(tunaNow ? "Tuna" : "Lionfish", tunaNow ? tuna : lionfish, at, aim.normalized * fishSpeed * (tunaNow ? 1.15f : 1f) * Mathf.Lerp(1f, 1.3f, Progress) * BossAssist.Ease(BossAssist.pace), fishDamage, tunaNow ? 0.55f : 0.45f, tunaNow ? 0.35f : 0.7f);
         AudioManager.Sfx("predator_alert", 0.35f, 0.05f, 1f);
     }
 
@@ -244,7 +247,15 @@ public class OceanusHazards : MonoBehaviour
         SpriteRenderer r = NewSprite(name, frames[0], 52);
         r.transform.position = at;
         r.flipX = velocity.x < 0f;       // the art faces right
+        if (frames == tuna) Point(r.transform, velocity);
         animals.Add(new Animal { t = r.transform, r = r, frames = frames, velocity = velocity, damage = damage, radius = radius, wave = wave });
+    }
+
+    // Tilts a swimmer so its head leads along `move` (flipX already turns it left or right).
+    static void Point(Transform t, Vector2 move)
+    {
+        float tilt = Mathf.Atan2(move.y, Mathf.Abs(move.x)) * Mathf.Rad2Deg;
+        t.rotation = Quaternion.Euler(0f, 0f, move.x < 0f ? -tilt : tilt);
     }
 
     IEnumerator SharkCharge()
@@ -283,14 +294,23 @@ public class OceanusHazards : MonoBehaviour
             Animal a = animals[i];
             if (a.t == null) { animals.RemoveAt(i); continue; }
             a.age += dt;
-            a.t.position += (Vector3)(a.velocity + new Vector2(0f, Mathf.Cos(a.age * 4f) * a.wave)) * dt;
-            int cycle = a.frames.Length > 2 ? new[] { 0, 1, 2, 1 }[(int)(a.age * 7f) % 4] : (int)(a.age * 6f) % a.frames.Length;
-            a.r.sprite = a.frames[cycle];
+            Vector2 move = a.velocity + new Vector2(0f, Mathf.Cos(a.age * 4f) * a.wave);
+            a.t.position += (Vector3)move * dt;
+            if (a.frames == tuna) Point(a.t, move);          // nose along its path
+            // Three or more frames play there and back (0 1 2 1); the tuna's tail beats faster.
+            int n = a.frames.Length;
+            if (n > 2)
+            {
+                int step = (int)(a.age * (a.frames == tuna ? 14f : 7f)) % (n * 2 - 2);
+                a.r.sprite = a.frames[step < n ? step : n * 2 - 2 - step];
+            }
+            else a.r.sprite = a.frames[(int)(a.age * 6f) % n];
             // Long bodies: measure from the nearest point along them.
             float reach = a.r.sprite.bounds.extents.x * 0.65f;
             Vector2 p = a.t.position, hero = turtle.Position;
-            Vector2 near = new Vector2(Mathf.Clamp(hero.x, p.x - reach, p.x + reach), p.y);
-            if (Vector2.Distance(hero, near) < a.radius + turtle.radius && turtle.Hit(a.damage, near, a.frames == shark ? "Shark" : "Lionfish") && holding != null)
+            Vector2 axis = a.t.right;
+            Vector2 near = p + axis * Mathf.Clamp(Vector2.Dot(hero - p, axis), -reach, reach);
+            if (Vector2.Distance(hero, near) < a.radius + turtle.radius && turtle.Hit(a.damage, near, a.frames == shark ? "Shark" : a.frames == tuna ? "Tuna" : "Lionfish") && holding != null)
             { Bubble held = holding; Release(); Pop(held); }       // a bite bursts the bubble it is caught in
             if (Mathf.Abs(p.x) > half.x + 4f && Mathf.Sign(p.x) == Mathf.Sign(a.velocity.x)) { Destroy(a.t.gameObject); animals.RemoveAt(i); }
         }

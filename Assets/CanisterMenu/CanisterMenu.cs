@@ -99,6 +99,8 @@ public class CanisterMenu : MonoBehaviour
     [Header("Look (Oceanus > Scene Setup (already done) > Apply Canister Menu Look sets these)")]
     [Tooltip("Grey metal, before rust.")]
     public Color metalColor = new Color(0.60f, 0.62f, 0.64f);
+    [Tooltip("Brightness of the soft sheen down the left of the can (was a narrow 0.22 band plus a crisp line).")]
+    [Range(0f, 0.3f)] public float sheenStrength = 0.08f;
     [Tooltip("Saturated outline round the can, the title and the highlight box (the butterfly fish's outline, 2022BD).")]
     public Color outlineColor = new Color(32f / 255f, 34f / 255f, 189f / 255f);
     [Tooltip("Off: OCEANUS is a big title beside the can instead of painted on it.")]
@@ -185,6 +187,8 @@ public class CanisterMenu : MonoBehaviour
         {
             fx.godRays = true; fx.raysFan = true; fx.raysIntensity = rayStrength; fx.raysDepthFade = 0f;
             fx.raysSource = lightSource; fx.raysFanWidth = 0.95f; fx.raysSourceGlow = 0.15f;
+            // The rays shine in the water behind the can, not over it (over it they striped the can with light lines).
+            fx.raysSortingLayer = sortingLayer; fx.raysOrder = sortingOrder - 2;
             fx.globalLightScale = sceneLight; fx.spotLight = true; fx.spotIntensity = spotStrength;
             fx.caustics = true; fx.causticsIntensity = 0.12f; fx.marineSnow = false; fx.parallaxRidges = false; fx.foregroundKelp = false;
             fx.surfacePlane = true; fx.planeSortingLayer = sortingLayer; fx.planeOrder = sortingOrder - 29;   // just over the backdrop's water
@@ -706,10 +710,11 @@ public class CanisterMenu : MonoBehaviour
                 Color col = tin;
                 // surface slope from the profile (for the normal): radius growing upward tilts the surface down
                 float dhw = (HalfW(v + 0.004f, u) - HalfW(v - 0.004f, u)) / 0.008f;
-                float shade = 0.72f + 0.28f * ex + 0.22f * Mathf.Exp(-Mathf.Pow((uL + 0.38f) / 0.13f, 2f)) - 0.15f * Mathf.Pow(Mathf.Abs(uL), 6f);
+                // A soft, wide sheen only (a narrow bright band read as a stripe running down the can).
+                float shade = 0.72f + 0.28f * ex + sheenStrength * Mathf.Exp(-Mathf.Pow((uL + 0.38f) / 0.32f, 2f)) - 0.15f * Mathf.Pow(Mathf.Abs(uL), 6f);
                 shade -= 0.12f * Smooth(0.40f, 0.44f, av) * (1f - Smooth(0.445f, 0.46f, av));   // shadow tucked under each lip
                 if (av > 0.448f) { col = Color.Lerp(tin, Color.white, 0.12f); shade += 0.06f; }   // bright rolled metal
-                if (Mathf.Abs(uL + 0.52f) < 0.035f && av < 0.43f) shade += 0.18f;                 // a crisp sheen line
+                // (The crisp sheen line down the left side is gone: it showed as a vertical line on the can.)
                 Vector3 n = new Vector3(uL, -dhw * 2.2f, ex * 0.9f + 0.1f);
                 byte kind = 1;
 

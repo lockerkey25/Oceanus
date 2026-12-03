@@ -117,6 +117,17 @@ public class TrappedFish : MonoBehaviour
         leader = p is Component c && c != null && followSeconds > 0f ? c.transform : null;
         slot = Random.insideUnitCircle * 0.5f + new Vector2(-0.6f, 0f);
         if (leader != null && !following.Contains(this)) following.Add(this);
+        // Once free it swims with the player, so it draws on the player's layer, just behind the player
+        // (it kept the net's order, in front of everything, so it showed over the shelter corals).
+        if (sr != null && p is Component pc && pc != null)
+        {
+            SpriteRenderer playerSprite = pc.GetComponentInChildren<SpriteRenderer>();
+            if (playerSprite != null)
+            {
+                sr.sortingLayerID = playerSprite.sortingLayerID;
+                sr.sortingOrder = playerSprite.sortingOrder - 1;
+            }
+        }
     }
 
     // A net closes round the player: every fish following it is caught too, and held round where() (wriggling).
@@ -127,7 +138,7 @@ public class TrappedFish : MonoBehaviour
             if (f == null) continue;
             f.netted = where;
             f.slot = Random.insideUnitCircle * 0.38f;
-            if (f.sr != null) f.sr.sortingOrder = 19;   // just behind the trawl net's mesh (20)
+            if (f.sr != null) { f.sr.sortingLayerName = "Default"; f.sr.sortingOrder = 19; }   // just behind the trawl net's mesh (Default 20)
         }
     }
 
@@ -142,6 +153,9 @@ public class TrappedFish : MonoBehaviour
             f.freeAge = 0f;
             Vector2 away = (Vector2)f.transform.position - from;
             if (away.sqrMagnitude < 0.01f) away = Random.insideUnitCircle;
+            // Always out sideways and DOWN, back into the sea: the net bursts at the surface, and a fish thrown
+            // upwards used to swim off into the sky as the seabird dived in.
+            away = new Vector2(away.x, -Mathf.Abs(away.y) - 0.6f);
             f.velocity = away.normalized * f.freeSpeed * 0.6f + Vector2.down * 1.2f;
         }
         following.Clear();
@@ -186,6 +200,10 @@ public class TrappedFish : MonoBehaviour
             following.Remove(this);
         }
         Vector2 heading = velocity.sqrMagnitude > 0.001f ? velocity.normalized : new Vector2(dir, 0f);
+        // A fish never swims out of the water: near or above the surface it heads down.
+        WaterSurface water = WaterSurface.Active;
+        if (water != null && transform.position.y > WaterSurface.SurfaceY(transform.position.x, water.restY) - 0.35f)
+            heading = new Vector2(heading.x, -Mathf.Max(0.5f, Mathf.Abs(heading.y))).normalized;
         velocity = Vector2.MoveTowards(velocity, heading * freeSpeed, freeSpeed * 2f * Time.deltaTime);
         transform.position += (Vector3)(velocity * Time.deltaTime);
         transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Sin(freeAge * 14f) * 6f);

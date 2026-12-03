@@ -14,32 +14,191 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::CatalogDatabase
   entries:
   - id: seaweed
-    title: Seaweed
-    category: Plant / Food
+    title: "Seaweed"
+    category: "Plant / Food"
     icon: {fileID: -6866832159502873631, guid: f9e518b99d2384d8895f12fbe9e965ad, type: 3}
-    shortText: Seaweed restores your HP.
-    longText: Seaweed and other algae are the base of many ocean food chains. They make their own food from sunlight, and give small animals a place to feed and hide. Healthy seaweed beds also soak up carbon dioxide from the water.
+    shortText: "Seaweed restores your HP."
+    longText: "Seaweed and other algae are the base of many ocean food chains. They make their own food from sunlight, and give small animals a place to feed and hide. Healthy seaweed beds also soak up carbon dioxide from the water."
+    parent: ""
+    gallery: []
+    url: 
+  - id: hunger
+    title: "Hunger"
+    category: "Survival"
+    icon: {fileID: 0}
+    shortText: "Eat to refill the bar, or you lose HP."
+    longText: "Every animal has to keep eating. When the bar under your health runs out, hunger starts to hurt. In the real ocean, fish that cannot find enough food grow weak and cannot escape their predators, and overfished or polluted water leaves less food for everyone."
+    parent: ""
+    gallery: []
+    url: 
   - id: trash
-    title: Ocean Trash
-    category: Pollution
+    title: "Ocean Trash"
+    category: "Pollution"
     icon: {fileID: -8684405604579822245, guid: 53d04a5ad7f3d49b995a55256883f354, type: 3}
-    shortText: Trash hurts you. Swim around it.
-    longText: Millions of tons of plastic and other waste reach the ocean every year. Animals can mistake it for food or get tangled in it, and plastic can last for hundreds of years before it breaks down.
+    shortText: "Trash hurts you. Swim around it."
+    longText: "Millions of tons of plastic and other waste reach the ocean every year. Animals can mistake it for food or get tangled in it, and plastic can last for hundreds of years before it breaks down."
+    parent: ""
+    gallery: []
+    url: 
   - id: microplastics
-    title: Microplastics
-    category: Pollution
+    title: "Microplastics"
+    category: "Pollution"
     icon: {fileID: 2113174751799535366, guid: 066e86a8d2ad24c9aa8baa25592a593d, type: 3}
-    shortText: Tiny bits of plastic that hurt you too.
-    longText: Microplastics are plastic pieces smaller than 5 millimetres. They form when larger plastic breaks apart in sunlight and waves. Small animals swallow them, and they can move up the food chain to larger fish.
+    shortText: "Tiny bits of plastic that hurt you too."
+    longText: "Microplastics are plastic pieces smaller than 5 millimetres. They form when larger plastic breaks apart in sunlight and waves. Small animals swallow them, and they can move up the food chain to larger fish."
+    parent: "trash"
+    gallery: []
+    url: 
+  - id: oil
+    title: "Oil Spills"
+    category: "Pollution"
+    icon: {fileID: 0}
+    shortText: "Oil coats your feathers and clouds your sight."
+    longText: "Oil spills from rigs and ships severely harm diving birds by matting their feathers and poisoning them internally, often causing death from hypothermia, drowning, or starvation."
+    parent: ""
+    gallery: []
+    url: 
+  - id: fishing
+    title: "Industrial Fishing"
+    category: "Human impact"
+    icon: {fileID: 0}
+    shortText: "Huge fleets can take more fish than the sea can replace."
+    longText: "Overfishing disrupts the entire coral reef ecosystem primarily by removing herbivorous fish that eat algae, making the reef's ecosystem unbalanced. It also causes fish populations to collapse through indiscriminate fishing. This includes young fish, breeding fish, and predators."
+    parent: ""
+    gallery: []
+    url: 
+  - id: net
+    title: "Fishing Nets"
+    category: "Fishing gear"
+    icon: {fileID: 21300000, guid: 89a941b96c5245e98923f00210f6bd92, type: 3}
+    shortText: "Dash through, or mash SPACE to break free."
+    longText: "Nets catch everything in their path, not only the fish people want. Young fish, breeding fish, predators, turtles and birds get tangled, and lost nets keep catching animals for years as \"ghost gear\"."
+    parent: "fishing"
+    gallery: []
+    url: 
   - id: predator
-    title: Predators
-    category: Animal
+    title: "Predators"
+    category: "Animal"
     icon: {fileID: 8074695818517103969, guid: 817509dd9eb2b497aaa85b7787be24bf, type: 3}
-    shortText: Bigger fish will eat you. Hide in the coral.
-    longText: Large predators such as tuna, sharks and groupers keep the reef in balance by hunting weak or sick fish. Smaller fish survive by staying alert and hiding in the coral.
+    shortText: "Bigger fish will eat you. Hide in the coral."
+    longText: "Large predators keep the sea in balance by hunting weak or sick fish. Smaller fish survive by staying alert and hiding in the coral."
+    parent: ""
+    gallery:
+    - name: "Yellowfin Tuna"
+      subtitle: "Thunnus albacares"
+      text: "One of the fastest fish in the sea, a streamlined open-water hunter that chases schools of smaller fish. Heavy fishing has cut tuna numbers in many seas."
+      icon: {fileID: 8074695818517103969, guid: 817509dd9eb2b497aaa85b7787be24bf, type: 3}
+      pictureFile: ""
+      unlock: ""
+    - name: "Shark"
+      subtitle: "Selachimorpha"
+      text: "Sharks keep the sea in balance by taking the weak and the sick. Many sharks are now in decline, mostly because people catch far more of them than they can replace."
+      icon: {fileID: 8861480726252175340, guid: 1734f31e6280f40eba70ada0db4a5e10, type: 3}
+      pictureFile: ""
+      unlock: ""
+    - name: "Lionfish"
+      subtitle: "Pterois"
+      text: "Its fins carry venomous spines, a warning to anything that might eat it. Native to the Indo-Pacific, it has spread to the Caribbean, where it eats native reef fish."
+      icon: {fileID: 21300000, guid: c880824d50ea4be79725d83554ecf62d, type: 3}
+      pictureFile: ""
+      unlock: ""
+    - name: "Reef Shark"
+      subtitle: "Carcharhinus"
+      text: "A reef shark stays close to one reef, often for years. Where these sharks disappear, the reef around them changes too."
+      icon: {fileID: 21300000, guid: 751c12b753a141668a734a137e60dd73, type: 3}
+      pictureFile: ""
+      unlock: ""
+    url: 
   - id: coral
-    title: Coral Reef
-    category: Habitat
+    title: "Coral Reef"
+    category: "Habitat"
     icon: {fileID: 5908595241948060632, guid: e651c4f5143a3475481bc7cc40f4fda4, type: 3}
-    shortText: Coral is a safe place to hide.
-    longText: Coral reefs cover less than 1% of the ocean floor, yet are home to about a quarter of all marine species. Their branches shelter small fish. Heat stress makes corals bleach white, and bleached coral can die.
+    shortText: "Coral is a safe place to hide."
+    longText: "Coral reefs cover less than 1% of the ocean floor, yet are home to about a quarter of all marine species. Their branches shelter small fish. Heat stress makes corals bleach white, and pollution blocks sunlight, disrupts the algae corals live with and triggers fatal diseases."
+    parent: ""
+    gallery:
+    - name: "Staghorn Coral"
+      subtitle: "Acropora cervicornis"
+      text: "Hard coral, branching. Its branches look like deer antlers. It can grow 10 to 20 cm a year, one of the fastest reef builders. Divers now grow it in underwater nurseries to replant damaged reefs.\n\nMain threat: warming seas and disease."
+      icon: {fileID: 0}
+      pictureFile: "Catalog/coral_staghorn"
+      unlock: "coral:staghorn"
+    - name: "Red Coral"
+      subtitle: "Corallium rubrum"
+      text: "Precious coral, branching. Its red skeleton has been made into jewelry for thousands of years. A branch thickens by less than a millimetre a year, so old colonies are very slow to grow back.\n\nMain threat: over-harvesting for jewelry."
+      icon: {fileID: 0}
+      pictureFile: "Catalog/coral_red"
+      unlock: "coral:red"
+    - name: "Pillar Coral"
+      subtitle: "Dendrogyra cylindrus"
+      text: "Hard coral, tall columns. Its columns can reach 3 metres tall. Most corals only feed at night, but this one keeps its tiny tentacles out in daylight, which gives it a fuzzy look.\n\nMain threat: disease and warming seas."
+      icon: {fileID: 0}
+      pictureFile: "Catalog/coral_pillar"
+      unlock: "coral:pillar"
+    - name: "Brain Coral"
+      subtitle: "Pseudodiploria strigosa"
+      text: "Hard coral, mound. The winding grooves look like a human brain. It grows only a few millimetres a year, and some colonies are thought to be 900 years old.\n\nMain threat: bleaching from warm water."
+      icon: {fileID: 0}
+      pictureFile: "Catalog/coral_brain"
+      unlock: "coral:brain"
+    - name: "Tube Sponge"
+      subtitle: "Callyspongia"
+      text: "A sponge, which is an animal, not a coral. It has no brain, heart or mouth. It pulls water through its tubes and filters out food, and can pump thousands of times its own volume of water every day.\n\nMain threat: pollution and warming seas."
+      icon: {fileID: 0}
+      pictureFile: "Catalog/coral_tube"
+      unlock: "coral:tube"
+    - name: "Sea Fan"
+      subtitle: "Gorgonia ventalina"
+      text: "Soft coral (gorgonian). A sea fan is a colony of thousands of tiny polyps. It grows flat and faces across the current, like a net, to catch drifting food.\n\nMain threat: disease and pollution."
+      icon: {fileID: 5908595241948060632, guid: e651c4f5143a3475481bc7cc40f4fda4, type: 3}
+      pictureFile: ""
+      unlock: "coral:seafan"
+    url: 
+  - id: bird
+    title: "Diving Birds"
+    category: "Animal"
+    icon: {fileID: 21300000, guid: 13d8c4b235c34e7eaff86d48f7604277, type: 3}
+    shortText: "Birds dive into the sea to catch fish."
+    longText: "Overfishing depletes the marine prey that diving birds depend on, leading to lowered energy, lower birth rates, chick starvation, and overall population declines. Diving birds chase prey underwater where nets and other fishing gear increase the risk of drowning or fatal injury."
+    parent: ""
+    gallery: []
+    url: 
+  - id: whale
+    title: "Whales"
+    category: "Animal"
+    icon: {fileID: 21300000, guid: 7c928cc3dadf4c0a85d7bd1750de418d, type: 3}
+    shortText: "Whales are the oldest voices in the sea."
+    longText: "Although commercial whaling was banned in 1986, there are severe after effects which, combined with modern human threats, continue to leave several whale species endangered. Noise from ships, sonar, and seismic airguns disrupts how whales communicate, find food and navigate, and can cause stress, changed behaviour, and physical injury or death."
+    parent: ""
+    gallery: []
+    url: 
+  - id: deepsea
+    title: "Deep-Sea Pollution"
+    category: "Pollution"
+    icon: {fileID: 21300000, guid: 5452e670ca8f4243a1d0c08066869927, type: 3}
+    shortText: "What sinks stays down there for a very long time."
+    longText: "Deep water pollution harms slow-growing marine habitats, like deep water coral, and poisons wildlife through harmful chemical and oil spillage. These issues persist for decades or longer because cold, dark, deep-sea conditions slow down natural breakdown and habitat recovery."
+    parent: ""
+    gallery: []
+    url: 
+  - id: endings
+    title: "Endings"
+    category: "Story"
+    icon: {fileID: 0}
+    shortText: "How your story ended."
+    longText: "There is more than one way for the story to end. Each ending you reach is added here."
+    parent: ""
+    gallery:
+    - name: "Ending A"
+      subtitle: "Enough karma"
+      text: ""
+      icon: {fileID: 0}
+      pictureFile: ""
+      unlock: "ending:0"
+    - name: "Ending B"
+      subtitle: "Not enough karma"
+      text: ""
+      icon: {fileID: 0}
+      pictureFile: ""
+      unlock: "ending:1"
+    url: 

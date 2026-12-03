@@ -26,6 +26,19 @@ public class CatalogUI : MonoBehaviour
         closedFrame = -10;
         cardsOpen = 0;
         cardClosedAt = -10f;
+        covered.Clear();
+    }
+
+    // Entries a lesson card introduces (same name and picture, with [F] LEARN MORE): no "added" banner for those
+    // as well, or the player sees the same card twice.
+    static readonly HashSet<string> covered = new HashSet<string>();
+    public static void Covered(string id)
+    {
+        if (string.IsNullOrEmpty(id)) return;
+        covered.Add(id);
+        if (instance == null) return;
+        instance.queue.RemoveAll(p => p.entry.id == id);
+        if (instance.toastEntry != null && instance.toastEntry.id == id) instance.EndToast();
     }
 
     // ---- Tutorial cards ----
@@ -94,18 +107,25 @@ public class CatalogUI : MonoBehaviour
 
     void OnDiscovered(CatalogEntry entry)
     {
+        if (covered.Contains(entry.id)) return;
         queue.Add(new Pending { entry = entry, readyAt = Time.unscaledTime + Grace });
     }
 
-    // A card opened while the toast was showing: put it back at the front to show later.
+    // A card opened while the toast was showing. One that had hardly begun to slide in shows later; one the player
+    // has already seen does not come back (it read as the same card popping up twice).
     void ReturnToastToQueue()
     {
         if (toastEntry == null) return;
-        queue.Insert(0, new Pending { entry = toastEntry, readyAt = Time.unscaledTime });
+        if (toastTime < SlideIn * 0.5f) queue.Insert(0, new Pending { entry = toastEntry, readyAt = Time.unscaledTime });
         EndToast();
     }
 
     // ------------------------------------------------------------------ update
+    // A stage that is using F itself says so each frame; the note's "F to read" waits meanwhile.
+    static int claimedF = -10;
+    public static void ClaimF() => claimedF = Time.frameCount;
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetClaim() => claimedF = -10;
 
     void Update()
     {
@@ -135,7 +155,7 @@ public class CatalogUI : MonoBehaviour
         toastTime += Time.unscaledDeltaTime;
         AnimateToast();
 
-        if (kb != null && kb.fKey.wasPressedThisFrame && toastTime > 0.1f && cardsOpen == 0)
+        if (kb != null && kb.fKey.wasPressedThisFrame && toastTime > 0.1f && cardsOpen == 0 && Time.frameCount - claimedF > 2)
             OpenReader(toastEntry);
     }
 

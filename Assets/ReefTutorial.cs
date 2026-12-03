@@ -73,7 +73,14 @@ public class ReefTutorial : MonoBehaviour
         BuildCard();
     }
 
-    void Start() => startedAt = Time.time;
+    void Start()
+    {
+        startedAt = Time.time;
+        // Things whose card is still to come: no banner for them first, if the catalog notices them before the card does.
+        if (showPredatorCard && !Tutorials.Seen("reef.predator")) CatalogUI.Covered("predator");
+        if (showMicroplasticCard && microplasticSprite != null && !Tutorials.Seen("reef.microplastic")) CatalogUI.Covered("microplastics");
+        if (showNetCard && !ChaseDirector.NetCardShown && !Tutorials.Seen("reef.net")) CatalogUI.Covered("net");
+    }
 
     void OnDisable()
     {
@@ -178,15 +185,17 @@ public class ReefTutorial : MonoBehaviour
 
         // Card on the half of the screen away from what it's pointing at.
         // Same name and picture as the Catalog page this adds.
-        string catalogId = id == "microplastic" ? "microplastics" : id;
+        string catalogId = id == "microplastic" ? "microplastics" : id;     // predator, microplastics, net: each has a page
         Sprite seen = null;
         foreach (GameObject t in targets)
         {
             SpriteRenderer tr = t != null ? t.GetComponent<SpriteRenderer>() : null;
             if (tr != null && tr.sprite != null) { seen = tr.sprite; break; }
         }
-        if (Catalog.Get(catalogId) != null) Catalog.Discover(catalogId, seen);   // (nets have no catalog page)
+        if (Catalog.Get(catalogId) != null) Catalog.Discover(catalogId, seen);
+        if (id == "net") Catalog.Discover("fishing");                            // Fishing Nets sits inside Industrial Fishing
         CatalogEntry entry = Catalog.Get(catalogId);
+        if (entry != null) CatalogUI.Covered(catalogId);   // this card says it: no "added to catalog" banner too
         if (useCatalogNames && entry != null && !string.IsNullOrEmpty(entry.title)) title = entry.title.ToUpperInvariant();
         Sprite pic = entry != null ? Catalog.IconFor(entry) : null;
         float extra = pic != null ? 130f : 0f;

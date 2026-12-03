@@ -26,7 +26,10 @@ public class WhaleStage : MonoBehaviour
     Spirit spirit;
     Light2D globalLight;
     float zoom = 1.16f;          // starts close and pulls back when Tubby introduces himself
-    bool awake, zoomed, spiritFree, spiritSnap = true, spiritAway;
+    bool awake, zoomed, spiritFree, spiritSnap = true;
+    Material shafts;
+    DepthFX water3d;             // for its caustics, which stream back with the rest
+    float swim, shift;           // the sense of way: eases in as the scene opens; how far the light has slid past
     float whaleLift, driftBoost;
     Vector3 whaleHome;
     DialogueUI dialogue;
@@ -34,7 +37,7 @@ public class WhaleStage : MonoBehaviour
     float shake, shakeLeft;
     readonly Dictionary<string, string> names = new Dictionary<string, string>();
 
-    struct Bubble { public Transform t; public float speed, rise, phase; }
+    struct Bubble { public Transform t; public float speed, rise, phase, size; }
     readonly List<Bubble> bubbles = new List<Bubble>();
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -72,8 +75,8 @@ public class WhaleStage : MonoBehaviour
         UIKit.Stretch(black.rectTransform);
 
         AudioManager.PlayAmbience();
-        // Replaying this stage doesn't stack the karma earned here last time.
-        Karma.Forget(KarmaReason);
+        // A new play of this stage: its karma counts only if it is survived, and then replaces the last time's.
+        Karma.BeginAttempt(SceneFlow.Whale);
         if (BubbleWipe.Exists) StartCoroutine(BubbleWipe.Get().Reveal(0.9f));
         StartCoroutine(Run());
     }
@@ -95,9 +98,9 @@ public class WhaleStage : MonoBehaviour
         r.sortingOrder = -50;
         water = r.transform;
 
-        Sprite dot = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f), 4f);
+        Sprite dot = Spirit.DotSprite();
         float halfH = cam.orthographicSize, halfW = halfH * cam.aspect;
-        for (int i = 0; i < 70; i++)
+        for (int i = 0; i < 96; i++)
         {
             SpriteRenderer b = new GameObject("Drift").AddComponent<SpriteRenderer>();
             b.sprite = dot;
@@ -108,7 +111,8 @@ public class WhaleStage : MonoBehaviour
             float size = Random.value < 0.85f ? 0.05f : 0.1f;
             b.transform.localScale = new Vector3(size, size, 1f);
             b.transform.position = new Vector3(Random.Range(-halfW, halfW), Random.Range(-halfH, halfH), 0f);
-            bubbles.Add(new Bubble { t = b.transform, speed = Random.Range(0.3f, front ? 1.4f : 0.7f), rise = Random.Range(0.02f, 0.2f), phase = Random.value * 6.28f });
+            // near ones (in front of the whale) go by much faster than far ones: that is what says it is under way
+            bubbles.Add(new Bubble { t = b.transform, speed = front ? Random.Range(1.1f, 1.9f) : Random.Range(0.25f, 0.65f), rise = Random.Range(0.01f, 0.08f), phase = Random.value * 6.28f, size = size });
         }
     }
 
@@ -135,9 +139,14 @@ public class WhaleStage : MonoBehaviour
         d.surfacePlane = false; d.parallaxRidges = false; d.foregroundKelp = false; d.marineSnow = false; d.layeredTerrain = false;
         d.diverLight = false; d.raysLightFish = false; d.spotLight = false; d.rayShadows = false; d.depthTint = false;
         d.surfaceY = 7f; d.floorY = -12f;
-        d.godRays = true; d.raysFan = false; d.raysIntensity = 0.07f; d.raysDepthFade = 0f;
+        d.godRays = false;                                              // the streaked shafts below stand in for them
         d.caustics = true; d.causticsIntensity = 0.07f;
         g.SetActive(true);
+        water3d = d;
+        // the finale's streaks of light, behind the whale (brighter water than hers, so a little stronger)
+        float halfH = cam.orthographicSize, halfW = halfH * cam.aspect;
+        shafts = OceanusFinale.LightShafts(transform, "bg", -45, new Vector2(halfW * 2.4f, halfH * 2.4f), 0.045f, halfH, 0.09f);
+        if (shafts != null) shafts.SetFloat("_Vary", 1f);
     }
 
     void LateUpdate()
@@ -156,24 +165,31 @@ public class WhaleStage : MonoBehaviour
             float s = Mathf.Min(halfW * 2f * whaleFill.x / size.x, halfH * 2f * whaleFill.y / size.y) * zoom;
             whale.localScale = new Vector3(s, s, 1f);
             float t = Time.time;
-            whale.position = new Vector3(-halfW - 0.35f + WhaleHandoff.PoseOffX, halfH - 0.25f + WhaleHandoff.PoseOffY + Mathf.Sin(t * 0.55f) * 0.08f + whaleLift, 0f);   // same place as the ending left it
-            whale.rotation = Quaternion.identity;
-            if (spirit != null && !spiritFree)
-            {   // the spirit stays on top of the whale's back, talk or no talk
-                // It rides on the whale's back (through the shaking and the first words); when Tubby introduces himself it floats off to
-                // a fixed place on the screen ahead of the whale's nose (80% across, 26% down).
-                Vector3 on = whale.TransformPoint(new Vector3(2.45f, -0.05f, 0f)) + new Vector3(0.1f, 0.75f, 0f);
-                on.y = Mathf.Min(on.y, halfH - 0.9f);
-                if (spiritAway) on = new Vector3((0.8f - 0.5f) * 2f * halfW, (0.5f - 0.263f) * 2f * halfH, 0f);
-                spirit.transform.position = spiritSnap ? on : Vector3.Lerp(spirit.transform.position, on, 1f - Mathf.Exp(-(spiritAway ? 2.2f : 6f) * dt));
+            Vector3 place = new Vector3(-halfW - 0.35f + WhaleHandoff.PoseOffX, halfH - 0.25f + WhaleHandoff.PoseOffY + Mathf.Sin(t * 0.55f) * 0.08f + whaleLift, 0f);   // same place as the ending left it
+            // It is swimming: a slow heave and a slight pitch about its middle with each stroke of the tail.
+            swim = Mathf.MoveTowards(swim, 1f, Mathf.Min(dt, 0.05f) / 3f);
+            Quaternion pitch = Quaternion.Euler(0f, 0f, Mathf.Sin(t * 1.15f) * 0.45f * swim);
+            Vector3 middle = new Vector3(-1.5f, -1f + whaleLift, 0f);
+            whale.position = middle + pitch * (place - middle) + Vector3.up * (Mathf.Sin(t * 1.15f + 1.3f) * 0.07f * swim);
+            whale.rotation = pitch;
+            if (spirit != null && !spiritFree && spiritSnap)
+            {   // the spirit takes its place over the whale's back, where the ending left it, and stays there
+                spirit.transform.position = WhaleHandoff.SpiritRest(whale.TransformPoint(new Vector3(2.45f, -0.05f, 0f)), halfH);
                 spiritSnap = false;
             }
         }
+        // The sea streams back past: faster as the scene gets under way, and in a surge whenever the "ground" shakes.
+        float surge = shakeLeft > 0f ? 1f + 1.6f * Mathf.Clamp01(shakeLeft / Mathf.Max(0.1f, shake)) : 1f;
+        float way = Mathf.Lerp(1f, 2.6f, swim) * surge;
+        shift += 0.5f * swim * surge * dt;
+        if (shafts != null) shafts.SetFloat("_Shift", shift * 1.4f);
+        if (water3d != null) water3d.causticsDrift = new Vector2(shift * 1.7f, 0f);
         for (int i = 0; i < bubbles.Count; i++)
         {
             Bubble b = bubbles[i];
             Vector3 p = b.t.position;
-            p.x -= b.speed * dt;
+            p.x -= b.speed * way * dt;
+            b.t.localScale = new Vector3(b.size * (1f + b.speed * way * 0.4f), b.size, 1f);      // drawn out by their pace
             p.y += (b.rise + driftBoost * b.speed + Mathf.Sin(Time.time * 1.3f + b.phase) * 0.08f) * dt;
             if (p.x < -halfW - 0.2f || p.y > halfH + 0.2f) p = new Vector3(halfW + 0.2f, Random.Range(-halfH, halfH), 0f);
             b.t.position = p;
@@ -216,6 +232,7 @@ public class WhaleStage : MonoBehaviour
         }
         spirit = Spirit.Create(new Vector3(0f, halfH - 1f, 0f), "overlay", 100, true);
         spirit.glow = 1.5f;                                  // as the bird's ending left it
+        spirit.size = Spirit.OnWhale;
     }
 
     // How far through the conversation, 0 to 1 (for the journey card).
@@ -224,24 +241,23 @@ public class WhaleStage : MonoBehaviour
     // ------------------------------------------------------------------ the conversation
     IEnumerator Run()
     {
-        bool seamless = WhaleHandoff.Active;                 // came straight from the bird's ending: the picture is already here
+        bool fromBird = WhaleHandoff.Active;                 // came straight from the bird's ending, which has faded to black
         WhaleHandoff.Active = false;
         CanisterGoal.Hidden = true;                          // no quest marker anywhere in this scene
         BuildSpirit();
-        if (!seamless)
+        if (!fromBird)
         {
             WhaleCry.Play("whale_low", 0.95f, 0f);               // the whale is heard first, in the dark
             yield return new WaitForSecondsRealtime(1.6f);
-            yield return Fade(1f, 0f, 2.2f);
         }
-        else black.color = new Color(0f, 0f, 0f, 0f);       // (the held picture of the bird's last frame is melting away over this scene)
+        else yield return new WaitForSecondsRealtime(0.4f);   // (the whale was just heard, on the way out of the bird's ending)
+        yield return Fade(1f, 0f, 2.2f);
         CanisterGoal.Hidden = true;                          // no quest marker while they talk
         yield return Hush(0.6f);
         yield return SpiritSpeech.Speak(this, cam, spirit);
+        Catalog.Discover("whale", null, true);               // quietly: the Whales page
         yield return StoryCard.Show(this, "whale.talk", "THE WHALE",
-            "Someone very large wants a word.\n\nSPACE, ENTER or a click finishes a line, then goes on.\n" +
-            "When answers appear, choose with W / S or the mouse,\nthen SPACE or a click.\n\n" +
-            "Some answers are kinder than others.\nThe ocean remembers what you say.");
+            "SPACE or click to go on.\nW / S picks an answer.\nThe ocean remembers what you say.");
         DialogueScript script = DialogueScript.Load("whale");
         if (script == null) yield break;
         int at = 0, guard = 0;
@@ -253,7 +269,7 @@ public class WhaleStage : MonoBehaviour
             {
                 case DialogueScript.Kind.Line:
                     if (!awake && step.speaker != null && step.speaker.ToLowerInvariant() == "mc" && spirit != null) { awake = true; spirit.Awaken(); }
-                    if (!zoomed && step.text != null && step.text.Contains("Tubby")) { zoomed = true; spiritAway = true; StartCoroutine(ZoomOut()); }
+                    if (!zoomed && step.text != null && step.text.Contains("Tubby")) { zoomed = true; StartCoroutine(ZoomOut()); }
                     yield return dialogue.Say(NameFor(step.speaker), step.text, step.speaker);
                     break;
                 case DialogueScript.Kind.Jump:
@@ -331,13 +347,15 @@ public class WhaleStage : MonoBehaviour
     {
         dialogue.Hide();
         PauseMenu.Block(true);
+        Karma.Commit(SceneFlow.Whale);                        // the talk was lived through: its karma is kept
         Progress.Complete(SceneFlow.Whale);
         StoryProgress = 1f;                                  // it has carried you as far as it goes
         AudioManager.FadeOutMusic(2.8f, false);
         if (spirit != null && SceneFlow.CanLoad(SceneFlow.Oceanus))
         {
-            // The spirit flows out of the whale and starts down (it will take the turtle's shape on the way): the whale lifts
-            // away, the specks stream up, and the water turns to the dive's blue so the next scene starts on the same picture.
+            // The spirit swims out round the whale's nose to the right, down, and back to the middle of the screen, where
+            // the dive begins. As it goes the whale lifts away, the specks stream up, and the water turns to the dive's
+            // blue, so the next scene starts on the same picture.
             spiritFree = true;
             SpriteRenderer sheet = new GameObject("Dive Water").AddComponent<SpriteRenderer>();
             sheet.sprite = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f), 4f);
@@ -345,18 +363,34 @@ public class WhaleStage : MonoBehaviour
             sheet.transform.localScale = new Vector3(cam.orthographicSize * cam.aspect * 2.6f, cam.orthographicSize * 2.6f, 1f);
             Color dive = new Color(0.08f, 0.34f, 0.62f, 1f);                 // OceanusDescent.surfaceWater
             sheet.color = new Color(dive.r, dive.g, dive.b, 0f);
-            Vector3 from = spirit.transform.position;
-            Vector3 to = new Vector3(0f, cam.orthographicSize * ((OceanusStage.ViewSize - 1.4f) / OceanusStage.ViewSize), 0f);   // where the turtle starts
-            const float Len = 4f;
+            if (shafts != null)                                              // the streaks of light stay, over the new water
+                foreach (MeshRenderer m in GetComponentsInChildren<MeshRenderer>())
+                    if (m.sharedMaterial == shafts) { m.sortingLayerName = "Default"; m.sortingOrder = 36; }
+            float halfH = cam.orthographicSize, halfW = halfH * cam.aspect;
+            Vector3 nose = whale.TransformPoint(new Vector3(4.12f, -0.94f, 0f));
+            Vector3 p0 = spirit.transform.position;
+            Vector3 p1 = new Vector3(Mathf.Min(nose.x + 1.4f, halfW - 1f), p0.y - 0.2f, 0f);
+            Vector3 p2 = new Vector3(Mathf.Min(nose.x + 2.5f, halfW - 0.6f), nose.y - 0.4f, 0f);
+            Vector3 p3 = new Vector3(Mathf.Min(nose.x + 1.1f, halfW - 1.4f), -1.2f, 0f);      // under the nose, then home
+            Vector3 q1 = p3 + (p3 - p2), q2 = new Vector3(1.9f, -0.3f, 0f), middle = Vector3.zero;
+            Vector3 Curve(Vector3 a, Vector3 b, Vector3 c, Vector3 d, float u)
+            {
+                float v = 1f - u;
+                return v * v * v * a + 3f * v * v * u * b + 3f * v * u * u * c + u * u * u * d;
+            }
+            const float Len = 5.6f;
             for (float t = 0f; t < Len; t += Time.deltaTime)
             {
-                float u = Mathf.SmoothStep(0f, 1f, t / Len);
-                spirit.transform.position = Vector3.Lerp(from, to, u) + new Vector3(Mathf.Sin(u * Mathf.PI * 2f) * 1.1f * (1f - u), 0.8f * Mathf.Sin(u * Mathf.PI), 0f);
-                whaleLift = u * u * 12f;
-                driftBoost = u * 2.2f;
-                sheet.color = new Color(dive.r, dive.g, dive.b, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.3f, 0.95f, u)));
+                float u = Mathf.SmoothStep(0f, 1f, t / (Len * 0.94f)) * 2f;          // two curves, one after the other
+                spirit.transform.position = u < 1f ? Curve(p0, p1, p2, p3, u) : Curve(p3, q1, q2, middle, u - 1f);
+                float away = Mathf.InverseLerp(0.5f, 1f, t / Len);
+                whaleLift = away * away * 12f;
+                driftBoost = away * 2.2f;
+                sheet.color = new Color(dive.r, dive.g, dive.b, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.55f, 0.97f, t / Len)));
                 yield return null;
             }
+            spirit.transform.position = middle;
+            SpiritHandoff.At = Vector2.zero;
             SpiritHandoff.Active = true;
         }
         else yield return Fade(0f, 1f, 1.8f);

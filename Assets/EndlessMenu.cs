@@ -51,7 +51,7 @@ public class EndlessMenu : MonoBehaviour
             lockedHint = "Finish the Overfishing story to unlock this stage." },
         new Region { id = "Oceanus", name = "OCEANUS",
             description = "", storyDescription = "Meet the goddess of the sea.",
-            lockedHint = "Reach Oceanus in the story." },
+            lockedHint = "She has no Endless mode: meet her in the story." },
     };
 
     // "STAGE 2 - CORAL REEF" for a stage's scene name (the main menu's CONTINUE caption).
@@ -92,35 +92,37 @@ public class EndlessMenu : MonoBehaviour
         UIKit.Stretch(rt);
 
         UIKit.Stretch(UIKit.Image("Dim", rt, new Color(0f, 0f, 0f, 0.6f)).rectTransform);
-        Image face = UIKit.Box("Panel", rt, new Vector2(1760f, 620f), Vector2.zero, UIKit.Navy, 8f, out Image border);
+        Image face = UIKit.Box("Panel", rt, new Vector2(1400f, 500f), Vector2.zero, UIKit.Navy, 8f, out Image border);
         CloseButton.Add(border.rectTransform, Back);
 
         header = UIKit.Text("Header", face.rectTransform, "ENDLESS MODE", 44, Color.white);
-        UIKit.Center(header.rectTransform, new Vector2(1000f, 60f), new Vector2(0f, 235f));
+        UIKit.Center(header.rectTransform, new Vector2(1000f, 60f), new Vector2(0f, 185f));
 
         // The map: boxes joined by little paths.
-        const float boxW = 330f, boxH = 150f, spacing = 400f;
+        const float boxW = 270f, boxH = 120f, spacing = 310f;
         float startX = -spacing * (Regions.Length - 1) * 0.5f;
         // The paths go first and run centre to centre, so every box is drawn on top of them: the line
         // always meets the middle of each box, however much a box grows when selected.
         for (int i = 1; i < Regions.Length; i++)
         {
             Image path = UIKit.Image("Path", face.rectTransform, Locked);
-            UIKit.Center(path.rectTransform, new Vector2(spacing, 8f), new Vector2(startX + (i - 0.5f) * spacing, 50f));
+            UIKit.Center(path.rectTransform, new Vector2(spacing, 8f), new Vector2(startX + (i - 0.5f) * spacing, 45f));
             paths.Add(path);
         }
         for (int i = 0; i < Regions.Length; i++)
         {
-            Vector2 pos = new Vector2(startX + i * spacing, 50f);
+            Vector2 pos = new Vector2(startX + i * spacing, 45f);
             boxes.Add(BuildBox(face.rectTransform, Regions[i], i, new Vector2(boxW, boxH), pos));
         }
 
         // Description of the selected stage.
-        Image descFace = UIKit.Box("Description", face.rectTransform, new Vector2(1500f, 84f), new Vector2(0f, -105f),
+        Image descFace = UIKit.Box("Description", face.rectTransform, new Vector2(1180f, 84f), new Vector2(0f, -95f),
                                    new Color(0.05f, 0.12f, 0.25f, 1f), 4f, out Image descBorder);
         description = UIKit.Text("Text", descFace.rectTransform, "", 18, UIKit.LightBlue, TextAnchor.MiddleCenter, wrap: true);
         description.lineSpacing = 1.5f;
         UIKit.Stretch(description.rectTransform, 24f);
+
+        BuildTagline(rt);
 
         // BACK button, same style as the main menu.
         backFace = UIKit.Box("Back", face.rectTransform, new Vector2(440f, 76f), new Vector2(0f, -215f), Color.white, 6f, out Image backBorder);
@@ -130,6 +132,7 @@ public class EndlessMenu : MonoBehaviour
         backArrow.rectTransform.offsetMin = new Vector2(30f, 0f);
         backLabel = UIKit.Text("Label", backFace.rectTransform, "BACK", 28, Color.black);
         UIKit.Stretch(backLabel.rectTransform);
+        backRect.gameObject.SetActive(false);   // no BACK button: the X in the corner (and Esc) closes it
 
         root.SetActive(false);
     }
@@ -141,9 +144,10 @@ public class EndlessMenu : MonoBehaviour
         b.stage = UIKit.Text("Stage", face.rectTransform, "STAGE " + (index + 1), 14, Color.black);
         b.stage.gameObject.SetActive(false);   // no stage numbers: the name says enough
         b.name = UIKit.Text("Name", face.rectTransform, region.name, 22, Color.black);
-        UIKit.Center(b.name.rectTransform, new Vector2(312f, 34f), new Vector2(0f, 14f));
+        UIKit.Center(b.name.rectTransform, new Vector2(256f, 34f), Vector2.zero);
         b.status = UIKit.Text("Status", face.rectTransform, "", 16, Color.black);
         UIKit.Center(b.status.rectTransform, new Vector2(300f, 24f), new Vector2(0f, -30f));
+        b.status.gameObject.SetActive(false);   // no sub-text under the name (CLEAR / PLAY / LOCKED...): the colours say it
         return b;
     }
 
@@ -169,6 +173,7 @@ public class EndlessMenu : MonoBehaviour
         for (int i = 0; i < paths.Count; i++)
             paths[i].color = boxes[i + 1].unlocked ? UIKit.Blue : Locked;
 
+        tagFor = -2;
         root.SetActive(true);
         Refresh(false);
     }
@@ -185,7 +190,7 @@ public class EndlessMenu : MonoBehaviour
     // Endless: a stage opens once its own story stage is completed.
     // Story: stage 1 is always open; every other stage once the stage before it is completed.
     bool IsOpenStage(int i) => storyMode ? (i == 0 || Progress.IsCompleted(Regions[i - 1].id))
-                                         : Progress.EndlessUnlocked(Regions[i].id);
+                                         : Regions[i].id != SceneFlow.Oceanus && Progress.EndlessUnlocked(Regions[i].id);   // Oceanus has no Endless
 
     int FirstUnlocked()
     {
@@ -208,6 +213,7 @@ public class EndlessMenu : MonoBehaviour
     {
         if (!IsOpen) return;
         AnimateBoxes();
+        AnimateTagline();
         if (chosen) return;
 
         Keyboard kb = Keyboard.current;
@@ -226,11 +232,6 @@ public class EndlessMenu : MonoBehaviour
             {
                 if (left) Select(Mathf.Max(0, selected - 1));
                 if (right) Select(Mathf.Min(back - 1, selected + 1));
-                if (down) Select(back);
-            }
-            else if (up || left || right)
-            {
-                Select(lastBox);
             }
 
             if (ready && (kb.escapeKey.wasPressedThisFrame || kb.backspaceKey.wasPressedThisFrame)) { Back(); return; }
@@ -259,7 +260,6 @@ public class EndlessMenu : MonoBehaviour
     {
         for (int i = 0; i < boxes.Count; i++)
             if (RectTransformUtility.RectangleContainsScreenPoint(boxes[i].rect, screenPos, null)) return i;
-        if (RectTransformUtility.RectangleContainsScreenPoint(backRect, screenPos, null)) return boxes.Count;
         return -1;
     }
 
@@ -332,6 +332,84 @@ public class EndlessMenu : MonoBehaviour
                                                                          : "Finish " + Regions[selected - 1].name + " to unlock.");
         else
             description.text = !s.built ? "Coming soon." : (s.unlocked ? s.region.description : s.region.lockedHint);
+    }
+
+
+    // The status line: a big subtitle floating under the panel (outside it) saying CLEARED or NOT CLEARED, flanked by diamonds and rules; it pops in
+    // each time the selection changes and rocks gently while it stays.
+    RectTransform tagRoot;
+    Text tagline;
+    Image tagDiamondL, tagDiamondR, tagRuleL, tagRuleR;
+    int tagFor = -2;
+    float tagAt;
+
+    void BuildTagline(RectTransform parent)
+    {
+        Color soft = new Color(0.62f, 0.8f, 1f, 1f);
+        tagRoot = UIKit.Rect("Tagline", parent);
+        tagRoot.anchorMin = tagRoot.anchorMax = new Vector2(0.5f, 0.5f);
+        tagRoot.anchoredPosition = new Vector2(0f, -250f - 78f);
+        tagRoot.sizeDelta = Vector2.zero;
+        tagline = UIKit.Text("Words", tagRoot, "", 44, Color.white);
+        UIKit.Center(tagline.rectTransform, new Vector2(1100f, 70f), Vector2.zero);
+        var shadow = tagline.gameObject.AddComponent<Shadow>();
+        shadow.effectColor = new Color(UIKit.Ink.r, UIKit.Ink.g, UIKit.Ink.b, 1f);
+        shadow.effectDistance = new Vector2(4f, -4f);
+        tagDiamondL = MakeDiamond(tagRoot, soft); tagDiamondR = MakeDiamond(tagRoot, soft);
+        tagRuleL = UIKit.Image("Rule L", tagRoot, soft); tagRuleR = UIKit.Image("Rule R", tagRoot, soft);
+    }
+
+    static Image MakeDiamond(Transform parent, Color c)
+    {
+        Image d = UIKit.Image("Diamond", parent, c);
+        d.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
+        return d;
+    }
+
+    void AnimateTagline()
+    {
+        if (tagRoot == null) return;
+        if (tagFor != selected)
+        {
+            tagFor = selected;
+            tagAt = Time.unscaledTime;
+            string words = "";
+            if (selected >= 0 && selected < boxes.Count)
+            {
+                Box b = boxes[selected];
+                words = !b.built ? "COMING SOON" : !b.unlocked ? (!storyMode && b.region.id == SceneFlow.Oceanus ? "STORY ONLY" : "LOCKED") : Progress.IsCompleted(b.region.id) ? "CLEARED" : "NOT CLEARED";
+            }
+            tagline.text = words;
+        }
+        float t = Time.unscaledTime - tagAt;
+        float pop = Mathf.Clamp01(t / 0.18f);
+        float overshoot = 1f + 0.22f * (1f - pop) * (1f - pop) + 0.04f * Mathf.Exp(-t * 6f) * Mathf.Sin(t * 22f);
+        tagRoot.localScale = Vector3.one * overshoot;
+        tagRoot.anchoredPosition = new Vector2(0f, -250f - 78f + Mathf.Sin(Time.unscaledTime * 2f) * 3f);
+        float a = Mathf.SmoothStep(0f, 1f, pop);
+        bool on = !string.IsNullOrEmpty(tagline.text);
+        float half = tagline.preferredWidth * 0.5f + 34f;
+        Color c = tagline.color; c.a = on ? a : 0f; tagline.color = c;
+        Place(tagDiamondL, -half, 14f, a, on); Place(tagDiamondR, half, 14f, a, on);
+        float ruleLen = Mathf.Lerp(0f, 170f, pop);
+        PlaceRule(tagRuleL, -half - 22f - ruleLen * 0.5f, ruleLen, a, on);
+        PlaceRule(tagRuleR, half + 22f + ruleLen * 0.5f, ruleLen, a, on);
+    }
+
+    static void Place(Image d, float x, float size, float a, bool on)
+    {
+        d.rectTransform.anchorMin = d.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+        d.rectTransform.sizeDelta = new Vector2(size, size);
+        d.rectTransform.anchoredPosition = new Vector2(x, 0f);
+        Color c = d.color; c.a = on ? a : 0f; d.color = c;
+    }
+
+    static void PlaceRule(Image r, float x, float len, float a, bool on)
+    {
+        r.rectTransform.anchorMin = r.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+        r.rectTransform.sizeDelta = new Vector2(len, 4f);
+        r.rectTransform.anchoredPosition = new Vector2(x, 0f);
+        Color c = r.color; c.a = on ? a * 0.8f : 0f; r.color = c;
     }
 
     // The selected box grows a little (it no longer bobs, so it stays level with its path); a locked box shakes when you try to play it.

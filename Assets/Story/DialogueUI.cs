@@ -13,6 +13,8 @@ using UnityEngine.UI;
 public class DialogueUI : MonoBehaviour
 {
     public float charsPerSecond = 45f;
+    // Above 0: no input. Each box types out, stays this many seconds and goes on by itself (a cutscene's line).
+    [System.NonSerialized] public float autoAdvance;
     public Color textColor = new Color(0.05f, 0.08f, 0.32f, 1f);
 
     const float Px = 5f;                       // screen pixels (at 1920x1080) per art pixel
@@ -20,7 +22,9 @@ public class DialogueUI : MonoBehaviour
     Canvas canvas;
     RectTransform root, namePlate, arrow, choiceRoot;
     RawImage namePlateImage;
+    RectTransform mcBall;                   // the main character's little soul under "YOU", so it is plain who that is
     Text nameText, body, popup;
+    Vector2 popupAt;
     AudioSource mouth;
     readonly Dictionary<string, DialogueVoice> voices = new Dictionary<string, DialogueVoice>();
     float pausedAt = -10f;
@@ -114,6 +118,12 @@ public class DialogueUI : MonoBehaviour
         nameText = UIKit.Text("Name", namePlate, "", 26, textColor);
         UIKit.Stretch(nameText.rectTransform);
 
+        Image ball = UIKit.Image("Spirit Under Name", namePlate, Color.white);
+        ball.sprite = Spirit.PortraitSprite();                                       // solid, with the blue ring
+        mcBall = ball.rectTransform;
+        UIKit.Center(mcBall, new Vector2(52f, 52f), new Vector2(98f, -50f));         // the box art's own pixel size
+        mcBall.gameObject.SetActive(false);
+
         arrow = Picture("Arrow", root, Art("arrow")).rectTransform;
         Place(arrow, new Vector2(1f, 0f), new Vector2(-64f, arrowY));
         arrow.gameObject.SetActive(false);
@@ -130,16 +140,21 @@ public class DialogueUI : MonoBehaviour
             choiceSelectedSprite = Sprite.Create(choiceSelectedTex, new Rect(0, 0, choiceSelectedTex.width, choiceSelectedTex.height), new Vector2(0.5f, 0.5f), 100f / Px, 0, SpriteMeshType.FullRect, new Vector4(15, 5, 15, 5));
         }
 
-        popup = UIKit.Text("Karma Popup", canvas.transform, "", 34, new Color(1f, 0.86f, 0.32f, 0f));
+        popup = UIKit.Text("Karma Popup", canvas.transform, "", 22, new Color(1f, 0.86f, 0.32f, 0f), TextAnchor.MiddleRight);
         Outline o = popup.gameObject.AddComponent<Outline>();
-        o.effectColor = UIKit.Ink; o.effectDistance = new Vector2(3f, -3f);
-        Place(popup.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 470f));
-        popup.rectTransform.sizeDelta = new Vector2(900f, 60f);
+        o.effectColor = UIKit.Ink; o.effectDistance = new Vector2(2f, -2f);
+        popup.rectTransform.anchorMin = popup.rectTransform.anchorMax = new Vector2(1f, 0.5f);      // like the choices
+        popup.rectTransform.pivot = new Vector2(1f, 0.5f);
+        popup.rectTransform.sizeDelta = new Vector2(400f, 40f);
+        popupAt = new Vector2(-52f, 30f + root.sizeDelta.y + 46f - 540f);
 
         root.gameObject.SetActive(false);
     }
 
     public void Hide() => root.gameObject.SetActive(false);
+
+    // How far the box sits above the bottom of the screen (30 unless moved).
+    public void SetBottom(float y) => root.anchoredPosition = new Vector2(0f, y + root.sizeDelta.y * 0.5f);
 
     // True while the game is paused, and for a moment after, so the key that closed the pause menu
     // doesn't also advance the dialogue.
@@ -172,6 +187,8 @@ public class DialogueUI : MonoBehaviour
     public IEnumerator Say(string speaker, string text, string voiceId = null)
     {
         root.gameObject.SetActive(true);
+        bool mine = voiceId == "mc" || voiceId == "MC";
+        body.rectTransform.offsetMax = new Vector2(mine ? -170f : -72f, body.rectTransform.offsetMax.y);    // his words stop short of the ball
         foreach (string chunk in Chunks(text)) yield return SayOne(speaker, chunk, voiceId);
     }
 
@@ -229,6 +246,7 @@ public class DialogueUI : MonoBehaviour
             Place(namePlate, new Vector2(mc ? 1f : 0f, 1f), new Vector2(mc ? -(60f + half) : 60f + half, -6f));
         }
         if (namePlateImage != null) namePlateImage.texture = (voiceId == "mc" || voiceId == "MC") && nameOrangeTex != null ? nameOrangeTex : nameTex;   // his name plate is orange
+        mcBall.gameObject.SetActive(named && mc);
         body.fontStyle = named ? FontStyle.Normal : FontStyle.Italic;
         arrow.gameObject.SetActive(false);
 
@@ -242,7 +260,7 @@ public class DialogueUI : MonoBehaviour
         {
             if (!Paused)
             {
-                if (Confirm()) { mouth.Stop(); break; }
+                if (autoAdvance <= 0f && Confirm()) { mouth.Stop(); break; }
                 if (rest > 0f) rest -= Time.deltaTime;
                 else
                 {
@@ -259,28 +277,38 @@ public class DialogueUI : MonoBehaviour
             }
             int n = Mathf.Min(text.Length, (int)shown);
             body.text = text.Substring(0, n) + "<color=#00000000>" + text.Substring(n) + "</color>";
+            BobBall();
             yield return null;
         }
         body.text = text;
         yield return null;
 
+        if (autoAdvance > 0f)
+        {
+            for (float t = 0f; t < autoAdvance; t += Time.deltaTime) { BobBall(); yield return null; }
+            yield break;                        // no arrow and no click sound: nothing was asked of the player
+        }
+
         arrow.gameObject.SetActive(true);
         while (Paused || !Confirm())
         {
             arrow.anchoredPosition = new Vector2(-64f, arrowY + Mathf.Round(Mathf.Sin(Time.unscaledTime * 6f)) * Px);
+            BobBall();
             yield return null;
         }
         AudioManager.Sfx("ui_select", 0.35f, 0.08f);
         arrow.gameObject.SetActive(false);
     }
 
+    void BobBall() => mcBall.anchoredPosition = new Vector2(98f, -50f + Mathf.Sin(Time.unscaledTime * 2.4f) * 3f);
+
     // Shows the choices over the box (which keeps the last line) and returns the one picked.
     public IEnumerator Choose(IList<string> given, System.Action<int> picked)
     {
-        // The longest answer always sits at the bottom of the stack (nearest the box), the shortest at the top.
+        // The answers sit in the order the script gives them (first at the top, last nearest the box); the scripts put the
+        // longest last, and "I'm sorry." second where it is offered.
         var order = new List<int>();
         for (int i = 0; i < given.Count; i++) order.Add(i);
-        order.Sort((a, b) => given[a].Length != given[b].Length ? given[a].Length.CompareTo(given[b].Length) : a.CompareTo(b));
         var options = new List<string>();
         foreach (int i in order) options.Add(given[i]);
         foreach (Choice c in choices) Destroy(c.rt.gameObject);
@@ -315,6 +343,7 @@ public class DialogueUI : MonoBehaviour
             label.rectTransform.offsetMin = new Vector2(52f, 6f); label.rectTransform.offsetMax = new Vector2(-52f, -6f);
             choices.Insert(0, new Choice { rt = fr, face = face, label = label });
         }
+        popupAt = new Vector2(Right - 12f, y + 14f);                   // the karma it earns shows just over this stack
 
         int selected = 0;
         float opened = Time.unscaledTime;
@@ -364,7 +393,7 @@ public class DialogueUI : MonoBehaviour
         picked(order[result]);
     }
 
-    // "+1 KARMA" rising over the box.
+    // "+1 KARMA", small, rising at the right just over where the answers were.
     public void Popup(string text) => StartCoroutine(PopupRoutine(text));
 
     IEnumerator PopupRoutine(string text)
@@ -372,7 +401,7 @@ public class DialogueUI : MonoBehaviour
         popup.text = text;
         for (float t = 0f; t < 1.6f; t += Time.deltaTime)
         {
-            popup.rectTransform.anchoredPosition = new Vector2(0f, 470f + 90f * Mathf.Sqrt(t / 1.6f));
+            popup.rectTransform.anchoredPosition = popupAt + new Vector2(0f, 36f * Mathf.Sqrt(t / 1.6f));
             Color c = popup.color; c.a = 1f - Mathf.Clamp01((t - 1.0f) / 0.6f); popup.color = c;
             yield return null;
         }

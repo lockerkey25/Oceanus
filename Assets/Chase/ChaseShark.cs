@@ -57,7 +57,7 @@ public class ChaseShark : MonoBehaviour
     public float biteRadius = 0.4f;
     [Tooltip("Half the body height near the head, in world units. Being behind the mouth within this is fatal too.")]
     public float bodyHalfHeight = 0.5f;
-    [Tooltip("How far back from the mouth the snout reaches (world units). Touching it costs a bite, not all HP.")]
+    [Tooltip("Not used: touching the snout is a full collision (100%), locked by Bruce. Only the open jaws bite.")]
     public float snoutLength = 1.1f;
 
     [Header("Cruise")]
@@ -694,11 +694,10 @@ public class ChaseShark : MonoBehaviour
                           Mathf.Abs(fish.y - mouth.y) < bodyHalfHeight + r * 0.5f;
             if (!inMouth && !onBody) return;
             Chomp(1f);
-            // The snout (the nose and the front of the head, even with the mouth shut) only counts as a
-            // bite; further back along the body is a Touched collision.
-            bool onSnout = inMouth || fish.x > mouth.x - snoutLength;
-            if (onSnout) Bit?.Invoke();
-            else Touched?.Invoke();
+            // LOCKED BY BRUCE: only the OPEN jaws bite (50). Running into any other part of the shark, the shut
+            // mouth and the snout included, is a Touched collision: 100% of the fish's HP. (A "snout counts as a
+            // bite" rule had turned most collisions into 50-damage bites; don't bring it back.)
+            Touched?.Invoke();
         }
         if (player.IsDead) Exit();   // it swims off with its meal
         else Recoil();               // a surviving fish keeps the shark in the chase

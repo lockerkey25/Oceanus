@@ -173,6 +173,8 @@ public class ReefCoralGuide : MonoBehaviour
 
     // ------------------------------------------------------------------ progress
     static string PrefKey(string key) => "Oceanus.CoralRead." + key;
+    // Has the player read this kind of coral with F in the Reef? (The Catalog's coral pictures unlock with it.)
+    public static bool IsKindRead(string key) => IsRead(key);
     static bool IsRead(string key) => PlayerPrefs.GetInt(PrefKey(key), 0) == 1;
 
     public int KindCount => kinds.Count;

@@ -9,7 +9,7 @@ Read this first. It covers what the game is, how the code is organised, the deci
 These were asked for directly by the user, sometimes more than once after they were undone. Do not change them, add a setting that overrides them by default, or reintroduce the old behaviour. If a playtest seems to argue against one, ask the user first.
 
 **Shark chase**
-- **Touching the shark = 100% damage.** Swimming into its body or shut mouth (`ChaseShark.Touched` → `ChaseDirector.OnTouchedShark`, `touchDamageFraction` 1). `touchCappedAtBite` must stay **off**.
+- **Touching the shark = 100% damage.** Swimming into its body, snout or shut mouth (anything but the OPEN jaws; no "snout counts as a bite" rule) (`ChaseShark.Touched` → `ChaseDirector.OnTouchedShark`, `touchDamageFraction` 1). `touchCappedAtBite` must stay **off**.
 - **The open-jaw bite = 50 damage** (`ChaseDirector.biteDamage` 50, also saved in `SharkChase.unity`).
 - **The lunge reach never grows after the warning starts.** It is locked when the telegraph begins (`ChaseShark.lockedReach`, `StartLunge`), for every lunge including the tutorial warm-ups. Only the guided lunges with `trackDuringSurge` (dash lesson, coral ending) follow the fish. `aimTracksFish` must stay **off**: it made the X follow the fish during the warning, so a dash stretched the lunge.
 - **The lunge X marks where the jaws actually stop**, warm-up lunges included (they stop short of the fish, and so does their X). `MarkerShift()` returns 0; do not move the warm-up X onto the fish.
@@ -89,7 +89,7 @@ These were asked for directly by the user, sometimes more than once after they w
 `SceneFlow.cs` holds scene names and loading: `MainMenu` → `Intro` → `SharkChase` (`SceneFlow.Chase`) → `Reef` (`SceneFlow.Game`). Build order in Build Settings is exactly that.
 
 - **Main menu:** START GAME, ENDLESS, CATALOG, OPTIONS (buttons matched by label text in `MainMenu.cs`).
-- **Intro:** `IntroCutscene` plays `Assets/StreamingAssets/Video/first_section.mp4` (must be **H.264 + AAC**; HEVC often fails on Windows), cinematic bars, a SKIP button (the only way to skip), then types "The main character turns into a fish." If the video is missing it types fallback `lines`. Marks the intro seen, then loads the chase. The video is 1280x720, ~26.7 s, with sound. Web builds are handled (URL, not `File.Exists`).
+- **Intro:** `IntroCutscene` plays three clips from `Assets/StreamingAssets/Video/` (all **H.264 + AAC**; HEVC often fails on Windows) under cinematic bars that slide in once and stay: `first_section.mp4` (~26.7 s) -> a quiet "A few years later..." card (muted `TimeSkipView` with `quiet`, no sound) -> `mc_sleep.mp4` (stopped 2 frames early: its last picture is black) -> hard cut to `spirit_curse.mp4`, which plays with its sound while the Spirit speaks (stopped 2 frames early, black last picture) (`Resources/Dialogue/spirit.txt`) -> bubble wipe into the chase (popped by `TitleCardSequence`'s scene hook). A SKIP button is the only way to skip. If no video plays it types fallback lines. Marks the intro seen, then loads the chase. Web builds are handled (URL, not `File.Exists`).
 - **Chase to Reef:** the chase ending swims the fish right, fades the title theme in, covers the screen with `BubbleWipe`, sets `SceneFlow.TitleCardPending = true`, loads `Reef`. `TitleCardSequence` then plays the OCEANUS title card (sky, camera rolls down into the water, fish dropped at `dropX`), then control returns.
 - **Reef ending:** `NetFinale` (story only): after the fish has swum `distanceToNet` (140 units) a net drops, the fish is hauled away, "TO BE CONTINUED", `Progress.Complete("Reef")`, back to main menu. This is a placeholder for stage 3.
 - **Endless modes:** `SceneFlow.StartEndless(region)`. Shark Chase endless works. Reef endless unlocks when the Reef is completed (the net finale marks it). Unlock rule: finish the story stage. `Progress.cs` stores completions and bests in PlayerPrefs.
@@ -434,3 +434,241 @@ Kept by both assistants. One line per change: date, what changed, where. Anythin
 - New `Assets/SceneHold.cs`: photographs the last frame, keeps it on a DontDestroyOnLoad overlay across LoadScene, melts it away (0.3 s wait + 1 s) over the new scene. Used bird->whale (replaces the black cut) and whale->Oceanus.
 - Whale scene: seamless start has no black fade; its spirit glow 1.5 matches the bird's ending. Oceanus orb: glow 1.5, Awaken(false) (face, no flash) to match the whale scene's spirit.
 - Whale scene: spirit rides the whale's back until Tubby introduces himself, then floats to 80%/26% of the screen; whale PoseOffX -1.0 (shared with the bird farewell).
+- 2026-12-02 Reef ending fix: the fish is held the moment the net finale triggers (`NetFinale.InTheSea`, local `Catch()` before the drop). Before, it kept swimming for the first 40% of the drop, so the bag chased it and then yanked it up.
+- 2026-12-02 Reef ending: the net starts gathering the moment the sheet lands and eases out into the bag (`NetFinale.InTheSea`, was a double ease-in that sat still for about a second: read as a lag).
+- 2026-12-02 Reef ending, real cause of the net bug: the drop curve (`fall`) was not clamped, so after landing the sheet rose back off screen, leaving the fish, and the bag popped in afterwards. Clamped (`NetFinale.InTheSea`).
+- 2026-12-02 Canister menu: the god rays are drawn behind the can (`DepthFX.raysSortingLayer` / `raysOrder`, set by `CanisterMenu` to the can layer, order -2); on the front layer they striped the can with vertical light lines. Other scenes unchanged.
+- 2026-12-02 Canister menu can: the crisp sheen line and the narrow highlight band down the can are gone (they read as vertical lines); a soft wide sheen instead (`CanisterMenu.sheenStrength` 0.08).
+- 2026-12-02 Reef ending: companion fish dropped from the burst net go sideways and down, and a freed fish swimming off never leaves the water (heads down near the surface) (`TrappedFish.DropFollowers`, `Swim`). Before, ones thrown upward swam into the sky as the seabird dived.
+- 2026-12-02 Freed companion fish draw on the player's sorting layer, one order behind the player (`TrappedFish.Free`); they kept the net's order and showed in front of the shelter corals.
+- 2026-12-02 Shark touch back to 100%: a "snout counts as a bite" rule (`ChaseShark.snoutLength`) had made most collisions cost 50; removed, only the open jaws bite (section 0).
+
+## Round: credits, options controls, reef ease, markers (2026-12-02)
+- Pulled the team's changes in Unity Version Control (cs:140 -> cs:144); local work kept.
+- New `Assets/Credits.cs`: documentary-style credits from the team's "Oceanus: Credits" PDF (7 cards, black background, white text, photos on one side swapping sides each card, Ken-Burns drift, ESC/ENTER skips). Photos are JPEG `.bytes` in `Resources/Credits` (read with LoadImage, so no texture-import squashing). Plays in `StoryEndings.Play` between the ending text and TO BE CONTINUED. Dev: Oceanus > Play > The Credits (ending roll).
+- Options panel: a read-only CONTROLS card on the right of the panel (`OptionsMenu.BuildControls`); keys cannot be changed. `UIKit.ShapeSprite` is now public.
+- Reef easier (Reef.unity values): predators bite 0.6 -> 0.4 of health, cooldown 3.5 -> 4.5, notice radius 3.2 -> 2.6, chase speed 1.65 -> 1.4; hunger decay 5 per 6.5 s -> 4 per 7.5 s, first-bite grace 6 -> 10 s; trash caps 50 -> 34 (interval 0.5 -> 0.8) and 30 -> 22 (interval 5 -> 7).
+- Coral F markers restyled: navy speech bubble with a tail pointing at the coral, rim in the marker colour, glint (`ReefCoralGuide.MakeMarkerSprites`).
+- Microplastic dot recoloured pink with a darker rim and a glint so it is not mistaken for marine snow (original in `Tools/originals/microplastic_dot_original.png`).
+
+## Round: karma only for survived runs, gentler chase restart
+- `Karma.cs` rewritten: karma is kept per stage ("Reef", "Whale", "Oceanus"). What a stage earns while played is provisional; `Karma.Commit(stage)` (reef: both NetFinale endings; whale: `WhaleStage.Ending`; Oceanus: `StoryEndings.Play`) replaces that stage's saved karma. Dying or leaving drops the provisional karma (`BeginAttempt` on each new play, `DiscardPending` on menu/other scenes), so saved karma stays until a new survived play overwrites it. Endless never counts. `SceneFlow.StartStoryAt` no longer wipes karma; only `StartGame` does. Oceanus begins its attempt only on the first arrival (the words are not replayed on a retry in the fight).
+- Shark chase retry (`ChaseDirector.gentleRestart`): after a death the chase starts over a little gentler: 3 s more calm before the first lunge, difficulty climbs at 0.8x, ease-in lasts 1.3x as long.
+
+## Round: game over art, credits finale
+- Game over screen (`GameOverMenu.ApplyDeathLayout`, runs for scene-built and code-built menus): the team's `death_screen.psd` (saved as `Resources/UI/death_mc.png`) is a centred stack: GAME OVER at the top, the dead MC under it (his rising ghost is drawn behind the title so it can overlap it), the options in a column under him. If the picture is missing the old layout is kept. No dev toggle.
+- Credits play after the Oceanus ending (the whole game's end; `StoryEndings.Play`), not after the bird. Dev: Oceanus > Play > The Credits (ending roll) is a one-shot launch (it uses the bird scene only as a host, plays the credits, returns to the main menu; `SceneFlow.TakeDevCredits`). The old "Bird Stage: Die Straight Away" shortcut and the credits toggle were removed from Test Shortcuts. The last card is now the main-menu OCEANUS logo (Jersey 10, ink outline, shadow), THANK YOU FOR PLAYING and a closing line.
+- Credits restyle (compiled only): plain end-card look like a film based on a true story: one plain opening line, then per card a single plain title line ("BIRD  /  Oil spillage"), the body, a small source line; no rule line, no big Jersey titles, no photo backing box. Animation unchanged. The dev launch (Oceanus > Play > The Credits) froze nothing before, so the live bird scene behind the black screen got hurt and died (death sounds under the credits); `BirdStage.DevCreditsRoll` now freezes time, disables the stage and mutes its loops. Credits music is `Music/credits` if present, else `whale_theme`.
+- Endings catalog (compiled only): the main-menu CATALOG screen has two tabs, CATALOG | ENDINGS (A/D, Left/Right, Tab or click the names). ENDINGS lists `StoryEndings.Endings` (A = enough karma, B = not enough): reached ones show name, how it is reached, its text and the karma it was reached with; others show ???. `StoryEndings.Play` saves `Oceanus.EndingReached.<i>` / `Oceanus.EndingKarma.<i>`; Unlock Everything shows them all; Reset Story Progress clears them. To add an ending: add an `EndingInfo` to `StoryEndings.Endings` and set its flag where it is played.
+- Catalog restructure (2026-12): pages may carry a gallery; a page with `CatalogEntry.parent` set is not listed but is one picture in its parent's gallery (`Catalog.GalleryOf`; Microplastics in Ocean Trash, Fishing Nets in Industrial Fishing; no folders in the list) and may carry its own gallery (`CatalogEntry.gallery`, `CatalogItem`: Predators = tuna/shark/lionfish/reef shark, Coral Reef = 9 types, Endings = A/B locked until reached via `unlock: ending:N`), flipped with < > / A D (`CatalogPage.Step`). New pages: Hunger, Oil Spills, Industrial Fishing (+ Fishing Nets), Diving Birds, Whales, Deep-Sea Pollution, Endings; oil and fishing have no picture yet (the page then uses the full width; set `icon` in `Resources/CatalogDatabase.asset`). The asset was regenerated by a script; edit it in the Inspector from now on. Discovery hooks: tutorial cards (net, hunger via the toast; bird/oil/trash/whale/deep sea/endings quietly with `Catalog.Discover(id, null, true)`). The ENDINGS tab idea was dropped; `StoryEndings` only saves which endings were reached. BACK buttons removed from the Catalog, Stage Select/Endless and Options (the X and Esc close).
+- Options (2026-12): `OptionsMenu` builds its own panel (Box style like the Catalog) for the main menu and pause alike; the scene-built one is switched off. Rows: MUSIC, SOUND FX, MUSIC VOL, SFX VOL, CONTROLS; CONTROLS opens a read-only keys page, Genshin style (action left, each key in its own box on the right); Esc / X goes back to the options first.
+- Game over (2026-12): GAME OVER on the left; on the right the dead MC, the options, and the tip box (`GameTips.Show(..., at)` wraps in a 780-wide box) so the letterbox bars no longer cover anything.
+- Catalog list scrolls (mouse wheel, or W/S follows the selection; a thin scrollbar shows when there are more pages than fit). Coral Reef gallery is now the six corals the player really meets in the Reef (the `ReefCoralGuide` kinds: staghorn, red, pillar, brain, tube sponge, sea fan): pictures cropped from the Reef decor art into `Resources/Catalog/coral_*.bytes` (`CatalogItem.pictureFile`), each ??? until read with F in the Reef (`unlock: coral:<key>`, `ReefCoralGuide.IsKindRead`). The nine unused art files in `Assets/Corals/` are no longer in the catalog.
+
+## Round: 2026-12-02 small fixes (compile-checked only)
+- Chase shelter marker reads "CORAL IN n m" (metres: `ChaseDirector.ShelterMetres` = seconds left x current scroll speed), not seconds.
+- Farewell on the whale (bird stage end): one time skip (night), not two (`BirdStageFarewell.looks`).
+- Dialogue choices now keep the script's order (`DialogueUI.Choose` no longer sorts by length); `whale.txt` was reordered to the old look, and "I'm sorry." is the second choice of the "You wronged her" question.
+- Lionfish art (`Resources/Oceanus/lionfish_0..2.png`) replaced from `Untitled16_20261128211058.psd` (translucent fins; old frames in `Tools/originals/lionfish_N_original.png`). The Oceanus fight now spawns a random predator from the sides: lionfish or tuna (`Resources/Oceanus/tuna_0.png`, from `npcfish2.png`); a tuna hit uses the `boss.lionfish` tip.
+- Coral "F" marker is the original round bubble again (no navy fill / tail / glint).
+- Dash bar under the fish is a plain outlined rectangle with a flat fill (no capsule corners, no glassy rows).
+- Hiding: predators also lose sight of a fish with a hiding coral between them (`ShelterZones.Blocks`, needed for painted corals, which have no colliders), and a painted coral is drawn over the fish (`PaintedCoralLife.front`, "shelter" layer) until it dies.
+- Game over in the Oceanus fight keeps the original centred screen (no MC sprite, default tip place): `GameOverMenu.ApplyDeathLayout` returns early in the Oceanus scene.
+- Stage select / Endless (`EndlessMenu`): panel 1400x500 (was 1760x620), boxes 270x120 with 310 spacing, no sub-text (CLEAR/PLAY/LOCKED/BEST) under the names; one menu serves both.
+- Turtle stroke plays back and forth (0 1 2 3 2 1) so the arms rise and fall instead of snapping back (`TurtleController`).
+- Stage select / Endless: a status line floats under the panel (`EndlessMenu.BuildTagline/AnimateTagline`): big white pixel text with an ink shadow saying CLEARED / NOT CLEARED (LOCKED, COMING SOON otherwise), diamonds and growing rules each side, pops in on every selection change and bobs gently. (The invented taglines were rejected.)
+
+- Catalog page text always fits: `CatalogPage.LayoutText` steps the font 18 to 12 (and the line spacing down) until the words fit the page, so long gallery texts (corals) no longer run past the panel.
+- Dash/stamina bar (`DashCooldownBar`): every bar is 0.7x as wide and 0.6x as thick (`sizeScale`, applied over the scene's Size), half see-through (`barOpacity` 0.5), and drawn on the fish's own sorting layer one order above it.
+- Bird stage items get the item outlines too (`ItemOutlines` now also loads in Overfishing; `ItemOutlines.Track(go, colour, fade)`): green on fish, red (UIKit.Danger) on trash, at 0.55 of the Reef's opacity (`BirdStage.BirdOutlineFade`).
+- Reef quest text: "Read a coral (F)" is now just "Coral" (`Resources/Quests.txt`); the Controls page keeps "READ A CORAL".
+- Light glow on the rock (`DepthFX.occluderSprites`): the god-ray shadows and the floor glow used the invisible "Rock Collider" shapes, which never matched the painted rock, so the glow floated off it. They now use the painted rock sprites (`ReefMaze_Rock_*`, cut out by their alpha, like the menu's can); the collider shapes are only a fallback when none of those sprites exists. Compile-checked only.
+
+## Round: 2026-12-02 Oceanus finale (compile-checked only, not run in Unity, nothing committed)
+- Oceanus "phase 2" is scrapped (`PhaseTwoPlaceholder` removed). After the last ATONE trash (`OceanusPhase1.Run` ends on the "HER HAIR IS FREE" banner) `OceanusStage.Finale(turtle, retry)` runs `Boss/OceanusFinale.Play`: a cutscene plus a SPACE quick-time event at the canister, then the turtle turns back into the spirit and the eyes close in; it ends on black and hands over to `StoryEndings.Play` (the real final cutscene is still to come from the user).
+- Flow (`OceanusFinale.Run`): transition from the fight (turtle sinks, light drains, black) -> `OceanusStage.ClearFight` -> deep-sea scene built from the `phase_2.psd` art -> art fades up -> group C (the top hair bundle) flows in right to left (`flowIn`) -> turtle swims to the wait spot (2.0, -2.3) -> the single top hair layer (`hair.png`) retreats to the bottom right (`HairWarp`) revealing the canister -> `Qte`: sigil glow on the canister, SPACE key box, "DASH INTO IT" label, timer bar and closing ring over `qteSeconds` (6) -> hit = `Strike` (`TurtleController.ForceDash`, flash, shake, particles, canister gone) -> `Culmination` (turtle drifts out, turtle -> spirit reverse of the dive over 3.6 s, camera zooms to the eye `EyePx`, eyes frames played backwards `Resources/Oceanus/eyes/eyes_14..00`, fade to black).
+- Miss = game over (`turtle.Health.Damage(Max*4, "Canister")`) with the eyes-closed still (`GameOverMenu.CreateRuntime(..., stillBackdrop: true)`, no frame player); `OceanusStage.finaleRetry` makes TRY AGAIN reload straight into the QTE (`Finale(null, true)`: hair already gone, turtle at the wait spot, 1.3 s fade in). `finaleRetry` is reset in the stage hook and on the main menu load. Tip `boss.canister` (`GameTips`, `Resources/Tips.txt`).
+- Rendering: mesh "Live2D-like" sheets (`Sheet.Warp` gives per-vertex offset/alpha; sway per group, face group D sways least; `Sprites/Default` vertex colours; MeshRenderer sorting orders). Sheet size is 640x360 px, `CanisterPx` (598.5, 287), `HairTopLeft` (204, 161). All positions/timings are first guesses to tune by eye.
+- Art: `Resources/Oceanus/finale/{a,b}_{B,C,D,E}.png` (the two PSD frames, folders A/B; layer groups B-E), `hair.png`, `canister.png`. Exported with `Tools/finale_psd/export.py` + `psdread.py` (hand-written PSD reader; psd_tools is not installed). Source PSD is `~/Downloads/phase_2.psd`.
+- Dev menu: Oceanus > Play > The Finale (canister QTE) (`SceneFlow.DevFinaleKey/TakeDevFinale`, `OceanusDevToggles`, priority 118).
+- Note: the editor-assembly check reads Unity's `Library/ScriptAssemblies/Assembly-CSharp.dll`, so until Unity recompiles it reports `SceneFlow does not contain DevFinaleKey` (false positive; the runtime build is 0 errors).
+- Fix (after the first run showed a halftone "cloud"): the finale export dropped each PSD folder's bottom layer and ignored clipping masks. `Tools/finale_psd/export.py` now takes the folders from the PSD's section markers and composites clipping groups (checked against the PSD's own flattened image: all layers composited match it). The art is pinned to the screen's right edge (`OceanusFinale.shiftX`), so narrower windows crop the far end of her hair, not her face or the canister.
+- Cinematic pass (compiled only): `OceanusFinale` owns the camera (`viewFocus`/`viewZoom`/`punch`, `MoveView`, clamped inside the picture) with black bars and a vignette (`BuildCinema`/`ShowCinema`, canvas 150, under the game over menu). QTE pushes in on turtle + canister; the canister beats like a heart (faster with `urgency`) with a cyan edge, light wash and ripples; sigil, rings, halo and shock rings all draw BEHIND it. Dash: coil, leap with after-images and speed lines, slow-down, snap, white hit, recoil, crack, burst. `TurtleController.ForceDash` is replaced by `Puppet`/`Release` and `unbounded` (no clamping to the zoomed view). The ending no longer uses the drawn eyes frames (too dark): it zooms to her eye in the on-screen art and a warm light spreads, then fades (the game over still uses the eyes-closed still).
+- Dev menu: Oceanus > Play > The Last ATONE (into the finale) (`SceneFlow.DevLastKnotKey`, `OceanusPhase1.lastPieceOnly`): one piece left beside the turtle, no intro, no hazards.
+- Finale opening: PSD group B (a rough back-fill) belongs to the top bundle and now flows in with group C (it showed as stray blobs on its own). Trash remnants (pieces and torn scraps of `Resources/Oceanus/trash_0..3`, plus bubbles) shake out of her hair as the bundle sweeps in (`ShedTrash`). No sound for it yet: candidates from `/Volumes/KESU/Oceanus Assets/ESM - Ocean Game` are waiting for the user to listen and choose.
+
+## Round: 2026-12-02 finale sound and the last word (compile-checked only)
+- The last ATONE no longer plays a fanfare or the "HER HAIR IS FREE" banner: music cuts, one impact frame (ATONE black on white, `impactSeconds` 0.22), hard black, `darkSeconds` 2.5 (+ `blackSeconds`) of darkness, then the finale. The old sinking transition is gone.
+- Finale sounds (user-chosen): `SFX/trash_loose.wav` (ESM Movement_Water_Flowing_Crates) as the trash shakes out; `SFX/canister_break.wav` (ESM Creature_Big_Vocalization_05) and `SFX/underwater_explosion.mp3` (Pixabay, daviddumaisaudio-large-underwater-explosion-190270) when the canister bursts (replacing coral_break/level_clear there).
+- Oceanus now has a dialogue voice: `Voice/oceanus_0.wav` (0.19 s cut at 2.40 s of ESM Creature_Big_Vocalization_08) and a slow style in `DialogueVoice` (17 chars/s, longer rests).
+- The whale-farewell music (`Music/whale_journey`) was boosted about +11 dB in the file (now a .wav; original in `Tools/originals/whale_journey_original.mp3`).
+- Revision (user: voice jarring; impact frames where ATONE was typed; calls in the dark): `Voice/oceanus_0..2.wav` are now 0.13 s soft low-passed murmurs cut around 2.46-2.70 s of the same call, style 23 chars/s, volume 0.6. The finale's impact is three frames (black/white inverted, growing, burst lines) at `OceanusPhase1.LastWordSpot`; in the dark `SFX/oceanus_dark_call.wav` (Creature_Big_Vocalization_08, whole) and `SFX/dark_whale_high.wav` (user's `Downloads/whale_high.mp3`, +8 dB) play together; `darkSeconds` 3.4.
+- Oceanus fight HUD: the controls hint moved to the top right (it ran over her bar), and the bar's tab reads just OCEANUS (no phase count). Oceanus's voice is now cut set B (1.70-1.94 s of the same call), the user's pick.
+
+## Round: 2026-12-02 finale polish and F to untangle (compile-checked only)
+- The turtle is on screen as the finale scene appears (starts at (-3.4,-1.7), paddles in).
+- Loose trash now starts inside the top bundle, between its layers: the sheets' sorting orders are spaced (g*10), pieces sit at 5 / 15; canister group moved to 38-41, covering hair 47, effects 44-65 (the turtle is 55).
+- Impact on ATONE: the typed keys jump out on a pale flash (`impactSeconds` 0.22), the screen goes the game's deep blue (`OceanusFinale.Dark`, also the darkness and the scene fade-in, no longer black), keys turn teal and glow and hang for `impactHold` 0.9 s, then sink away. Replaces the three black/white cuts.
+- Untangling starts with F (was E; Enter still works): hint, key prompt, how-to card. `CatalogUI.ClaimF` keeps a catalogue note's "F to read" from opening while the prompt or typing is up.
+
+## Round: 2026-12-02 tuna swim and the finale spirit (compile-checked only)
+- The boss-fight tuna has five swim frames (`Resources/Oceanus/tuna_0..4.png`, rebuilt from `Assets/npcfish2.png` on its pixel grid by `Tools/tuna_frames.py`; the tail half beats up and down). The art now faces right like the lionfish (it was swimming backwards), the fish tilts along its path (`OceanusHazards.Point`), and its hit line follows the tilt. The old single frame is in `Tools/originals/tuna_0_original.png`.
+- The spirit in the finale's last scene is drawn bigger with a solid ball and a one-pixel ink-blue line (`Spirit.Define` / `DefinedSprite`), so the face reads over her bright picture; glow and sparks unchanged. Other scenes' spirit unchanged.
+
+## Round: 2026-12-02 canister miss, red canister, falling trash (compile-checked only)
+- A missed quick time event deals no damage: `GameOverMenu.OpenNow` opens the game over at once. With karma at the good ending's level, the first miss of a story says "You worked so hard for this." (`[boss.canister.worked]` in Tips.txt; reset by `Karma.ResetRun`), then the usual canister tip.
+- Canister: red outline and glow (`UIKit.Danger`); three plain rings light widest first, then it thumps, repeating; faint ticks, dashes and diamond sit inside the haze. The closing countdown ring is gone (the timer bar remains). Cause of the old "sometimes" glow was not confirmed: rings and haze shared sorting order 38; they now have fixed orders (textures 35, rings 36, haze 37).
+- Falling trash is whole pieces only: meshes that ripple and swing as they sink, with a grime puff, flecks and bubbles. The finale also switches on the screen water distortion (the Oceanus scene did not have it; strength 0.0014, obeys the water effects toggle).
+- The turtle now enters high up by her hair.
+
+## Round: 2026-12-02 impact frames, light shafts, spirit face (compile-checked only)
+- ATONE impact is three two-colour frames (deep blue, white, deep blue), `impactSeconds` 0.13 each, the word the same size and place in all three, a new burst of speed lines on each, clear of the word; the last holds `impactHold` 0.55 s. No glow in the impact (replaces the teal glowing keys).
+- The finale's light shafts are a shader (`Resources/Shaders/OceanusFinaleRays.shader`): soft, streaked, dithered on the picture's pixel grid, much fainter. Replaces five flat tilted rectangles. Not yet seen in Unity.
+- Finale spirit: user still saw a blob. `Spirit.Define("overlay")` now puts the face on the top layer so its own glow cannot cover it (suspected, not confirmed, cause); bigger (2 to 1.5).
+- QTE label reads DASH.
+
+## Round: 2026-12-02 round particles (compile-checked only)
+- The rising specks in the cutscenes are round (`Spirit.DotSprite`) instead of squares: the Oceanus stage's motes, the dive's snow, the whale scene's drift, and the finale's bursts, flecks and spirit sparks. The user loves the new light streaks.
+
+## Round: 2026-12-02 one consistent spirit (compile-checked only)
+- The spirit is the same everywhere: the soft ball (face after he wakes), no outline or daylight rim, and a faint four-pointed star glow (`Spirit.StarSprite`, also in the reef's net finale). The turtle's own round glow is unchanged.
+- The blob's cause: glow and face on one sorting layer, where the glow came out on top. `Spirit.Build` now always puts them on neighbouring layers. (Replaces `Define` and the outlined ball.)
+- The whale scene has the finale's streaked light shafts (`OceanusFinale.LightShafts`) in place of DepthFX god rays. Square specks in the bird's farewell dive are round too.
+
+## Spirit twinkles, start spot, bubble dots (2026-12-02)
+- Spirit: round smooth glow again, plus faint animated pixel "+" twinkles (Spirit.PlusSprites, also on the NetFinale UI spirit).
+- Spirit.cs uses a separate material for glow / ball / twinkles. One shared material let them be drawn with each
+  other's texture: the earlier "blob" and the twinkles showing as tiny faces (inferred from screenshots).
+- Whale start spot is WhaleHandoff.SpiritRest (more right, lower, bubble stays in frame); used by ending and talk.
+- SpiritSpeech draws the three dots as squares centred in the bubble.
+- Follow-up: the spirit has BOTH the round halo and the big faint four-pointed star (Spirit.StarSprite), with only a few
+  small "+" twinkles. The dive music now holds until 94% of the dive (was 74%) before Oceanus's talk track takes over.
+
+## Whale talk travel, exit and dive look (2026-12-02)
+- The spirit stays at WhaleHandoff.SpiritRest for the whole talk (no more floating to face the whale).
+- Whale scene reads as travelling: whale heaves/pitches, specks stream back (near ones fast, drawn out), light
+  shafts slide past (_Shift on OceanusFinaleRays), all surging while the "ground" shakes.
+- Exit: spirit curves round the nose to the right and down, then the whale lifts away. SpiritHandoff.At carries its
+  screen spot into the dive, where the turtle starts there (not at the top).
+- Dive: light shafts + caustics like the whale scene (fade out by 85% down); rock walls fade in over ~3 s.
+- The big star breathes, rocks and glints (Spirit.StarPose). Karma popup: small, right, above the choices.
+
+## Water texture, credits music, one skip button (2026-12-02)
+- Caustics shader (all scenes, Reef included): bent by noise and patchy so its 2.9-unit repeat no longer shows;
+  _Drift slides it (back past the whale, up past the dive). Shafts: _Vary=1 in whale and dive (finale unchanged).
+- Credits music: Resources/Music/credits.wav = first 180 s of the user's "12 Hours of Stunning Aquarium Relax
+  Music" download (third-party video audio: licence not checked; the user said "for now").
+- Assets/SkipButton.cs is the only skip control (intro, title card, bird farewell, credits). Click only.
+
+## Spirit scale and the YOU ball (2026-12-02)
+- Spirit.OnWhale = 0.6: the spirit beside the whale (bird ending, journey, talk). The dive starts at the same screen
+  size and swells to 2 (ball as tall as the turtle, same as the finale's turtle-to-spirit) before it turns.
+- DialogueUI: the spirit's face ball hangs under the "YOU" plate (whale and Oceanus talks); MC's text wraps short of it.
+- The YOU-plate ball is Spirit.PortraitSprite: solid, blue ink ring, no glow (the only place drawn that way).
+- Latest: the exit path goes round the nose, down, and ENDS AT THE MIDDLE; the dive starts there. The spirit no longer swells in the dive: it turns into the turtle at its small size (the finale's turtle-to-spirit is still size 2 -> 1.5).
+- Finale turtle-to-spirit is now small too (Spirit.OnWhale * WorldScale, same as the dive; no size change as the camera closes).
+- Gotcha (seen twice: spirit blob, finale canister rings missing): never share one runtime Sprites/Default material across SpriteRenderers with different textures; they get drawn with one another's. Give each texture its own material (OceanusFinale.Own, Spirit.Unlit(part)). Cause inferred from screenshots.
+
+## Black screen where Oceanus should appear (2026-12-02)
+- Cause (worked out from the code and the screenshot colour, not reproduced in Unity): OceanusFinaleRays divides by
+  _Intensity; the dive fades it to exactly 0 from 85% down, so 0/0 (NaN) was added over the whole screen. The world
+  went black and ShadowTint showed that black as navy (19,14,54). The shader now returns early at zero intensity.
+- Remember: a flat (19,14,54) screen means the picture underneath is pure black.
+
+## Credits controls and thank-you page (2026-12-02)
+- Click anywhere = next part (opening line, then each fact). No on-screen hint, by the user's request.
+- SKIP >> jumps to the thank-you page; pressed again there, ends the credits. Plain clicks do not close that page.
+- Thank-you page, top to bottom: THANK YOU FOR PLAYING, OCEANUS logo, "What will YOU do?", the user's MC picture
+  (Resources/Credits/mc.bytes) framed in ink. Holds 7 s.
+- bird_oil_1 (low res, bloody) is out of the Oil spillage card; its file is still in Resources/Credits, unused.
+
+## Credits click fix and finale eye close-up (2026-12-02)
+- Click did nothing from the dev menu's credits: they run at timeScale 0 and the click check required it above 0.
+  The check is gone (the pause menu is blocked during credits anyway).
+- Finale close-up: spirit now at eye + (-1.2, -0.35) (was -0.75); camera at eye + (-0.35, 0) for both pushes in.
+
+## Finale: trash, rings, spirit flash, dash close-up (2026-12-02)
+- Trash shaken from her hair is see-through (OceanusFinale.LooseSolid = 0.55).
+- Canister rings closer: RingAcross 3.95/3.5/3.05 (was 4.8/3.8/2.9), tick ring x3.1, dashes x2.4.
+- Spirit poses itself in LateUpdate: from Update, one made by a coroutine drew for a frame at full size and brightness.
+- Dash close-up: the camera was already against the art's right edge, so BodyBeyondTheEdge carries her side 40
+  picture px further (last 10 columns turned back and forth, lower half only) and the view may lean 28 px past it
+  until the canister bursts. A stopgap: wider art from the user would replace it.
+
+## Options in main menu, Oceanus CLEARED, ending flow (2026-12-02)
+- Options didn't show in the main menu: the scene's panelRoot is the whole (inactive) Options Canvas, so the rebuilt
+  panel was made inside a canvas that stayed off. OptionsMenu now switches that canvas (shell) with the panel.
+- StoryEndings marks Oceanus completed (stage select: CLEARED). A clear from before this does not count. Oceanus is
+  kept out of Endless (it has none).
+- Credits: the thank-you page takes a click too (after 0.4 s), holds 4 s at most, then a bubble wipe to the main
+  menu. The TO BE CONTINUED card after the story ending is gone (BirdStage keeps its unreachable fallback one).
+
+## Finale: her eyes stay unseen until the spirit goes up (2026-12-02)
+- After the strike's close-up, the pull-back and the turtle-to-spirit shots keep the QTE's framing (low and right,
+  zoom 0.66 to 0.61), so her eyes are above the top edge. They come into view as the camera follows the spirit up.
+- TurtleController.holdFacing keeps the turtle facing her while it drifts back; the drift target is lower (4.4, -0.4).
+- Compile-checked only.
+
+## Talk/finale music swapped for the trimmed Epic.mov (2026-12-02)
+- Resources/Music/oceanus_talk.mp3 -> oceanus_talk.wav (same GUID), made from ~/Downloads/Epic.mov. Epic.mov is the
+  first 53 s of the old track at about half level, so it was doubled back (peak 0.975).
+- AudioLoops.txt: first play from 7 s; the last 3 s fade out as the next round comes in from 4 s (even curve).
+- No code changed. Not listened to in Unity.
+
+## Good ending film (2026-12-02)
+- Story/GoodEnding.cs plays StreamingAssets/Video/good_ending.mp4 (from the user's "1114(3).mp4", HEVC re-encoded to
+  H.264 1280x720, about 14 MB, 34 s). StoryEndings uses it for the good ending; the other ending is still the card,
+  which is also the fallback if the film fails. Then Credits.
+- OCEANUS (Credits.Logo) is dragged in from the left from 16 s in step with the barrel (keys in GoodEnding.Drag) and
+  rests centred at 18:24 = 18.8 s (read as editor timecode, 30 fps). Then a click fades picture and sound to black
+  (1.8 s); with no click the film plays out and then fades. No SKIP button, no hint text.
+- If the film is replaced, re-read the barrel's moves (Drag) from it.
+- Test: Oceanus > Play > The Good Ending (film + credits); saves nothing.
+- Compile-checked only; not played in Unity.
+
+## END. on the good ending; ATONE impact made continuous (2026-12-02)
+- GoodEnding: "END." (logo style, size 110) fades in under OCEANUS once it is centred (18.8 s, over 1.2 s).
+- ATONE impact (OceanusFinale.Transition) was three hard-cut still frames; the user found it choppy and sudden. Now one
+  move: 0.3 s gather (keys start as typed, deep blue closes over, lines draw in), a flash that swells and decays while
+  the word springs to size, three line drawings streaming outward and slowing, then 0.9 s sink. Timings: impactGather /
+  impactSeconds / impactHold / impactSink. Lines are made at fight start (WarmImpact), so no stutter at the blow.
+- Compile-checked only. Replaces the "three two-colour frames" notes above.
+- The good ending also fades in the gallery's ">" (PressStart2P, light blue, ink line) bottom right once END. is in
+  (20 to 21.2 s). A click anywhere works from 18.8 s, as before.
+
+## Finale: the camera follows him (2026-12-02)
+- With the fixed targets above the turtle / spirit drifted off centre, and left the top of the frame as it rose to her
+  eye (the camera started from a focus past the picture's edge, so it lagged). `OceanusFinale.FollowView` now keeps the
+  camera on it from the pull-back to her eye; the turtle rests at `RestSpot` (4.4, -2.5) instead of (4.4, -0.4), so the
+  framing and the hidden eyes are the same as before with it in the middle. Compile-checked only.
+
+## Last round of fixes (2026-12-02)
+
+- Catalog cards no longer repeat: a lesson card calls `CatalogUI.Covered(id)` (no "added" banner for the same thing), a banner already seen does not come back after a card closes, and the chase food/trash cards are remembered (`chase.food`, `chase.trash`) so dying mid-tutorial does not replay them.
+- Quieter: `chase_theme` gain 0.38 in AudioLoops.txt; `AudioManager.MenuBlip` / `UiBlip` turn down the retro hover and click sounds (sliders untouched).
+- Tutorial cards: the turtle "THE DIVE" card is gone (the "HOLD S TO DIVE" hint stays); the whale and Oceanus cards use the lesson-card format (`StoryCard.Build`), shorter words.
+- The talk before the fight now plays `Resources/Music/oceanus_meet.wav` (the user's ESM Deep Pulsating loop with Ancient Temple under it); the finale keeps `oceanus_talk`. The dive's pitch/muffle effect is no longer applied to her talk music.
+- Bird ending to whale scene: fades to black and up again (no longer a held screenshot; the two whales did not match).
+- ATONE impact: `OceanusPhase1.LastWordSpot` is a part of the screen and the impact is anchored there; near a side edge it grows less instead of sliding inward.
+- Either ending unlocks every story stage (`Progress.IsCompleted`, also for older saves) and the story's Catalog pages (bird, oil, whale, deepsea). Oceanus has no Endless: its box there says STORY ONLY.
+
+## Oceanus fight look and good-ending polish (2026-12-02)
+
+- The finale's two drawn frames of Oceanus cut from one to the other every second (the cross-fade showed her doubled).
+- Typing game colours are `OceanusPhase1.KeyIdle/KeyDone/KeyNext/KeyRed` (her blues, soul orange for the next key, HP red for mistakes and the thinner timer); the ATONE impact starts from the same keys.
+- Boss bar: no starfish, rests 104 canvas units above the bottom.
+- A wider fight view with a code-drawn torso was tried and dropped at the user's request.
+- ATONE speed lines are finer (90 bins) and faster.
+- `good_ending.mp4` sound is about 4 dB louder (picture untouched); the original is `Exports/good_ending_original_volume.mp4`. Its ">" rocks, and grows and turns gold under the pointer.
+
+## Opening cutscene (2026-12-02)
+
+- Bars no longer close and reopen between clips; years-later card after clip 1; clip 2 to 3 is a straight cut; clip 3 plays through with the water spirit's line over it, then a bubble wipe (the user wants its animation and sound, not a held first frame). Her line needs no click: it types, stays `spiritHoldSeconds` (2.5) and goes on by itself. The intro's bars are on their own canvas (order 310) so they cover the foot of her box (`DialogueUI.SetBottom(70)`).
+- The user is still deciding how 2 to 3 should go. Compile-checked only.
+
+## In-game dev tools (2026-12-03)
+
+- `Assets/DevMenu.cs`: type `csc194` (the course code, the user's choice) anywhere in the game, keys within 3 s of each other; easiest on the main menu (C opens the catalog in the Reef, 1 answers a dialogue choice); Esc or CLOSE shuts it. Works in the web build, for testing and the showcase.
+- Play jumps (menu, intro, stages, finale, last ATONE, good ending, credits), the six Test Shortcuts, and Save Data (resets, karma, show). While open the game is frozen and gets no keys or clicks.
+- Switches go through `DevFlags`: EditorPrefs in the editor (shared with the Oceanus menu), memory only in builds, so reloading the page clears them. A new dev switch should use it.
+- Compile-checked only (editor and web defines).

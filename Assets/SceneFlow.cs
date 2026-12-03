@@ -29,8 +29,8 @@ public static class SceneFlow
     public const string Oceanus = "Oceanus";   // stage 4: the goddess, then the endings
 
     const string IntroSeenKey = "Oceanus.IntroSeen";
-    public const string DevSkipIntroKey = "Oceanus.Dev.SkipIntro";                  // EditorPrefs, editor only
-    public const string DevSkipChaseTutorialKey = "Oceanus.Dev.SkipChaseTutorial";  // EditorPrefs, editor only
+    public const string DevSkipIntroKey = "Oceanus.Dev.SkipIntro";                  // dev switch (DevFlags)
+    public const string DevSkipChaseTutorialKey = "Oceanus.Dev.SkipChaseTutorial";  // dev switch (DevFlags)
 
     // Where the game starts after the intro: the shark chase (the Reef if the chase scene is missing).
     // (The old "Skip Shark Chase" switch is gone: use Oceanus > Play > Coral Reef, or the stage select.)
@@ -61,25 +61,28 @@ public static class SceneFlow
 
     // Set by the chase ending; the Reef reads it to play the OCEANUS title card once.
     public static bool TitleCardPending;
-    public const string DevForceTitleCardKey = "Oceanus.Dev.ForceTitleCard";   // EditorPrefs, editor only
+    public const string DevForceTitleCardKey = "Oceanus.Dev.ForceTitleCard";   // dev switch (DevFlags)
     public static bool DevForceTitleCard => EditorPref(DevForceTitleCardKey);
     // Bird stage (Overfishing) testing, editor only.
     public const string DevQuickNetKey = "Oceanus.Dev.QuickNet";
     public const string DevBirdNearEndKey = "Oceanus.Dev.BirdNearEnd";
-    public const string DevBirdDieKey = "Oceanus.Dev.BirdDies";
-    public static bool DevBirdDies => EditorPref(DevBirdDieKey);       // the bird stage ends with the bird dying, to test the whale cutscene
+    // Oceanus > Play > The Credits: one-shot, the next story bird stage plays the credits at once (dev).
+    public const string DevCreditsKey = "Oceanus.Dev.Credits";
+    public static bool TakeDevCredits() => DevFlags.Take(DevCreditsKey);
+    // Oceanus > Play > The Good Ending: one-shot, like The Credits but with the good ending's film first (dev).
+    public const string DevGoodEndingKey = "Oceanus.Dev.GoodEnding";
+    public static bool TakeDevGoodEnding() => DevFlags.Take(DevGoodEndingKey);
+    // Oceanus > Play > The Finale: one-shot, the Oceanus scene goes straight to the culmination (dev).
+    public const string DevFinaleKey = "Oceanus.Dev.Finale";
+    public static bool TakeDevFinale() => DevFlags.Take(DevFinaleKey);
+    // Oceanus > Play > The Last ATONE: one-shot, the fight opens with one piece of trash left, next to the turtle.
+    public const string DevLastKnotKey = "Oceanus.Dev.LastKnot";
+    public static bool TakeDevLastKnot() => DevFlags.Take(DevLastKnotKey);
     public static bool DevQuickNet => EditorPref(DevQuickNetKey);
     public static bool DevBirdNearEnd => EditorPref(DevBirdNearEndKey);
     public static bool DevSkipChaseTutorial => EditorPref(DevSkipChaseTutorialKey);
 
-    static bool EditorPref(string key)
-    {
-#if UNITY_EDITOR
-        return UnityEditor.EditorPrefs.GetBool(key, false);
-#else
-        return false;
-#endif
-    }
+    static bool EditorPref(string key) => DevFlags.Get(key);   // (the editor menu, or the in-game dev tools)
 
     public static bool IntroSeen => PlayerPrefs.GetInt(IntroSeenKey, 0) == 1;
 
@@ -95,18 +98,8 @@ public static class SceneFlow
         PlayerPrefs.Save();
     }
 
-    // Editor-only testing switch. Always false in a built game.
-    public static bool DevSkipIntro
-    {
-        get
-        {
-#if UNITY_EDITOR
-            return UnityEditor.EditorPrefs.GetBool(DevSkipIntroKey, false);
-#else
-            return false;
-#endif
-        }
-    }
+    // Testing switch. Off in a built game unless the dev tools turn it on.
+    public static bool DevSkipIntro => DevFlags.Get(DevSkipIntroKey);
 
     // "Start game": always plays the intro, every time. (The editor-only dev toggle
     // Oceanus > Test Shortcuts > Skip Intro Cutscene can still bypass it while testing.)
@@ -125,7 +118,7 @@ public static class SceneFlow
     {
         if (stage == Chase) { StartGame(); return; }
         ClearEndless();
-        Karma.ResetRun();
+        // (karma is not wiped: stages played before keep theirs until a new survived play overwrites it)
         if (stage == Game) TitleCardPending = true;   // the Reef opens with its OCEANUS title card, like after the chase
         Load(stage);
     }
@@ -145,6 +138,9 @@ public static class SceneFlow
         SceneManager.sceneLoaded -= SaveStage;
         SceneManager.sceneLoaded += SaveStage;
     }
+
+    // The dev tools jumping to a screen: that load doesn't move CONTINUE.
+    public static void SkipNextStageSave() => startScenePassed = false;
 
     static void SaveStage(Scene scene, LoadSceneMode mode)
     {

@@ -101,6 +101,9 @@ public class DepthFX : MonoBehaviour
     [Range(0f, 3f)] public float raysFloorGlow = 1.4f;
     [Tooltip("Tint of the shafts. Never pure white: the light has travelled through water.")]
     public Color raysColor = new Color(0.42f, 0.74f, 0.98f, 1f);
+    [Tooltip("Sorting layer for the god rays. Empty = the front layer (over everything). The canister menu puts them behind the can.")]
+    public string raysSortingLayer = "";
+    public int raysOrder = 20;
     [Tooltip("How much the god rays fade as the camera goes deeper (0 = never).")]
     [Range(0f, 1f)] public float raysDepthFade = 0.85f;
     [Tooltip("Rays spread out from one light above the screen (dramatic) instead of falling in parallel.")]
@@ -121,6 +124,10 @@ public class DepthFX : MonoBehaviour
     public int shadowMaskHeight = 180;
     [Tooltip("GameObjects whose colliders block the light (the Reef's terrain is 'Rock Collider').")]
     public string[] occluderColliders = { "Rock Collider" };
+    [Tooltip("Sprites (by object name) that block the light by their painted shape. When any is found the glow and shadows follow the art " +
+             "exactly, and the collider shapes above are not used (they never matched the painted rock).")]
+    public string[] occluderSprites = { "ReefMaze_Rock_0_0", "ReefMaze_Rock_1_0", "ReefMaze_Rock_2_0", "ReefMaze_Rock_L_0" };
+    readonly List<Renderer> mySpriteOccluders = new List<Renderer>();
     [Tooltip("Underwater fog on the surface plane: the further away (and the deeper you are), the more it fades. 0 = none.")]
     [Range(0f, 1f)] public float planeWaterFog = 0f;
     [Tooltip("Build the surface from LAYERS (slices of the ocean art at their own pixel size, like a classic pixel-art\n" +
@@ -169,6 +176,7 @@ public class DepthFX : MonoBehaviour
     [Tooltip("How high the fish light sits over the sprite. Lower = more raking, more visible shape.")]
     [Range(0.1f, 3f)] public float fishLightHeight = 0.5f;
     public string frontSortingLayer = "overlay";
+    [System.NonSerialized] public Vector2 causticsDrift;      // set by a scene whose water goes by (the whale's)
 
     // ------------------------------------------------------------------ runtime
     Camera cam;
@@ -215,6 +223,8 @@ public class DepthFX : MonoBehaviour
         layers.Clear();
         foreach (Mesh m in occluderMeshes) if (m != null) Destroy(m);
         occluderMeshes.Clear();
+        foreach (Renderer r in mySpriteOccluders) RemoveOccluder(r);
+        mySpriteOccluders.Clear();
         if (shadowRT != null) { shadowRT.Release(); shadowRT = null; }
         occCmd?.Release(); occCmd = null;
     }
@@ -292,13 +302,21 @@ public class DepthFX : MonoBehaviour
             raysMat = new Material(raysShader);
             raysMat.SetFloat("_Intensity", raysIntensity);
             raysMat.SetColor("_Color", raysColor);
-            raysQuad = MakeQuad("God Rays", raysMat, frontSortingLayer, 20);
+            raysQuad = MakeQuad("God Rays", raysMat, string.IsNullOrEmpty(raysSortingLayer) ? frontSortingLayer : raysSortingLayer, raysOrder);
             if (rayShadows)
             {
                 if (occluderShader == null) occluderShader = Shader.Find("Oceanus/DepthFX/Occluder");
                 if (occluderShader != null) occMat = new Material(occluderShader);
                 occCmd = new CommandBuffer { name = "DepthFX ray shadows" };
-                foreach (string n in occluderColliders)
+                foreach (string n in occluderSprites)
+                {
+                    GameObject go = string.IsNullOrEmpty(n) ? null : GameObject.Find(n);
+                    SpriteRenderer sr = go != null ? go.GetComponent<SpriteRenderer>() : null;
+                    if (sr == null || sr.sprite == null) continue;
+                    mySpriteOccluders.Add(sr);
+                    AddOccluder(sr);
+                }
+                foreach (string n in mySpriteOccluders.Count > 0 ? new string[0] : occluderColliders)
                 {
                     GameObject go = string.IsNullOrEmpty(n) ? null : GameObject.Find(n);
                     if (go == null) continue;
@@ -516,6 +534,7 @@ public class DepthFX : MonoBehaviour
         }
         if (causticsQuad != null)
         {
+            causticsMat.SetVector("_Drift", causticsDrift);
             causticsQuad.position = new Vector3(cp.x, cp.y, 0f); causticsQuad.localScale = new Vector3(w * 1.05f, h * 1.05f, 1f);
             if (raysQuad == null && planeQuad == null) UpdateWaveTexture(cp.x - w * 1.5f, w * 3f);   // else done below
         }

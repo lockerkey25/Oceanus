@@ -3,13 +3,13 @@ using UnityEngine.UI;
 
 // Oceanus's bar, top centre: how much trash is still caught in her hair. A sister of the player's tide
 // gauge (TideGauge): a long, slim glass tube with a blue outline, here full of blue water, with no
-// portrait and a starfish at each end. It empties like any health bar, towards the left.
+// portrait. It empties like any health bar, towards the left.
 //   - It drops in and fills from the left when the fight starts.
-//   - The water's surface ripples, bubbles drift along, and a slow pulse runs to the right-hand starfish.
+//   - The water's surface ripples, bubbles drift along, and a slow pulse runs along it to the right.
 //   - A piece freed: the bar jolts and flashes, drops fly off the surface and a pale wash drains after
 //     the water. Near the end the pulse quickens.
-//   - The tab under it carries her name and which phase this is (the glass stays clear, so the last
-//     drop can be seen).
+//   - The tab under it carries her name, and which phase this is if there is more than one (the glass
+//     stays clear, so the last drop can be seen).
 // Drawn pixel by pixel. Enabled = false shows the old "KNOTS 3/12" count instead.
 public class BossBar : MonoBehaviour
 {
@@ -50,17 +50,20 @@ public class BossBar : MonoBehaviour
     static readonly Color32 Deeper = new Color32(24, 28, 92, 255);
     static readonly Color Top = new Color(0.62f, 0.92f, 1f), Bottom = new Color(0.14f, 0.34f, 0.92f);
 
+    // Where it rests: its middle, from the screen's edge. At the bottom it stands well clear of the floor.
+    static float Rest(bool atBottom) => atBottom ? 104f + H * Scale * 0.5f : -(8f + H * Scale * 0.5f);
+
     public static BossBar Create(Transform canvas, System.Func<float> amount, string name, int phase, int phases, bool atBottom = false)
     {
         RectTransform r = UIKit.Rect("Boss Bar", canvas);
         r.anchorMin = r.anchorMax = new Vector2(0.5f, atBottom ? 0f : 1f);
         r.pivot = new Vector2(0.5f, 0.5f);
         r.sizeDelta = new Vector2(W * Scale, H * Scale);
-        r.anchoredPosition = new Vector2(0f, atBottom ? 8f + H * Scale * 0.5f : -(8f + H * Scale * 0.5f));
+        r.anchoredPosition = new Vector2(0f, Rest(atBottom));
         BossBar bar = r.gameObject.AddComponent<BossBar>();
         bar.atBottom = atBottom;
         bar.amount = amount;
-        bar.Build(name + " - PHASE " + phase + " / " + phases);
+        bar.Build(phases > 1 ? name + " - PHASE " + phase + " / " + phases : name);
         return bar;
     }
 
@@ -90,7 +93,7 @@ public class BossBar : MonoBehaviour
         view = Layer("Tube", texture);
         Fill(view.rectTransform, Vector2.zero);
 
-        Image face = UIKit.Box("Phase", transform, new Vector2(440f, 34f), Vector2.zero, UIKit.Navy, 4f, out Image border);
+        Image face = UIKit.Box("Phase", transform, new Vector2(tabWords.Length > 12 ? 440f : 220f, 34f), Vector2.zero, UIKit.Navy, 4f, out Image border);
         tab = border.rectTransform;
         tab.anchorMin = tab.anchorMax = new Vector2(0.5f, atBottom ? 1f : 0f);       // hangs below a top bar, stands on a bottom one
         tab.pivot = new Vector2(0.5f, atBottom ? 0f : 1f);
@@ -173,7 +176,7 @@ public class BossBar : MonoBehaviour
         // Drops in with a little overshoot; jolts when hit.
         float back = drop - 1f;
         float landed = 1f + back * back * (2.7f * back + 1.7f);
-        float rest = atBottom ? 8f + H * Scale * 0.5f : -(8f + H * Scale * 0.5f);
+        float rest = Rest(atBottom);
         body.anchoredPosition = new Vector2(Mathf.Sin(now * 57f) * 14f * hurt * hurt, Mathf.LerpUnclamped(atBottom ? -100f : 100f, rest, landed));
         float throb = Mathf.Exp(-sinceBeat * 8f) * (low ? 0.035f : 0.015f);
         body.localScale = new Vector3(1f + throb * 0.5f + 0.04f * hurt * hurt, 1f + throb * 2f + 0.3f * hurt * hurt, 1f);
@@ -230,20 +233,6 @@ public class BossBar : MonoBehaviour
         px[i] = mixed;
     }
 
-    static readonly string[] Starfish =
-    {
-        "....##....",
-        "....#o#...",
-        "...#oo#...",
-        "####oo####",
-        "#ooooooyo#",
-        ".#ooyyoo#.",
-        "..#oooo#..",
-        ".#oo##oo#.",
-        ".#o#..#o#.",
-        ".##....##.",
-    };
-
     void Draw(float now, bool low)
     {
         System.Array.Clear(px, 0, px.Length);
@@ -290,22 +279,5 @@ public class BossBar : MonoBehaviour
         // Light on the glass.
         for (int x = (int)(X0 + R); x < (int)(X1 - R); x++)
             Blend(x, (int)(Cy - R + 2.6f + Mathf.Sin(x * 0.16f + now * 1.4f) * 1.1f), new Color(1f, 1f, 1f, 0.32f));      // a wavy line of light, not dashes
-
-        // A starfish holding each end; the right-hand one is bumped as the pulse arrives.
-        float bob = Mathf.Sin(now * 1.7f) * 0.6f;
-        float bump = shown > 0.02f ? Mathf.Clamp01(1f - Mathf.Abs(surge - 1.08f) / 0.2f) : 0f;
-        for (int side = 0; side < 2; side++)
-        {
-            float push = side == 1 ? bump : 0f;
-            int sx = 3 - Mathf.RoundToInt(push * 1.5f), sy = (int)Cy - 5 + Mathf.RoundToInt(bob - push * 2f);
-            for (int y = 0; y < Starfish.Length; y++)
-                for (int x = 0; x < Starfish[y].Length; x++)
-                {
-                    char c = Starfish[y][x];
-                    if (c == '.') continue;
-                    Color32 colour = c == '#' ? Ink : c == 'o' ? new Color32(255, 158, 92, 255) : new Color32(255, 214, 140, 255);
-                    Set(side == 0 ? sx + x : W - 1 - (sx + x), sy + y, colour);
-                }
-        }
     }
 }

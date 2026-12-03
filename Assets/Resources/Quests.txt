@@ -5,7 +5,7 @@
 #   read:brain     open that kind's card (staghorn, red, pillar, tube, brain, seafan)
 #   hide           swim into a hiding coral
 #   reach:x,y      swim to that spot on the map
-read:any    | Read a coral (F)
+read:any    | Coral
 hide        | Hide in a coral
 read:pillar | Find a pillar coral
 read:tube   | Find a tube sponge

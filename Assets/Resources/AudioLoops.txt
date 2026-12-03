@@ -12,7 +12,7 @@
 
 # Main menu, shark chase, bird stage (the last two ended in 8 seconds of silence).
 menu_theme          47.50    201.10    0.20   gain=1
-chase_theme         11.00    102.110181 0.25  gain=0.58
+chase_theme         11.00    102.110181 0.25  gain=0.38
 bird_theme          18.00    123.36585  1.00  gain=1
 
 # Whale and dive (placeholders). Loop points found where the track repeats itself.
@@ -24,8 +24,12 @@ dive_theme           3.00     91.036259 0.25  gain=1
 # The underwater ambience on the music channel (it ended in 2 seconds of silence).
 underwater_background_ambience  1.50  46.80  1.50  even  gain=1
 
-# The talk with Oceanus (placeholder). It creeps in from silence, so it begins 7 seconds in.
-oceanus_talk         7.00    313.00    2.50  even  from=7  gain=1
+# The talk with Oceanus is oceanus_meet.wav: two loops from "ESM - Ocean Game" (Deep_Pulsating_C# in front,
+# Ancient_Temple_G#m 9 dB under it) mixed into one seamless 69 s round, so it needs no line here.
+
+# The finale (the user's 53 s trim, Epic.mov, at the full track's loudness). The last
+# 3 seconds fade out under the next round coming in. It creeps in from silence, so it begins 7 seconds in.
+oceanus_talk         7.00     53.14  3.00  even  from=7  gain=1
 
 # Oceanus's fight (her OST, a 15 minute video's audio cut to its first 109 s). It starts at full strength; it repeats
 # every 99.995 s from 5 s on, so it goes round from 6 s in.

@@ -83,6 +83,48 @@ public class GameOverMenu : MonoBehaviour
     {
         if (health == null) health = FindAnyObjectByType<FishHealth>();
         if (menuRoot != null) menuRoot.SetActive(false);
+        ApplyDeathLayout();
+    }
+
+    // GAME OVER on the left; on the right the main character lying dead, the options under him and the tip under
+    // those (the tip and the letterbox bars no longer crowd the buttons).
+    bool laidOut;
+    Vector2? tipAt;
+    void ApplyDeathLayout()
+    {
+        if (laidOut || menuRoot == null) return;
+        laidOut = true;
+        if (SceneManager.GetActiveScene().name == SceneFlow.Oceanus) return;     // the Oceanus fight keeps the original centred screen, no sprite
+        RectTransform root = menuRoot.transform as RectTransform;
+        if (root == null) return;
+        Sprite pic = Resources.Load<Sprite>("UI/death_mc");
+        const float LeftX = -430f, RightX = 440f;
+        const float TitleY = 20f, PictureY = 175f, OptionsTop = -75f, TipY = -310f;
+
+        RectTransform title = root.Find("Title") as RectTransform;
+        if (title != null)
+        {
+            Image ti = title.GetComponent<Image>();
+            if (ti != null && ti.sprite != null)
+            {
+                float w = 560f / 0.81f;
+                title.sizeDelta = new Vector2(w, w * ti.sprite.rect.height / ti.sprite.rect.width);
+            }
+            title.anchorMin = title.anchorMax = title.pivot = new Vector2(0.5f, 0.5f);
+            title.anchoredPosition = pic == null ? new Vector2(0f, 150f) : new Vector2(LeftX, TitleY);
+        }
+        if (pic == null) return;
+        Image pi = UIKit.Image("Death MC", root, Color.white);
+        pi.sprite = pic; pi.preserveAspect = true;
+        UIKit.Center(pi.rectTransform, new Vector2(620f, 364f), new Vector2(RightX, PictureY));
+        if (options != null && options.Length > 0)
+        {
+            float top = float.MinValue;
+            foreach (RectTransform o in options) if (o != null) top = Mathf.Max(top, o.anchoredPosition.y);
+            foreach (RectTransform o in options)
+                if (o != null) o.anchoredPosition = new Vector2(RightX, o.anchoredPosition.y - top + OptionsTop);
+        }
+        tipAt = new Vector2(RightX, TipY);
     }
 
     void OnEnable()
@@ -116,6 +158,16 @@ public class GameOverMenu : MonoBehaviour
         if (openWhen != null && !openWhen()) return;
         tipCondition = GameTips.Condition(health, lastCause);     // now, while a net or bubble still holds
         StartCoroutine(DeathSequence());
+    }
+
+    // A failure with no body to fall (the canister's quick time event): the menu opens at once, no damage dealt.
+    public void OpenNow(string cause)
+    {
+        if (dying || open) return;
+        dying = true;
+        lastCause = cause;
+        tipCondition = GameTips.Condition(health, cause);
+        Open();
     }
 
     // The fish's own death animation (PlayerMovement: roll belly up, float to the
@@ -152,7 +204,7 @@ public class GameOverMenu : MonoBehaviour
         }
     }
 
-    public static GameOverMenu CreateRuntime(FishHealth fish, string backgroundResource = null)
+    public static GameOverMenu CreateRuntime(FishHealth fish, string backgroundResource = null, bool stillBackdrop = false)
     {
         Color dimColor = new Color(0.01f, 0.05f, 0.14f, 0.72f);
         Color selFill = new Color(0.2f, 0.5f, 0.82f, 1f);
@@ -184,7 +236,7 @@ public class GameOverMenu : MonoBehaviour
             RawImage pic = UIKit.Rect("Background", root).gameObject.AddComponent<RawImage>();
             pic.texture = backdrop[0]; pic.raycastTarget = false;
             UIKit.Stretch(pic.rectTransform);
-            pic.gameObject.AddComponent<FramePlayer>().Init(pic, backdrop, 9f);
+            if (!stillBackdrop) pic.gameObject.AddComponent<FramePlayer>().Init(pic, backdrop, 9f);     // still: her eyes stay closed (the first frame)
             dimColor = new Color(0f, 0.02f, 0.08f, 0.3f);
         }
         UIKit.Stretch(UIKit.Image("Dim", root, dimColor).rectTransform);
@@ -261,7 +313,7 @@ public class GameOverMenu : MonoBehaviour
         }
 
         if (menuRoot != null) menuRoot.SetActive(true);
-        if (menuRoot != null) GameTips.Show(menuRoot.transform, GameTips.Next(tipCondition));
+        if (menuRoot != null) GameTips.Show(menuRoot.transform, GameTips.Next(tipCondition), tipAt);
         if (fade != null) fade.alpha = 0f;
         if (Mouse.current != null) lastMouse = Mouse.current.position.ReadValue();
 

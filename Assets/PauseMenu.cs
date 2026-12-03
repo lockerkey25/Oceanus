@@ -115,56 +115,10 @@ public class PauseMenu : MonoBehaviour
     // The options panel, built here with the same rows as the main menu's, and run by the same script.
     void BuildOptions(RectTransform parent)
     {
-        // Inactive while it is put together: OptionsMenu reads its rows as soon as it wakes.
+        // The options screen builds its own panel (the same one the main menu uses).
         GameObject host = UIKit.Rect("Options Menu", parent).gameObject;
-        host.SetActive(false);
         UIKit.Stretch((RectTransform)host.transform);
-        Image face = UIKit.Box("Panel", host.transform, new Vector2(880f, 610f), Vector2.zero, UIKit.Navy, 8f, out Image border);
-        Text title = UIKit.Text("Title", face.rectTransform, "OPTIONS", 44, Color.white);
-        UIKit.Center(title.rectTransform, new Vector2(780f, 60f), new Vector2(0f, 230f));
-
-        var kinds = new[] { OptionsMenu.RowKind.MusicToggle, OptionsMenu.RowKind.SfxToggle, OptionsMenu.RowKind.MusicVolume,
-                            OptionsMenu.RowKind.SfxVolume, OptionsMenu.RowKind.Back };
-        string[] names = { "MUSIC", "SOUND EFFECTS", "MUSIC VOLUME", "SOUND VOLUME", "BACK" };
-        var list = new OptionsMenu.Row[kinds.Length];
-        for (int i = 0; i < kinds.Length; i++)
-        {
-            bool back = kinds[i] == OptionsMenu.RowKind.Back;
-            bool slider = kinds[i] == OptionsMenu.RowKind.MusicVolume || kinds[i] == OptionsMenu.RowKind.SfxVolume;
-            Image fill = UIKit.Box(names[i], face.rectTransform, new Vector2(back ? 400f : 780f, 70f),
-                                   new Vector2(0f, back ? -220f : 130f - i * 84f), Color.white, 5f, out Image edge);
-            var row = new OptionsMenu.Row { kind = kinds[i], root = edge.rectTransform, fill = fill };
-            Text arrow = UIKit.Text("Arrow", fill.rectTransform, ">", 26, Color.black, TextAnchor.MiddleLeft);
-            UIKit.Stretch(arrow.rectTransform);
-            arrow.rectTransform.offsetMin = new Vector2(18f, 0f);
-            row.arrow = arrow;
-            row.label = UIKit.Text("Label", fill.rectTransform, names[i], 22, Color.black, back ? TextAnchor.MiddleCenter : TextAnchor.MiddleLeft);
-            UIKit.Stretch(row.label.rectTransform);
-            if (!back)
-            {
-                row.label.rectTransform.offsetMin = new Vector2(52f, 0f);
-                row.valueText = UIKit.Text("Value", fill.rectTransform, "", 24, Color.black, TextAnchor.MiddleRight);
-                UIKit.Stretch(row.valueText.rectTransform);
-                row.valueText.rectTransform.offsetMax = new Vector2(-32f, 0f);
-            }
-            if (slider)
-            {
-                Image track = UIKit.Image("Track", fill.rectTransform, new Color(0f, 0f, 0f, 0.28f));
-                UIKit.Center(track.rectTransform, new Vector2(280f, 16f), Vector2.zero);
-                Image level = UIKit.Image("Level", track.rectTransform, UIKit.Navy);
-                UIKit.Stretch(level.rectTransform);
-                Image handle = UIKit.Image("Handle", track.rectTransform, UIKit.Ink);
-                UIKit.Center(handle.rectTransform, new Vector2(16f, 40f), Vector2.zero);
-                row.sliderTrack = track.rectTransform;
-                row.sliderFill = level.rectTransform;
-                row.sliderHandle = handle.rectTransform;
-            }
-            list[i] = row;
-        }
-
         options = host.AddComponent<OptionsMenu>();
-        options.rows = list;
-        options.panelRoot = border.gameObject;
         options.selectedFill = Selected;
         options.Closed += () =>
         {
@@ -172,8 +126,6 @@ public class PauseMenu : MonoBehaviour
             openedAt = Time.unscaledTime;          // the press that closed it doesn't act here too
             Refresh();
         };
-        border.gameObject.SetActive(false);
-        host.SetActive(true);
     }
 
     void Refresh()

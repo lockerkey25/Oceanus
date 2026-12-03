@@ -1,0 +1,4 @@
+# THE WATER SPIRIT, in the opening, over the third clip (the clip waits on its first picture).
+# One "Spirit: text" per line; each line is its own box. Lines starting with # are comments.
+
+Spirit: You wronged her. Now you're going to experience what it's like to be us!

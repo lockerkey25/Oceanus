@@ -31,6 +31,7 @@ public class ItemOutlines : MonoBehaviour
         public SpriteRenderer ownerRenderer;
         public SpriteRenderer[] copies;
         public Color color;
+        public float fade = 1f;      // this item's own share of the opacity (the bird stage's are fainter)
     }
 
     // Eight directions: the four sides and the four corners (corners are shorter so the ring is round).
@@ -59,19 +60,23 @@ public class ItemOutlines : MonoBehaviour
 
     static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
-        if (scene.name != SceneFlow.Game && scene.name != SceneFlow.Chase) return;
+        if (scene.name != SceneFlow.Game && scene.name != SceneFlow.Chase && scene.name != SceneFlow.Bird) return;
         new GameObject("Item Outlines").AddComponent<ItemOutlines>();
     }
 
     // Outline any object that has a SpriteRenderer (used for things that are not tagged pickups).
-    public static void Track(GameObject go, Color color)
+    public static void Track(GameObject go, Color color, float fade = 1f)
     {
         if (instance == null || go == null) return;
         SpriteRenderer sr = go.GetComponent<SpriteRenderer>();
         if (sr == null || sr.sprite == null || instance.done.Contains(go)) return;
         instance.done.Add(go);
-        instance.items.Add(instance.Make(go.transform, sr, color));
+        Outlined o = instance.Make(go.transform, sr, color);
+        o.fade = fade;
+        instance.items.Add(o);
     }
+
+    public static readonly Color FoodGreen = new Color(0.35f, 1f, 0.45f, 1f);
 
     void Awake()
     {
@@ -129,7 +134,7 @@ public class ItemOutlines : MonoBehaviour
                 c.flipY = o.ownerRenderer.flipY;
                 // Offsets are in the item's own units, so divide the world distance by its scale.
                 c.transform.localPosition = new Vector3(Dirs[k].x * reach / sx, Dirs[k].y * reach / sy, 0f);
-                c.color = new Color(o.color.r, o.color.g, o.color.b, a);
+                c.color = new Color(o.color.r, o.color.g, o.color.b, a * o.fade);
             }
         }
     }

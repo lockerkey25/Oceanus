@@ -45,6 +45,7 @@ public class TurtleController : MonoBehaviour, IDashCooldown
     [System.NonSerialized] public bool trapped;    // inside a bubble
     [System.NonSerialized] public bool safe;       // cutscene moments: nothing hurts
     [System.NonSerialized] public Vector2? autoTarget;   // cutscenes: swims there by itself
+    [System.NonSerialized] public int holdFacing;        // cutscenes: 1 or -1 keeps it facing that way, 0 follows the swim
     public event System.Action Hurt;
 
     SpriteRenderer sprite;
@@ -58,6 +59,23 @@ public class TurtleController : MonoBehaviour, IDashCooldown
     float dashLeft, cooldown, graceUntil, deadTime, chokedUntil;
     public bool Choked => Time.time < chokedUntil;
     int facing = 1;
+    // Cutscenes (the finale). `unbounded`: the view is zoomed in, so don't fence it into what the camera sees.
+    // Puppet: moved and posed by hand, in the lunge picture pointed along `direction`, until Release.
+    [System.NonSerialized] public bool unbounded;
+    bool puppet;
+    public void Puppet(Vector2 position, Vector2 direction)
+    {
+        puppet = true;
+        transform.position = position;
+        velocity = Vector2.zero;
+        if (Mathf.Abs(direction.x) > 0.01f) facing = direction.x > 0f ? 1 : -1;
+        if (sprite == null) return;
+        if (lunge != null) sprite.sprite = lunge;
+        sprite.flipX = facing < 0;
+        float angle = Mathf.Atan2(direction.y, Mathf.Abs(direction.x)) * Mathf.Rad2Deg;
+        transform.rotation = Quaternion.Euler(0f, 0f, angle * facing);
+    }
+    public void Release() => puppet = false;
     Vector2 bounds = new Vector2(8.4f, 4.6f);
 
     public Vector2 Position => transform.position;
@@ -169,7 +187,7 @@ public class TurtleController : MonoBehaviour, IDashCooldown
     void Update()
     {
         float dt = Time.deltaTime;
-        if (dt <= 0f) return;
+        if (dt <= 0f || puppet) return;
         Camera cam = Camera.main;
         if (cam != null) bounds = new Vector2(cam.orthographicSize * cam.aspect - width * 0.5f, cam.orthographicSize - 0.6f);
 
@@ -200,6 +218,7 @@ public class TurtleController : MonoBehaviour, IDashCooldown
             move = Vector2.ClampMagnitude((autoTarget.Value - Position) * 0.8f, 0.62f);
         }
         if (move.x > 0.1f) facing = 1; else if (move.x < -0.1f) facing = -1;
+        if (holdFacing != 0) facing = holdFacing;
 
         float vigour = Choked ? chokedSpeed : 1f;
         cooldown -= dt;
@@ -227,8 +246,11 @@ public class TurtleController : MonoBehaviour, IDashCooldown
         if (!trapped)
         {
             Vector2 p = (Vector2)transform.position + velocity * dt;
-            p.x = Mathf.Clamp(p.x, -bounds.x, bounds.x);
-            p.y = Mathf.Clamp(p.y, -bounds.y, bounds.y);
+            if (!unbounded)
+            {
+                p.x = Mathf.Clamp(p.x, -bounds.x, bounds.x);
+                p.y = Mathf.Clamp(p.y, -bounds.y, bounds.y);
+            }
             transform.position = p;
         }
         SwimSounds.Tick(free && move != Vector2.zero && dashLeft <= 0f, velocity.magnitude / (speed * Pace));
@@ -240,7 +262,9 @@ public class TurtleController : MonoBehaviour, IDashCooldown
         else if (stroke.Length > 0)
         {
             strokeAt += dt * Mathf.LerpUnclamped(strokeRate.x, strokeRate.y, effort);
-            sprite.sprite = stroke[(int)strokeAt % stroke.Length];
+            // the arms go up and come back down: 0 1 2 3 2 1, not 0 1 2 3 and snapping back
+            int n = stroke.Length, loop = Mathf.Max(1, 2 * n - 2), at = (int)strokeAt % loop;
+            sprite.sprite = stroke[at < n ? at : loop - at];
         }
 
         // Faces the way it swims, tipping up and down, with a gentle paddle.

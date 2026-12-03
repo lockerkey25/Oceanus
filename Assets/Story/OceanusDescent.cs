@@ -13,7 +13,7 @@ using UnityEngine.UI;
 //   4. A conversation (Resources/Dialogue/oceanus.txt); the camera pulls back to show all of her, and
 //      the turtle moves off to start the fight.
 // Sound: the dive's music (Resources/Music/dive_theme) sinks with you, muffled and lower the deeper you
-// go, over DiveAmbience. The conversation has its own (Music/oceanus_talk); both die away as the turtle
+// go, over DiveAmbience. The conversation has its own (Music/oceanus_meet); both die away as the turtle
 // moves off.
 public class OceanusDescent : MonoBehaviour
 {
@@ -49,6 +49,8 @@ public class OceanusDescent : MonoBehaviour
 
     Camera cam;
     SpriteRenderer water, dark, glow;
+    Material shafts, caustics;             // the same water textures as the whale's scene; they fade as it gets deep
+    float wallIn = 1f;                     // the rock walls fade in, so they don't pop up at the change of scene
     Text hint;
     Canvas hintCanvas, bars;
     float scroll, flow;                    // how fast the world is rising past, and how far it has
@@ -64,8 +66,10 @@ public class OceanusDescent : MonoBehaviour
     {
         cam = Camera.main;
         water = Piece("Deep Water", Block(), "Default", -60);
+        BuildTextures();
+        if (SpiritHandoff.Active) wallIn = -0.2f;
         Vector2 half = Half();
-        Sprite speck = Block();
+        Sprite speck = Spirit.DotSprite();
         for (int i = 0; i < 90; i++)
         {
             Drift d = new Drift { r = Piece("Snow", speck, "Default", i % 5 == 0 ? 62 : -45), speed = Random.Range(0.5f, 1.5f), alpha = Random.Range(0.12f, 0.5f) };
@@ -96,17 +100,38 @@ public class OceanusDescent : MonoBehaviour
         }
         glow = Piece("Turtle Light", Disc(false, 0.5f), "Default", 79);
         dark = Piece("Dark", Disc(true, lightRadius), "Default", 80);
-        Turtle = TurtleController.Create(new Vector2(0f, half.y - 1.4f), transform);
+        Vector2 start = SpiritHandoff.Active ? Vector2.Scale(SpiritHandoff.At, half) : new Vector2(0f, half.y - 1.4f);
+        Turtle = TurtleController.Create(start, transform);
         Turtle.safe = true;
         if (SpiritHandoff.Active)
         {   // it arrives as the spirit from the whale's scene, and becomes the turtle as it dives
             Turtle.shapeAlpha = 0f;
             orb = Spirit.Create(Turtle.Position, "Default", 90, false);
             orb.glow = 1.5f; orb.bob = false; orb.Awaken(false);       // exactly as the whale scene left it: the same glow, and the face
+            orb.size = Spirit.OnWhale * OceanusStage.WorldScale;       // and the same size on screen (this view is wider)
         }
         Paint();
     }
     Spirit orb;
+
+    // The streaks of light and the rippling caustics, sized so they look as they did in the whale's scene (this
+    // view is wider by OceanusStage.WorldScale).
+    void BuildTextures()
+    {
+        if (!VisualSettings.DepthFXOn) return;
+        Vector2 half = Half();
+        const float W = OceanusStage.WorldScale;
+        shafts = OceanusFinale.LightShafts(transform, "Default", -55, new Vector2(half.x * 2.4f, half.y * 2.4f), 0.045f * W, half.y, 0.09f);
+        if (shafts != null) { shafts.SetFloat("_Zoom", W); shafts.SetFloat("_Vary", 1f); }
+        Shader ripple = Shader.Find("Oceanus/DepthFX/Caustics");
+        if (ripple == null) return;
+        caustics = new Material(ripple);
+        caustics.SetFloat("_Intensity", 0.07f);
+        caustics.SetFloat("_Scale", 0.35f / W);
+        caustics.SetFloat("_SurfaceY", 7f * W);
+        caustics.SetFloat("_FadeDepth", 18f * W);
+        OceanusFinale.Square(transform, "Caustics", caustics, "overlay", 10, new Vector2(half.x * 2.1f, half.y * 2.1f));
+    }
 
     // Half the whole view, however close the camera is at the moment.
     Vector2 Half()
@@ -142,6 +167,15 @@ public class OceanusDescent : MonoBehaviour
             water.transform.localScale = new Vector3(half.x * 2f + 2f, half.y * 2f + 2f, 1f);
         }
         flow += scroll * dt;
+        float lit = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.15f, 0.85f, Progress));      // no light from above that deep
+        if (shafts != null) shafts.SetFloat("_Intensity", 0.09f * lit);
+        if (caustics != null)
+        {
+            caustics.SetFloat("_Intensity", 0.07f * lit);
+            caustics.SetVector("_Drift", new Vector4(0f, -flow * 0.6f * OceanusStage.WorldScale, 0f, 0f));      // it rises past with the rest
+        }
+        wallIn = Mathf.MoveTowards(wallIn, 1f, Mathf.Min(dt, 0.05f) / 3f);
+        float walls = Mathf.SmoothStep(0f, 1f, Mathf.Max(0f, wallIn));
         foreach (Drift d in drifts)
         {
             if (d.r == null) continue;
@@ -155,7 +189,7 @@ public class OceanusDescent : MonoBehaviour
             d.r.transform.position = p;
             if (d.trash && Progress > clearTrashFrom) d.alpha = Mathf.MoveTowards(d.alpha, 0f, 0.7f * dt);
             Color c = d.wall ? Color.Lerp(new Color(0.07f, 0.16f, 0.36f), deepWater, Mathf.Clamp01(Progress * 1.1f)) : new Color(0.8f, 0.9f, 1f);
-            c.a = d.alpha * (d.wall ? 1f : 1f - gloom * 0.4f);
+            c.a = d.alpha * (d.wall ? walls : 1f - gloom * 0.4f);
             if (d.trash) c = new Color(0.7f, 0.76f, 0.95f, d.alpha);
             d.r.color = c;
         }
@@ -208,8 +242,8 @@ public class OceanusDescent : MonoBehaviour
             }
             gloom = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.35f, 0.95f, Progress));
             glowing = gloom;
-            // The music goes down with you.
-            AudioManager.SetMusicDepth(Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.08f, 1f, Progress)));
+            // The music goes down with you (the dive's music only: hers, once it takes over, plays as it is).
+            if (!talkMusic) AudioManager.SetMusicDepth(Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.08f, 1f, Progress)));
             sounds.Set(Progress, Mathf.InverseLerp(0.8f, 3.3f, scroll));
             if (!deepSound && Progress > 0.6f)
             {
@@ -219,8 +253,9 @@ public class OceanusDescent : MonoBehaviour
             }
             Color c = hint.color; c.a = Mathf.Clamp01((0.55f - Progress) * 6f); hint.color = c;
             if (Progress > 0.5f) CanisterGoal.Hidden = true;
-            // Her music comes in as the screen goes dark, well before she appears (it used to start in silence).
-            if (!talkMusic && Progress > 0.74f) StartTalkMusic(3.5f);
+            // The dive's music stays nearly to the bottom; hers takes over just before she appears (no silence between:
+            // her track starts a few seconds in, see AudioLoops.txt).
+            if (!talkMusic && Progress > 0.94f) StartTalkMusic(3.5f);
             yield return null;
         }
 
@@ -245,7 +280,8 @@ public class OceanusDescent : MonoBehaviour
     // k: 0 to 1 over her emergence.
     public void Lift(float k)
     {
-        AudioManager.SetMusicDepth(Mathf.Lerp(1f, 0.55f, Mathf.SmoothStep(0f, 1f, k)));   // it opens up as she appears
+        // (the dive's underwater effect on the music must not reach hers: it left it muffled and low all through the talk)
+        if (!talkMusic) AudioManager.SetMusicDepth(Mathf.Lerp(1f, 0.55f, Mathf.SmoothStep(0f, 1f, k)));
         gloom = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.05f, 0.75f, k));
         glowing = Mathf.Max(gloom, 1f - k);
         // The open water gives way to her as the dark goes.
@@ -263,7 +299,7 @@ public class OceanusDescent : MonoBehaviour
     {
         yield return new WaitForSeconds(Random.Range(14f, 20f));       // none right as the music starts
         string[] calls = { "whale_low", "whale_call", "whale_low", "whale_high" };
-        while (TalkSounding)
+        while (TalkSounding && UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == SceneFlow.Oceanus)
         {
             WhaleCry.Play(calls[Random.Range(0, calls.Length)], 0.55f, Random.Range(-0.4f, 0.4f), true);
             yield return new WaitForSeconds(Random.Range(18f, 28f));
@@ -275,7 +311,8 @@ public class OceanusDescent : MonoBehaviour
         talkMusic = true;
         TalkSounding = true;
         if (AudioManager.Instance != null) AudioManager.Instance.StartCoroutine(WhaleCalls());
-        AudioClip words = AudioManager.Track("oceanus_talk");
+        // Her music for the talk: two ocean ambience loops laid over each other (the finale keeps oceanus_talk).
+        AudioClip words = AudioManager.Track("oceanus_meet") ?? AudioManager.Track("oceanus_talk");
         if (words != null) AudioManager.FadeMusicTo(words, Mathf.Min(fade, 2f), 1.2f);
     }
 

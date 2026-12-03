@@ -24,7 +24,7 @@ public class ChaseDirector : MonoBehaviour
 {
     // True once the tutorial has played: from then on every visit to the stage skips it (see Tutorials).
     static bool tutorialDone => Tutorials.Seen("chase");
-    public static void ResetTutorial() => Tutorials.Forget("chase", "chase.net");
+    public static void ResetTutorial() => Tutorials.Forget("chase", "chase.net", "chase.food", "chase.trash");
     static bool netCardShown => Tutorials.Seen("chase.net");   // the NETS! card shows once, ever
     public static bool NetCardShown => netCardShown;   // the Reef skips its own net card if this one was seen
 
@@ -177,17 +177,20 @@ public class ChaseDirector : MonoBehaviour
     public float swimOutCameraSpeed = 3f;
     [Tooltip("Seconds for the bubbles to cover the screen.")]
     public float wipeSeconds = 1.1f;
-    public string placeholderHint = "[CUTSCENE PLACEHOLDER]";
 
     private Stage stage = Stage.Intro;
     private float speedTarget;
     private float endlessTime;
+    private bool gentleRestart;                 // after a death: calmer opening, slower climb
+    const float GentleRamp = 0.8f;
     float tutorialTime;
 
     // How far through the stage the player is, 0 to 1, for the journey card (the tutorial counts as the first part).
     // For the shelter marker: how long until the coral appears (-1 = not counting), the coral once it is there,
     // and whether this run has a shelter at all (the story's, not Endless's).
     public bool HasShelter => !endless && shelterTime > 0f && stage < Stage.Cutscene;
+    // The same wait in metres: what is left of it at the speed the road is moving now (the metres the distance counter uses).
+    public float ShelterMetres => ShelterCountdown < 0f ? -1f : ShelterCountdown * Mathf.Max(chaseCamera != null ? chaseCamera.speed : 0f, startSpeed);
     public float ShelterCountdown => HasShelter && stage == Stage.Endless ? Mathf.Max(0f, shelterTime - endlessTime) : -1f;
     public Transform ShelterCoral => coral;
     public float StoryProgress
@@ -293,9 +296,19 @@ public class ChaseDirector : MonoBehaviour
             shark.SetScripted(-4f);
         }
 
+        // Arriving from the opening under its bubble wipe (TitleCardSequence's scene hook pops it): no black
+        // behind it, the bubbles open straight onto the chase.
+        if (BubbleWipe.Exists) ui.SetFade(0f);
+
         if (fullTutorial)
         {
             tutorialRan = true;
+            // Each card shows once, ever, even if the tutorial is played again after dying part way through.
+            foodCardShown = Tutorials.Seen("chase.food");
+            trashCardShown = Tutorials.Seen("chase.trash");
+            if (!foodCardShown) CatalogUI.Covered("seaweed");       // the cards to come say these: no banners first
+            if (!trashCardShown) CatalogUI.Covered("trash");
+            if (!netCardShown) CatalogUI.Covered("net");
             yield return Reveal();
             stage = Stage.Tutorial;
             yield return SwimLesson();
@@ -308,6 +321,8 @@ public class ChaseDirector : MonoBehaviour
         }
         else
         {
+            while (BubbleWipe.Exists) yield return null;     // let the bubbles clear before the shark sets off
+            gentleRestart = true;           // a retry after dying: the chase starts over, a little gentler than the first time
             yield return QuickStart();
         }
 
@@ -325,9 +340,9 @@ public class ChaseDirector : MonoBehaviour
         if (stage == Stage.Endless)
         {
             endlessTime += dt;
-            float d = Mathf.Clamp01(endlessTime * rampSpeedUp / Mathf.Max(1f, rampTime));
+            float d = Mathf.Clamp01(endlessTime * rampSpeedUp * (gentleRestart ? GentleRamp : 1f) / Mathf.Max(1f, rampTime));
             level.difficulty = d;
-            float easeT = Mathf.Clamp01(endlessTime / Mathf.Max(1f, easeInSeconds));
+            float easeT = Mathf.Clamp01(endlessTime / Mathf.Max(1f, easeInSeconds * (gentleRestart ? 1.3f : 1f)));
             shark.telegraphBonus = earlyTelegraphBonus * (1f - easeT);
             speedTarget = Mathf.Lerp(startSpeed, maxSpeed, d) * Mathf.Lerp(earlySpeedScale, 1f, easeT);
 
@@ -574,6 +589,8 @@ public class ChaseDirector : MonoBehaviour
     // this tag on top of the dim, with a card explaining it. Any key carries on.
     IEnumerator HighlightLesson(string tag, Color flashColor, ChaseTutorialUI.Prompt card, GameObject[] visible)
     {
+        if (card == ChaseTutorialUI.Prompt.Food) Tutorials.Mark("chase.food");
+        if (card == ChaseTutorialUI.Prompt.Trash) Tutorials.Mark("chase.trash");
         player.inputEnabled = false;
         yield return SlowTo(0f, 0.3f);
 
@@ -771,7 +788,7 @@ public class ChaseDirector : MonoBehaviour
         stage = Stage.Endless;
         level.content = ChaseLevel.Content.Full;
         player.inputEnabled = true;
-        lungeTimer = calmStartSeconds + Random.Range(lungeInterval.x * 0.6f, lungeInterval.y * 0.6f) / Mathf.Max(0.1f, lungeFrequency);
+        lungeTimer = calmStartSeconds + (gentleRestart ? 3f : 0f) + Random.Range(lungeInterval.x * 0.6f, lungeInterval.y * 0.6f) / Mathf.Max(0.1f, lungeFrequency);
         distanceStartX = chaseCamera.Center.x;
         showDistance = showDistanceCounter || endless;
         ui.ShowDistance(showDistance);
@@ -839,6 +856,7 @@ public class ChaseDirector : MonoBehaviour
     {
         netLessonRunning = true;
         Tutorials.Mark("chase.net");
+        Catalog.Discover("net"); Catalog.Discover("fishing");      // the Fishing Nets page, and Industrial Fishing it sits in
         player.inputEnabled = false;
         yield return SlowTo(0f, 0.3f);
 
@@ -994,7 +1012,7 @@ public class ChaseDirector : MonoBehaviour
 
         ui.Punch(safeText, 1.8f);
         AudioManager.Sfx("level_clear", 1f, 0f);
-        ui.Hint(firstClear ? "ENDLESS MODE UNLOCKED" : placeholderHint, 3f);
+        if (firstClear) ui.Hint("ENDLESS MODE UNLOCKED", 3f);
         yield return new WaitForSeconds(2.2f);
 
         if (titleCardAfterChase)

@@ -102,7 +102,7 @@ public static class UIKit
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetShapes() { shapes[0] = shapes[1] = shapes[2] = null; bubbleRing = null; }
 
-    static Sprite ShapeSprite(float minSide)
+    public static Sprite ShapeSprite(float minSide)
     {
         int k = minSide >= 130f ? 0 : minSide >= 52f ? 1 : 2;
         if (shapes[k] != null) return shapes[k];

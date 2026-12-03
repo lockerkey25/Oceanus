@@ -34,8 +34,8 @@ MC: Who are you?
 Whale: I'm Tubby, nice to meet you!
 
 * Who?
-* I'm whal-ley (really) confused right now...
 * Where are you carrying me to?
+* I'm whal-ley (really) confused right now...
 
 Whale: I'm your ride, I'm taking you to Oceanus.
 MC: Who?
@@ -44,8 +44,8 @@ MC: What did I do?
 Whale: A lot of things. You destroyed our homes with your waste. You exploited marine life with your excessive fishing. You spilled poison into our waters. Many died because of you.
 
 * That wasn't me! -> blame
-* Woah hold on... the only thing I did was kick a canister as a kid. -> blame
 * I'm sorry. ++ -> sorry
+* Woah hold on... the only thing I did was kick a canister as a kid. -> blame
 
 = blame
 MC: Those were caused by the big corporations.
@@ -53,9 +53,9 @@ Whale: ... You weren't the only one responsible for this of course. But it's a f
 Whale: They think that is productive. They think that is helpful. But as more fingers are pointed and less habits are changed, the issue just keeps growing and growing.
 Whale: Eventually, everyone will get punished for each other's wrongdoing. So I ask you... who is to blame then?
 
-* The big corporations -> rhetorical
-* Myself -> rhetorical
 * ... -> silent
+* Myself -> rhetorical
+* The big corporations -> rhetorical
 
 = rhetorical
 Whale: That was a rhetorical question...
@@ -74,8 +74,8 @@ Whale: [placeholder: Tubby's reply to "I'm sorry."]
 @sound whale_low
 Narrator: *You notice the scar on the whale's back.*
 
-* Ask about it ++ -> ask
 * Ignore it -> ignore
+* Ask about it ++ -> ask
 
 = ask
 MC: Your scar... may I ask what happened?

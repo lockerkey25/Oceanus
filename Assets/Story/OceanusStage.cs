@@ -11,8 +11,9 @@ using UnityEngine.UI;
 //   - She is a Live2D-style puppet (OceanusRig): swaying hair, a moving head, breathing and depth
 //     between the layers, with normal maps so the moving lights pick out hair and face.
 //     (Live Rig off = the two drawn frames, oceanus_0 and _1, alternating.)
-//   - Then the fight: phase 1, untangling her hair as a turtle (Boss/OceanusPhase1). Phase 2 is still
-//     a placeholder card; the ending chosen by karma (StoryEndings) follows.
+//   - Then the fight: phase 1, untangling her hair as a turtle (Boss/OceanusPhase1). There is no phase 2: after the
+//     last ATONE trash a cutscene with a quick time event at the canister plays (Boss/OceanusFinale); the
+//     ending chosen by karma (StoryEndings) follows.
 public class OceanusStage : MonoBehaviour
 {
     // How much bigger Oceanus is than everything else, compared with the original layout (1 = as first made).
@@ -67,18 +68,26 @@ public class OceanusStage : MonoBehaviour
     readonly List<Mote> motes = new List<Mote>();
 
     static bool revealed;          // she has appeared once already: TRY AGAIN fades in quickly
+    public static bool finaleRetry;   // the canister's quick time event was reached: TRY AGAIN goes straight back to it
+
+    public static void DevForget() { revealed = false; finaleRetry = false; }   // the dev tools jumped here: as if new
+
+    // The finale lights the turtle by itself (see OceanusFinale).
+    public void SetLighting(float revealAmount, float floor) { reveal = revealAmount; floorLight = floor; }
+    public float Ambient => ambient;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void Hook()
     {
         revealed = false;
+        finaleRetry = false;
         SceneManager.sceneLoaded -= OnSceneLoaded;
         SceneManager.sceneLoaded += OnSceneLoaded;
     }
 
     static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
-        if (scene.name != SceneFlow.Oceanus) { if (SceneFlow.IsMainMenu(scene.name)) revealed = false; return; }
+        if (scene.name != SceneFlow.Oceanus) { if (SceneFlow.IsMainMenu(scene.name)) { revealed = false; finaleRetry = false; } return; }
         new GameObject("Oceanus Stage").AddComponent<OceanusStage>();
     }
 
@@ -154,7 +163,7 @@ public class OceanusStage : MonoBehaviour
 
     void BuildMotes()
     {
-        Sprite dot = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f), 4f);
+        Sprite dot = Spirit.DotSprite();
         float halfH = cam.orthographicSize, halfW = halfH * cam.aspect;
         for (int i = 0; i < 45; i++)
         {
@@ -241,24 +250,28 @@ public class OceanusStage : MonoBehaviour
         }
         yield return phase.Run(rig, swimmer);
         rig.lookAt = null;
-        yield return new WaitForSeconds(0.5f);
-        yield return PhaseTwoPlaceholder();
-        yield return StoryEndings.Play(transform);
+        yield return Finale(swimmer != null ? swimmer : phase.Turtle, false);
     }
 
-    // Stands in for phase 2 (dash into her heart to free the canister) until it's built.
-    IEnumerator PhaseTwoPlaceholder()
+    // Called by the finale once the screen is black: she and the fight are put away (the turtle goes on).
+    public void ClearFight(TurtleController keep)
     {
-        Canvas canvas = UIKit.NewCanvas("Phase 2 Placeholder", 400, transform);
-        Image face = UIKit.Box("Card", canvas.transform, new Vector2(1300f, 260f), new Vector2(0f, -240f), UIKit.Navy, 6f, out Image border);
-        Text words = UIKit.Text("Words", face.rectTransform,
-            "[placeholder: phase 2]\nThe canister is still caught in her heart.", 24, Color.white, TextAnchor.MiddleCenter, true);
-        words.lineSpacing = 1.5f;
-        UIKit.Center(words.rectTransform, new Vector2(1240f, 150f), new Vector2(0f, 20f));
-        ContinueIndicator.AddTo(face.rectTransform, UIKit.PixelFont());
-        float shown = Time.unscaledTime;
-        while (!(Time.unscaledTime - shown > 0.8f && Time.timeScale > 0f && ContinueIndicator.Pressed())) yield return null;
-        Destroy(canvas.gameObject);
+        if (goddess != null) goddess.enabled = false;
+        if (rig != null) rig.gameObject.SetActive(false);
+        if (phase != null)
+        {
+            if (keep != null) keep.transform.SetParent(transform, true);
+            Destroy(phase.gameObject);
+            phase = null;
+        }
+    }
+
+    // The culmination (see OceanusFinale), then the ending.
+    IEnumerator Finale(TurtleController turtle, bool retry)
+    {
+        yield return OceanusFinale.Play(this, turtle, retry);
+        finaleRetry = false;
+        yield return StoryEndings.Play(transform);
     }
 
     // Down to her, then she emerges out of the dark and they speak; then the fight.
@@ -268,10 +281,7 @@ public class OceanusStage : MonoBehaviour
         rig.dim = dive != null ? dive.deepWater : Color.black;
         rig.gameObject.SetActive(false);                          // not there yet
         dive.Build();
-        yield return StoryCard.Show(this, "oceanus.dive", "THE DIVE",
-            "The spirit takes a turtle's shape.\n\nSwim with WASD or the arrow keys, and dash with SPACE.\n" +
-            "Keep swimming down: the light fades, but Oceanus is waiting.\n\n" +
-            "Let go and you only sink slowly.");
+        Catalog.Discover("deepsea", null, true);             // quietly: the Deep-Sea Pollution page
         yield return dive.Dive();
 
         rig.gameObject.SetActive(true);
@@ -299,8 +309,23 @@ public class OceanusStage : MonoBehaviour
         bool first = !revealed;
         revealed = true;
         yield return null;                                         // the puppet is built in Start
+        if (finaleRetry || SceneFlow.TakeDevFinale())              // TRY AGAIN at the canister, or the dev menu: straight to the finale
+        {
+            revealed = true;
+            yield return Finale(null, finaleRetry);
+            yield break;
+        }
+        if (fight && rig != null && SceneFlow.TakeDevLastKnot())   // dev menu: only the last ATONE is left
+        {
+            Knotted().lastPieceOnly = true;
+            for (float t = 0f; t < 1.5f; t += Time.deltaTime) { reveal = t / 1.5f; yield return null; }
+            reveal = 1f;
+            yield return Fight(null);
+            yield break;
+        }
         if (first && fight && descent && rig != null)
         {
+            Karma.BeginAttempt(SceneFlow.Oceanus);                  // the words with her count only if she is survived
             dive = new GameObject("Descent").AddComponent<OceanusDescent>();
             yield return Arrive();
             yield return Fight(dive.Turtle);

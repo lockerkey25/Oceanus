@@ -2144,8 +2144,8 @@ MonoBehaviour:
   wanderRadius: 5
   preyTag: prey
   shelterTag: shelter
-  detectionRadius: 3.2
-  chaseSpeed: 1.65
+  detectionRadius: 2.6
+  chaseSpeed: 1.4
   searchInterval: 0.2
   giveUpCooldown: 1
   flipSprite: 1
@@ -2153,8 +2153,8 @@ MonoBehaviour:
   growthPerPrey: 0
   maxScale: 3
   preyEaten: 0
-  biteDamageFraction: 0.6
-  biteCooldown: 3.5
+  biteDamageFraction: 0.4
+  biteCooldown: 4.5
   tiltWhileSwimming: 1
   maxTiltAngle: 40
   tiltSmoothTime: 0.15
@@ -5685,11 +5685,11 @@ MonoBehaviour:
   - {fileID: 6602311840099572824, guid: 91019e809d8184dd8871c2cbdf128dbe, type: 3}
   - {fileID: 1854169923033357537, guid: 042cb47cc0cde48bea4aacb3b9631535, type: 3}
   countTag: Trash
-  spawnWhileFewerThan: 30
+  spawnWhileFewerThan: 22
   maxPerShelter: 0
   shelterTag: shelter
   fillOnStart: 0
-  interval: 5
+  interval: 7
   firstDelay: 2
   placement: 0
   areaCenter: {x: -1.75, y: -8.61665}
@@ -8698,8 +8698,8 @@ MonoBehaviour:
   wanderRadius: 5
   preyTag: prey
   shelterTag: shelter
-  detectionRadius: 3.2
-  chaseSpeed: 1.65
+  detectionRadius: 2.6
+  chaseSpeed: 1.4
   searchInterval: 0.2
   giveUpCooldown: 1
   flipSprite: 1
@@ -8707,8 +8707,8 @@ MonoBehaviour:
   growthPerPrey: 0
   maxScale: 3
   preyEaten: 0
-  biteDamageFraction: 0.6
-  biteCooldown: 3.5
+  biteDamageFraction: 0.4
+  biteCooldown: 4.5
   tiltWhileSwimming: 1
   maxTiltAngle: 40
   tiltSmoothTime: 0.15
@@ -18559,8 +18559,8 @@ MonoBehaviour:
   wanderRadius: 5
   preyTag: prey
   shelterTag: shelter
-  detectionRadius: 3.2
-  chaseSpeed: 1.65
+  detectionRadius: 2.6
+  chaseSpeed: 1.4
   searchInterval: 0.2
   giveUpCooldown: 1
   flipSprite: 1
@@ -18568,8 +18568,8 @@ MonoBehaviour:
   growthPerPrey: 0
   maxScale: 3
   preyEaten: 0
-  biteDamageFraction: 0.6
-  biteCooldown: 3.5
+  biteDamageFraction: 0.4
+  biteCooldown: 4.5
   tiltWhileSwimming: 1
   maxTiltAngle: 40
   tiltSmoothTime: 0.15
@@ -21454,9 +21454,9 @@ MonoBehaviour:
   currentHealth: 0
   decayOverTime: 1
   foodRefillsHunger: 1
-  firstBiteGrace: 6
-  decayAmount: 5
-  decayInterval: 6.5
+  firstBiteGrace: 10
+  decayAmount: 4
+  decayInterval: 7.5
   movingHungerRate: 1.35
   restingHungerRate: 0.55
   movingSpeed: 0.6
@@ -21615,11 +21615,11 @@ MonoBehaviour:
   prefabs:
   - {fileID: 4970293583685388398, guid: c14036f17ffab4ce6a3493af6aff1e2c, type: 3}
   countTag: Trash
-  spawnWhileFewerThan: 50
+  spawnWhileFewerThan: 34
   maxPerShelter: 0
   shelterTag: shelter
   fillOnStart: 0
-  interval: 0.5
+  interval: 0.8
   firstDelay: 0.5
   placement: 0
   areaCenter: {x: -1.75, y: -8.61665}

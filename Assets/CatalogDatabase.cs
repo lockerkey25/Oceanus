@@ -2,7 +2,23 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-// One page of the Catalog.
+// One picture in a gallery page (the < and > on a page, e.g. the different predators or corals).
+[Serializable]
+public class CatalogItem
+{
+    public string name;
+    [Tooltip("Small line under the name, e.g. the Latin name.")]
+    public string subtitle;
+    [TextArea(2, 6)] public string text;
+    public Sprite icon;
+    [Tooltip("Used when there is no icon: a PNG saved as a .bytes file in a Resources folder, e.g. Catalog/coral_staghorn.")]
+    public string pictureFile;
+    [Tooltip("Empty = always shown. \"ending:0\" / \"ending:1\" = once that story ending has been reached. \"coral:staghorn\" = once that coral has been read with F in the Reef. (??? before.)")]
+    public string unlock;
+}
+
+// One page of the Catalog. A page with a Gallery is flipped through with < and >. A page whose Parent is set is not
+// listed on its own: it becomes one picture in its parent's gallery (Microplastics is a picture of Ocean Trash).
 [Serializable]
 public class CatalogEntry
 {
@@ -17,6 +33,10 @@ public class CatalogEntry
     [TextArea(1, 3)] public string shortText;
     [Tooltip("The \"learn more\" explanation: 2 to 4 sentences.")]
     [TextArea(3, 8)] public string longText;
+    [Tooltip("The id of the page this one is a picture of (empty = a page of its own in the list).")]
+    public string parent;
+    [Tooltip("Pictures to flip through with < and > (predators, corals, endings). Empty = a normal page.")]
+    public List<CatalogItem> gallery = new List<CatalogItem>();
     [Tooltip("Where the underlined \"Learn more\" goes: a reputable source that is not Wikipedia. Empty = the built-in link for this id.")]
     public string url;
 }

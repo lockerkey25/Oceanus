@@ -17,7 +17,7 @@ public class PaintedCoralLife : MonoBehaviour
     public float barHeight = 0.045f;
     public float barShowDistance = 7f;
 
-    SpriteRenderer art, overlay, barBack, barFill;
+    SpriteRenderer art, overlay, front, barBack, barFill;
     Sprite picture;
     Vector2 center, size;
     float life = 1f;
@@ -60,11 +60,21 @@ public class PaintedCoralLife : MonoBehaviour
         overlay = g.AddComponent<SpriteRenderer>();
         overlay.sprite = picture;
         if (greyMat != null) overlay.sharedMaterial = greyMat;
-        overlay.sortingLayerID = art.sortingLayerID;
-        overlay.sortingOrder = art.sortingOrder + 1;
         Vector2 b = picture.bounds.size;
         g.transform.position = new Vector3(center.x, center.y, 0f);
         g.transform.localScale = new Vector3(size.x / b.x, size.y / b.y, 1f);
+        // The fish hides BEHIND it: a copy of the painted coral is drawn over the fish (the "shelter" layer is in front of it,
+        // like the hiding corals), the wear-down tint over that copy. Once the coral is dead it goes back behind the fish.
+        GameObject fg = new GameObject("Coral Front");
+        fg.transform.SetParent(transform, false);
+        fg.transform.position = g.transform.position;
+        fg.transform.localScale = g.transform.localScale;
+        front = fg.AddComponent<SpriteRenderer>();
+        front.sprite = picture;
+        front.sortingLayerName = "shelter";
+        front.sortingOrder = -50;
+        overlay.sortingLayerName = "shelter";
+        overlay.sortingOrder = -49;
         overlay.color = new Color(0.8f, 0.82f, 0.86f, 0f);
         StartCoroutine(Run());
     }
@@ -92,7 +102,10 @@ public class PaintedCoralLife : MonoBehaviour
         Dead = true;
         AudioManager.SfxIfVisible("coral_break", new Bounds(center, size), 0.8f);
         for (int i = 0; i < 40; i++) Crumb(1f);
-        overlay.color = new Color(0.46f, 0.47f, 0.52f, 1f);     // the bleached skeleton stays
+        overlay.color = new Color(0.46f, 0.47f, 0.52f, 1f);     // the bleached skeleton stays, behind the fish now
+        if (front != null) front.enabled = false;
+        overlay.sortingLayerID = art.sortingLayerID;
+        overlay.sortingOrder = art.sortingOrder + 1;
         HideBar();
     }
 

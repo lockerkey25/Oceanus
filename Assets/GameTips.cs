@@ -9,6 +9,8 @@ public static class GameTips
 {
     const float NetMemory = 3f;          // a death this soon after a net still counts as the net's
     const float OiledFrom = 0.4f;        // the bird counts as oiled above this
+    const string ShownKey = "Oceanus.Tip.";        // + condition: how often its tips have been shown
+    const string WorkedHard = "boss.canister.worked";
 
     static Dictionary<string, List<string>> tips;
     static float netUntil, touchedUntil;
@@ -34,6 +36,9 @@ public static class GameTips
 
     // The shark chase calls this when the fish swims into the shark (not its open jaws).
     public static void TouchedShark() => touchedUntil = Time.time + 0.1f;
+
+    // A new story: its one-time tip can be said again.
+    public static void ResetOnce() => PlayerPrefs.DeleteKey(ShownKey + WorkedHard);
 
     // The condition that fits this death, e.g. "chase.net". Call at the moment of death.
     public static string Condition(FishHealth who, string cause)
@@ -70,8 +75,10 @@ public static class GameTips
         {
             TurtleController turtle = who != null ? who.GetComponent<TurtleController>() : null;
             if (turtle != null && turtle.trapped) return "boss.bubble";
-            if (cause == "Lionfish") return "boss.lionfish";
+            if (cause == "Lionfish" || cause == "Tuna") return "boss.lionfish";
             if (cause == "Shark") return "boss.shark";
+            // So close to the good ending: said once, then the usual tip.
+            if (cause == "Canister") return Karma.Value >= StoryEndings.goodEndingKarma && PlayerPrefs.GetInt(ShownKey + WorkedHard, 0) == 0 ? WorkedHard : "boss.canister";
             return cause == "Hair" ? "boss.hair" : "boss.any";
         }
         return null;
@@ -88,7 +95,7 @@ public static class GameTips
             if (!tips.TryGetValue(any, out list) || list.Count == 0) return null;
             condition = any;
         }
-        string key = "Oceanus.Tip." + condition;
+        string key = ShownKey + condition;
         int n = PlayerPrefs.GetInt(key, 0);
         PlayerPrefs.SetInt(key, n + 1);
         return list[n % list.Count];
@@ -110,9 +117,23 @@ public static class GameTips
     }
 
     // The tip as a line under the Game Over buttons.
-    public static void Show(Transform menu, string tip)
+    // `at` = a fixed spot (a column of the Game Over screen): the box is then 780 wide at most and the words wrap.
+    public static void Show(Transform menu, string tip, Vector2? at = null)
     {
         if (menu == null || string.IsNullOrEmpty(tip)) return;
+        if (at.HasValue)
+        {
+            Image cardFace = UIKit.Box("Reminder", menu, new Vector2(780f, 90f), at.Value,
+                                       new Color(0.06f, 0.07f, 0.3f, 0.94f), 4f, out Image cardBorder);
+            cardBorder.color = Color.black;
+            Text said = UIKit.Text("Words", cardFace.rectTransform, "<color=#FFE07A>TIP:</color>   " + tip, 22, Color.white, TextAnchor.MiddleCenter, true);
+            said.supportRichText = true;
+            UIKit.Stretch(said.rectTransform, 18f);
+            said.lineSpacing = 1.25f;
+            float h = Mathf.Max(74f, said.preferredHeight + 40f);
+            cardBorder.rectTransform.sizeDelta = new Vector2(780f, h);
+            return;
+        }
         Image face = UIKit.Box("Reminder", menu, new Vector2(600f, 74f), new Vector2(0f, -395f),
                                new Color(0.06f, 0.07f, 0.3f, 0.94f), 4f, out Image border);
         border.color = Color.black;

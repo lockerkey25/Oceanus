@@ -3,7 +3,7 @@ using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 // Story shark chase: a small coral marker so the player knows the chase ends. Until the shelter coral shows
-// up it sits on the right edge ("CORAL IN 12 s", counting down); once the coral is out it floats over it.
+// up it sits on the right edge ("CORAL IN 120 m", counting down); once the coral is out it floats over it.
 // Built by itself when the chase loads (not in Endless, which has no shelter).
 public class ChaseShelterMarker : MonoBehaviour
 {
@@ -84,8 +84,8 @@ public class ChaseShelterMarker : MonoBehaviour
         {
             screen = new Vector2(Screen.width - 200f * k, Screen.height * 0.62f);
             aim = Vector2.right;
-            float left = director.ShelterCountdown;
-            words.text = left >= 0f ? "CORAL IN " + Mathf.CeilToInt(left) + " s" : "CORAL AHEAD";
+            float left = director.ShelterMetres;
+            words.text = left >= 0f ? "CORAL IN " + Mathf.CeilToInt(left) + " m" : "CORAL AHEAD";
         }
         RectTransformUtility.ScreenPointToLocalPointInRectangle(canvas, screen, null, out Vector2 local);
         marker.anchoredPosition = Vector2.Lerp(marker.anchoredPosition, local, 1f - Mathf.Exp(-14f * Time.unscaledDeltaTime));

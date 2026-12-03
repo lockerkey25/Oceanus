@@ -27,7 +27,12 @@ public class DashCooldownBar : MonoBehaviour
     [Tooltip("Gap between the bottom of the fish and the bar.")]
     public float gapBelow = 0.1f;
 
+    [Tooltip("Scales the bar's width and height (the scenes keep their own Size; this makes every bar smaller and thinner).")]
+    public Vector2 sizeScale = new Vector2(0.7f, 0.6f);
+
     [Header("Look")]
+    [Range(0f, 1f)] [Tooltip("How see-through the whole bar is (1 = solid).")]
+    public float barOpacity = 0.5f;
     public Color backColor = new Color(0.03f, 0.08f, 0.17f, 0.85f);
     public Color fillColor = new Color(0.3f, 0.7f, 1f, 1f);
     [Tooltip("Colour of the fill the moment it drains, and when the dash is ready again.")]
@@ -91,11 +96,13 @@ public class DashCooldownBar : MonoBehaviour
             return;
         }
         fishRenderer = GetComponent<SpriteRenderer>();
+        size = new Vector2(size.x * sizeScale.x, size.y * sizeScale.y);
+        if (fishRenderer != null) { sortingLayer = SortingLayer.IDToName(fishRenderer.sortingLayerID); sortingOrder = fishRenderer.sortingOrder + 1; }   // the fish's own layer, just over it
         if (addDashSprite && GetComponent<FishDashSprite>() == null) gameObject.AddComponent<FishDashSprite>();
         if (addDashTrail && GetComponent<DashTrail>() == null) gameObject.AddComponent<DashTrail>();
 
         // A plain 1 x 1 unit white square, tinted for the background and the fill.
-        // The bar is a little pixel-art capsule: blue-ink outline, dark inside, a glassy fill with a bright top row.
+        // The bar is plain: blue-ink outline, dark inside, a flat fill.
         // (Sliced sprites, so any width keeps the round ends; one art pixel = size.y / 6.)
         float ppu = 6f / Mathf.Max(0.02f, size.y);
         texel = 1f / ppu;
@@ -198,8 +205,8 @@ public class DashCooldownBar : MonoBehaviour
         // Fill colour: white flash when draining or just ready, otherwise blue.
         float flash = Mathf.Max(drainFlash / 0.18f, popTimer / 0.25f);
         Color f = Color.Lerp(fillColor, flashColor, flash);
-        fill.color = new Color(f.r, f.g, f.b, f.a * alpha);
-        back.color = new Color(1f, 1f, 1f, alpha);
+        fill.color = new Color(f.r, f.g, f.b, f.a * alpha * barOpacity);
+        back.color = new Color(1f, 1f, 1f, alpha * barOpacity);
 
         // Glow: pulses while refilling, bursts when ready.
         bool refilling = energy > shown - 0.001f && shown < 0.999f;
@@ -207,7 +214,7 @@ public class DashCooldownBar : MonoBehaviour
         float g = Mathf.Max(0.25f * pulse + (refilling ? 0.2f : 0f), popTimer / 0.25f);
         glow.transform.localPosition = Vector3.zero;
         glow.transform.localScale = new Vector3(size.x * 1.7f, size.y * 6f, 1f);
-        glow.color = new Color(glowColor.r, glowColor.g, glowColor.b, glowStrength * g * alpha);
+        glow.color = new Color(glowColor.r, glowColor.g, glowColor.b, glowStrength * g * alpha * barOpacity);
 
         // Bubbles rise from the leading edge of the fill while it refills.
         if (refilling && alpha > 0.1f && bubblesPerSecond > 0f)
@@ -252,7 +259,7 @@ public class DashCooldownBar : MonoBehaviour
             }
             b.t.position += new Vector3(b.drift, b.rise, 0f) * dt;
             float fade = 1f - b.age / b.life;
-            b.r.color = new Color(bubbleColor.r, bubbleColor.g, bubbleColor.b, bubbleColor.a * fade * alpha);
+            b.r.color = new Color(bubbleColor.r, bubbleColor.g, bubbleColor.b, bubbleColor.a * fade * alpha * barOpacity);
         }
     }
 
@@ -276,7 +283,7 @@ public class DashCooldownBar : MonoBehaviour
         if (bar != null) Destroy(bar.gameObject);
     }
 
-    // The capsule: 12 x 6 art pixels for the case, 5 x 4 for the fill (greyscale, tinted by the bar's colours).
+    // The bar: a plain outlined case (12 x 6 art pixels) and a flat fill, like the HP and hunger bars (tinted by the bar's colours).
     static Sprite MakeCapsule(bool fillPart, float ppu)
     {
         int w = fillPart ? 5 : 12, h = fillPart ? 4 : 6;
@@ -285,11 +292,9 @@ public class DashCooldownBar : MonoBehaviour
         for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)
             {
-                bool corner = (x == 0 || x == w - 1) && (y == 0 || y == h - 1);
                 Color c;
-                if (fillPart) c = corner ? Color.clear : y == h - 1 ? new Color(1f, 1f, 1f, 1f) : y == 0 ? new Color(0.58f, 0.58f, 0.62f, 1f) : new Color(0.86f, 0.9f, 0.95f, 1f);
-                else if (corner) c = Color.clear;
-                else if (x == 0 || y == 0 || x == w - 1 || y == h - 1) c = ink;
+                if (fillPart) c = Color.white;                                        // a flat fill, like the other bars
+                else if (x == 0 || y == 0 || x == w - 1 || y == h - 1) c = ink;      // a simple outline round a dark case
                 else c = new Color(0.03f, 0.08f, 0.17f, 0.92f);
                 t.SetPixel(x, y, c);
             }

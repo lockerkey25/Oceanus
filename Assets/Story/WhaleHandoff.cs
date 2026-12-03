@@ -1,12 +1,21 @@
 using UnityEngine;
 
-// The bird stage's ending runs on into the whale's scene without a break (the whale and the spirit are already
-// in place when it loads); this tells WhaleStage to start from that picture instead of from black.
+// The bird stage's ending runs on into the whale's scene: it fades to black and the whale's scene fades up with the
+// whale and the spirit where they were; this tells WhaleStage it came that way (no whale cry in the dark first).
 public static class WhaleHandoff
 {
     public static bool Active;
     public const float PoseOffX = -1.0f;       // and a little to the left, so its nose clears the spirit's place on the right
     public const float PoseOffY = -1.3f;       // the whale sits low in the talk: room above its back for the spirit, the box below
+
+    // Where the spirit rides: over the whale's back, ahead of its highest point, and never so near the top of the
+    // screen that its "..." bubble runs out of frame. (The ending and the talk both use this, so it never jumps.)
+    public static Vector3 SpiritRest(Vector3 whaleBack, float screenTop)
+    {
+        Vector3 p = whaleBack + new Vector3(2.1f, 0.4f, 0f);
+        p.y = Mathf.Min(p.y, screenTop - 1.9f);
+        return p;
+    }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics() { Active = false; }
@@ -34,6 +43,7 @@ public static class WhaleHandoff
 public static class SpiritHandoff
 {
     public static bool Active;
+    public static Vector2 At = Vector2.zero;                // the middle; where it is on the screen, as parts of half the view (-1..1)
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics() { Active = false; }
 }

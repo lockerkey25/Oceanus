@@ -44,6 +44,7 @@ public class TitleCardSequence : MonoBehaviour
     // ------------------------------------------------------------------ hook
     // Domain reload is off in this project, so unsubscribe before subscribing.
     private static bool devShownThisSession;
+    public static void DevAllowAgain() => devShownThisSession = false;   // the dev tools jumped: "every time" means it
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void Hook()
@@ -112,9 +113,7 @@ public class TitleCardSequence : MonoBehaviour
     private RectTransform[] letterRects;
     private float[] letterScale;
     private Image flash;
-    private RectTransform skipRect;
-    private Image skipFace;
-    private Text skipLabel;
+    private SkipButton skipButton;
     private bool skipped, revealDone, finishing;
     private float startedAt;
     private float titleStart = -1f;
@@ -259,16 +258,8 @@ public class TitleCardSequence : MonoBehaviour
         flash = UIKit.Image("Flash", frame, new Color(1f, 1f, 1f, 0f));
         UIKit.Stretch(flash.rectTransform);
 
-        Image border = UIKit.Image("Skip Button", canvas.transform, UIKit.Ink);
-        skipRect = border.rectTransform;
-        skipRect.anchorMin = skipRect.anchorMax = skipRect.pivot = new Vector2(1f, 0f);
-        skipRect.sizeDelta = new Vector2(220f, 64f);
-        skipRect.anchoredPosition = new Vector2(-48f, 40f);
-        skipFace = UIKit.Image("Face", skipRect, new Color(0.03f, 0.09f, 0.19f, 0.85f));
-        UIKit.Stretch(skipFace.rectTransform, 4f);
-        skipLabel = UIKit.Text("Label", skipFace.rectTransform, "SKIP >>", 20, UIKit.LightBlue);
-        UIKit.Stretch(skipLabel.rectTransform);
-        skipRect.gameObject.SetActive(false);   // appears after the first moments
+        // above this card's own canvas; it appears after the first moments
+        skipButton = SkipButton.Create(transform, () => { if (!finishing) skipped = true; }, skipDelay, 810);
     }
 
     RectTransform MakeBar(string name, bool top)
@@ -366,7 +357,7 @@ public class TitleCardSequence : MonoBehaviour
 
         // Bars open, fish gets control back.
         float open = skipped ? 0.25f : 0.7f;
-        if (skipRect != null) skipRect.gameObject.SetActive(false);
+        if (skipButton != null) skipButton.Remove();
         Vector2 end = endPos;
         for (float t = 0f; t < open; t += Time.unscaledDeltaTime)
         {
@@ -451,7 +442,6 @@ public class TitleCardSequence : MonoBehaviour
 
         UpdateFrame();
         UpdateBits(Time.unscaledDeltaTime);
-        UpdateSkip();
     }
 
     // Keeps the clipping area exactly between the bars, also while they slide open.
@@ -460,26 +450,6 @@ public class TitleCardSequence : MonoBehaviour
         float h = barTop != null ? barTop.sizeDelta.y : letterboxHeight;
         frame.offsetMin = new Vector2(0f, h);
         frame.offsetMax = new Vector2(0f, -h);
-    }
-
-    void UpdateSkip()
-    {
-        if (finishing || skipRect == null) return;
-        if (!skipRect.gameObject.activeSelf)
-        {
-            if (Time.unscaledTime - startedAt >= skipDelay) skipRect.gameObject.SetActive(true);
-            return;
-        }
-        Mouse mouse = Mouse.current;
-        if (mouse == null) return;
-        bool over = RectTransformUtility.RectangleContainsScreenPoint(skipRect, mouse.position.ReadValue(), null);
-        skipFace.color = over ? UIKit.Blue : new Color(0.03f, 0.09f, 0.19f, 0.85f);
-        skipLabel.color = over ? Color.white : UIKit.LightBlue;
-        if (over && mouse.leftButton.wasPressedThisFrame)
-        {
-            AudioManager.PlaySelect();
-            skipped = true;
-        }
     }
 
     // ------------------------------------------------------------------ little animations

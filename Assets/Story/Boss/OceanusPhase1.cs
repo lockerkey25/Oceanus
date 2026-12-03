@@ -7,7 +7,7 @@ using UnityEngine.UI;
 // Oceanus, phase 1: untangle her hair.
 //   - Trash is snagged in five strands, with hair wound over it (it is there from the moment she appears).
 //     Only the outermost piece left on a strand can be reached: it works loose and catches the light.
-//   - E next to a knot starts a quick time event: press the shown directions in order, in time.
+//   - F next to a knot starts a quick time event: press the shown directions in order, in time.
 //     (Deeper knots ask for more. SPACE lets go; being hit breaks it off.)
 //   - Each freed knot hurts her and her creatures come thicker. On the two side strands it also makes the
 //     strand lash across the screen (OceanusHazards.Sweep); the three running upward stay where they are.
@@ -79,6 +79,8 @@ public class OceanusPhase1 : MonoBehaviour
     public static readonly Vector2 StartSpot = new Vector2(-6.5f, -3.4f) * OceanusStage.WorldScale;
 
     // `swimmer`: the turtle already in the scene (after the descent), or null for a new one.
+    [System.NonSerialized] public bool lastPieceOnly;      // testing: every piece but one is already freed
+
     public IEnumerator Run(OceanusRig puppet, TurtleController swimmer = null)
     {
         Prepare(puppet);
@@ -96,29 +98,50 @@ public class OceanusPhase1 : MonoBehaviour
         BuildHud();
         turtle.Hurt += () => { if (rig != null) rig.Anger(0.35f); };
 
-        yield return Intro();
+        OceanusFinale.WarmImpact();                          // the last word's picture, made while nothing is moving
+        if (lastPieceOnly) LeaveOnePiece();
+        else yield return Intro();
         // Her own music (Resources/Music/oceanus_fight), in at once; the chase theme if it is missing.
         AudioClip fightMusic = AudioManager.Track("oceanus_fight");
         OceanusDescent.TalkSounding = false;                 // the whale's calls end with her talk music
         if (fightMusic != null) AudioManager.FadeMusicTo(fightMusic, 0.5f, 0.2f); else AudioManager.PlayChaseMusic();
         playing = true;
-        turtle.safe = false;
-        hazards.Begin();
-        snacks.Begin();
+        if (!lastPieceOnly) { turtle.safe = false; hazards.Begin(); snacks.Begin(); }     // the test is left in peace
         if (bossBar != null) bossBar.Appear();
 
         while (freed < knots.Count) yield return null;
 
-        // Done: calm.
+        // Done. No fanfare: the last word cuts straight to the finale (an impact frame, then the dark).
         playing = false;
         turtle.safe = true;
         hazards.End();
         snacks.End();
         BossAssist.Clear();
         if (prompt != null) prompt.gameObject.SetActive(false);
-        AudioManager.FadeOutMusic(2.5f, true);
-        AudioManager.Sfx("level_clear", 0.9f, 0f);
-        yield return Banner("HER HAIR IS FREE", 3.2f);
+        AudioManager.FadeOutMusic(0.05f, false);
+    }
+
+    public const string LastWord = "ATONE";
+    // The typing game's colours, taken from what is on screen: her blues and white, the orange of the main
+    // character's soul for the key to press next, the red of the HP bar for a mistake and the time running out.
+    public static readonly Color KeyIdle = new Color(0.09f, 0.29f, 0.61f, 1f);      // her line blue
+    public static readonly Color KeyDone = new Color(0.82f, 0.88f, 0.98f, 1f);      // her palest blue-white
+    public static readonly Color KeyNext = new Color(1f, 0.62f, 0.16f, 1f);         // the soul
+    public static readonly Color KeyRed = new Color(0.95f, 0.30f, 0.47f, 1f);       // HP
+    // Where on the screen (0..1) the last word was typed: the finale's impact frames strike there.
+    public static Vector2 LastWordSpot = new Vector2(0.5f, 0.5f);
+
+    // Testing (Oceanus > Play > The Last ATONE): frees all but the last strand's innermost piece and puts
+    // the turtle beside it.
+    void LeaveOnePiece()
+    {
+        for (int i = 0; i < knots.Count - 1; i++)
+        {
+            knots[i].free = true;
+            knots[i].root.gameObject.SetActive(false);
+        }
+        freed = Mathf.Max(0, knots.Count - 1);
+        if (knots.Count > 0) turtle.transform.position = knots[knots.Count - 1].root.position + new Vector3(0f, -0.7f, 0f);
     }
 
     // ------------------------------------------------------------------ setting up
@@ -403,7 +426,7 @@ public class OceanusPhase1 : MonoBehaviour
         }
 
         // Her bar, bottom centre: what is left of the trash. (BossBar.Enabled off: the old count at the bottom.)
-        if (BossBar.Enabled) bossBar = BossBar.Create(hud.transform, () => 1f - StoryProgress, "OCEANUS", 1, 2, true);
+        if (BossBar.Enabled) bossBar = BossBar.Create(hud.transform, () => 1f - StoryProgress, "OCEANUS", 1, 1, true);          // one fight: no phase count
 
         counter = UIKit.Text("Knots", hud.transform, "", 28, Color.white);
         counter.enabled = bossBar == null;
@@ -411,17 +434,17 @@ public class OceanusPhase1 : MonoBehaviour
         counter.rectTransform.sizeDelta = new Vector2(600f, 40f);
         counter.rectTransform.anchoredPosition = new Vector2(0f, 48f);
         Edge(counter);
-        hint = UIKit.Text("Hint", hud.transform, "WASD swim    SPACE dash    E untangle", 18, new Color(0.85f, 0.93f, 1f, 1f));
-        hint.rectTransform.anchorMin = hint.rectTransform.anchorMax = new Vector2(1f, 0f);
+        hint = UIKit.Text("Hint", hud.transform, "WASD swim    SPACE dash    F untangle", 18, new Color(0.85f, 0.93f, 1f, 1f));
+        hint.rectTransform.anchorMin = hint.rectTransform.anchorMax = new Vector2(1f, 1f);   // top right: her bar has the bottom
         hint.rectTransform.pivot = new Vector2(1f, 0.5f);
         hint.rectTransform.sizeDelta = new Vector2(760f, 30f);
-        hint.rectTransform.anchoredPosition = new Vector2(-40f, 48f);
+        hint.rectTransform.anchoredPosition = new Vector2(-40f, -44f);
         hint.alignment = TextAnchor.MiddleRight;
         Edge(hint);
 
-        Image key = UIKit.Box("Prompt", hud.transform, new Vector2(64f, 60f), Vector2.zero, UIKit.Navy, 5f, out Image border);
-        Text e = UIKit.Text("E", key.rectTransform, "E", 28, Color.white);
-        UIKit.Stretch(e.rectTransform);
+        Image key = UIKit.Box("Prompt", hud.transform, new Vector2(64f, 60f), Vector2.zero, KeyNext, 5f, out Image border);
+        Text f = UIKit.Text("F", key.rectTransform, "F", 28, Color.white);
+        UIKit.Stretch(f.rectTransform);
         prompt = border.rectTransform;
         prompt.gameObject.SetActive(false);
     }
@@ -467,23 +490,14 @@ public class OceanusPhase1 : MonoBehaviour
     {
         if (seenIntro) { yield return Banner("UNTANGLE HER HAIR", 1.6f); yield break; }
         Tutorials.Mark("oceanus.howto");
-        Image dim = UIKit.Image("Dim", hud.transform, new Color(0.03f, 0.02f, 0.14f, 0.7f));
-        UIKit.Stretch(dim.rectTransform);
-        Image face = UIKit.Box("Card", dim.rectTransform, new Vector2(1240f, 520f), Vector2.zero, UIKit.Navy, 6f, out Image border);
-        Text title = UIKit.Text("Title", face.rectTransform, "UNTANGLE HER HAIR", 40, new Color(0.8f, 0.75f, 1f));
-        UIKit.Center(title.rectTransform, new Vector2(1180f, 60f), new Vector2(0f, 185f));
-        Text body = UIKit.Text("Body", face.rectTransform,
-            "Trash is knotted into Oceanus's hair.\n\nPress E by a glinting piece, then type the word.\nOuter pieces come first.\n\n" +
-            "A freed side strand lashes out. Dodge it, her creatures\nand her bubbles. Caught in a bubble? Mash SPACE.\n\n" +
-            "Eat jellyfish to restore your shield.\nPlastic bags look like them.", 22, Color.white, TextAnchor.MiddleCenter, true);
-        body.lineSpacing = 1.2f;
-        UIKit.Center(body.rectTransform, new Vector2(1180f, 360f), new Vector2(0f, -22f));
-        ContinueIndicator.AddTo(face.rectTransform, UIKit.PixelFont());
+        Catalog.Discover("deepsea", null, true);
+        GameObject card = StoryCard.Build(hud.transform, "UNTANGLE HER HAIR",
+            "F by glinting trash, type the word.\nDodge her. In a bubble? Mash SPACE.\nEat jellyfish for shield, not bags.");
         float shown = Time.unscaledTime;
         yield return null;
         while (!(Time.unscaledTime - shown > 0.8f && Time.timeScale > 0f && ContinueIndicator.Pressed())) yield return null;
         AudioManager.Sfx("ui_select", 0.7f, 0.03f);
-        Destroy(dim.gameObject);
+        Destroy(card);
         yield return null;   // let that key press go by
     }
 
@@ -534,13 +548,14 @@ public class OceanusPhase1 : MonoBehaviour
 
         bool can = playing && !busy && !turtle.IsDead && !turtle.trapped && Time.timeScale > 0f && nearest != null;
         prompt.gameObject.SetActive(can);
+        if (can || busy) CatalogUI.ClaimF();        // a catalogue note on screen must not open on this F (or an F in a word)
         if (can)
         {
             Vector2 above = ToHud(nearest.root.position);
             float top = ((RectTransform)hud.transform).rect.height * 0.5f;
             prompt.anchoredPosition = above + new Vector2(0f, above.y > top - 160f ? -96f : 92f);   // under, near the top
             Keyboard kb = Keyboard.current;
-            if (kb != null && (kb.eKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame)) StartCoroutine(Untangle(nearest));
+            if (kb != null && (kb.fKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame)) StartCoroutine(Untangle(nearest));
         }
     }
 
@@ -605,7 +620,7 @@ public class OceanusPhase1 : MonoBehaviour
         // A word from the dictionary file to type, longer for knots deeper in the hair.
         int lastLayer = k.strand.knots.Length - 1;
         string word = PickWord(k.depth == 0 ? 3 : k.depth == lastLayer ? 5 : 4);     // 3, 4, and 5 letters only for the innermost layer
-        if (knots.Count - freed == 1) word = "ATONE";                                // the very last piece is always this word
+        if (knots.Count - freed == 1) word = LastWord;                               // the very last piece is always this word
         int count = word.Length;
 
         qteRoot = UIKit.Rect("Quick Time Event", hud.transform);
@@ -614,21 +629,21 @@ public class OceanusPhase1 : MonoBehaviour
         var marks = new Text[count];
         for (int i = 0; i < count; i++)
         {
-            faces[i] = UIKit.Box("Key", qteRoot, new Vector2(76f, 72f), new Vector2((i - (count - 1) * 0.5f) * 96f, 0f), UIKit.Navy, 5f, out Image b);
+            faces[i] = UIKit.Box("Key", qteRoot, new Vector2(76f, 72f), new Vector2((i - (count - 1) * 0.5f) * 96f, 0f), KeyIdle, 5f, out Image b);
             marks[i] = UIKit.Text("Letter", faces[i].rectTransform, word[i].ToString(), 30, Color.white);
             UIKit.Stretch(marks[i].rectTransform);
         }
         Image back = UIKit.Image("Timer Back", qteRoot, new Color(0.05f, 0.04f, 0.22f, 0.95f));
-        UIKit.Center(back.rectTransform, new Vector2(count * 96f, 18f), new Vector2(0f, -62f));
-        Image fill = UIKit.Image("Timer", back.rectTransform, new Color(0.78f, 0.55f, 1f, 1f));
+        UIKit.Center(back.rectTransform, new Vector2(count * 96f - 20f, 10f), new Vector2(0f, -56f));
+        Image fill = UIKit.Image("Timer", back.rectTransform, KeyRed);
         fill.rectTransform.anchorMin = Vector2.zero; fill.rectTransform.anchorMax = Vector2.one;
-        fill.rectTransform.offsetMin = new Vector2(3f, 3f); fill.rectTransform.offsetMax = new Vector2(-3f, -3f);
+        fill.rectTransform.offsetMin = new Vector2(2f, 2f); fill.rectTransform.offsetMax = new Vector2(-2f, -2f);
 
         float total = (extraSeconds + secondsPerKey * count) * BossAssist.Ease(BossAssist.typing), left = total;
         int done = 0;
         float wrong = 0f;
         bool letGo = false;
-        yield return null;       // the E press doesn't count
+        yield return null;       // the F press doesn't count
         while (done < count && left > 0f && !hit && !letGo && !turtle.IsDead && !turtle.trapped)
         {
             if (Time.timeScale > 0f)
@@ -646,8 +661,9 @@ public class OceanusPhase1 : MonoBehaviour
             wrong = Mathf.MoveTowards(wrong, 0f, Time.deltaTime * 4f);
             for (int i = 0; i < count; i++)
             {
-                faces[i].color = i < done ? new Color(0.35f, 0.75f, 0.65f, 1f) : i == done ? new Color(0.45f, 0.35f, 0.85f, 1f) : UIKit.Navy;
-                if (wrong > 0.4f) faces[i].color = new Color(0.8f, 0.25f, 0.5f, 1f);
+                faces[i].color = i < done ? KeyDone : i == done ? KeyNext : KeyIdle;
+                if (wrong > 0.4f) faces[i].color = KeyRed;
+                marks[i].color = i < done && wrong <= 0.4f ? KeyIdle : Color.white;
                 faces[i].rectTransform.parent.localScale = Vector3.one * (i == done ? 1.12f : 1f);
             }
             fill.rectTransform.anchorMax = new Vector2(Mathf.Clamp01(left / total), 1f);
@@ -660,6 +676,11 @@ public class OceanusPhase1 : MonoBehaviour
         }
 
         turtle.Hurt -= broken;
+        if (done >= count && knots.Count - freed == 1)
+        {
+            Vector2 screen = ((RectTransform)hud.transform).rect.size;     // as parts of the screen, so any canvas can find it again
+            LastWordSpot = new Vector2(0.5f + qteRoot.anchoredPosition.x / screen.x, 0.5f + qteRoot.anchoredPosition.y / screen.y);
+        }
         Destroy(qteRoot.gameObject);
         turtle.locked = false;
         if (done >= count) Free(k);

@@ -23,6 +23,8 @@ public class DialogueVoice
     {
         // The whale: slow and heavy.
         { "whale", new Style { charsPerSecond = 28f, every = 0.095f, volume = 1f, jitter = 0.035f, stop = 0.28f, comma = 0.14f } },
+        // Oceanus: unhurried, a soft low murmur (her sounds are 0.13 s, so each ends before the next).
+        { "oceanus", new Style { charsPerSecond = 23f, every = 0.13f, volume = 0.6f, jitter = 0.025f, stop = 0.4f, comma = 0.2f } },
         // The main character: quick little bubbles, "blu blu blu".
         { "mc", new Style { charsPerSecond = 34f, every = 0.075f, volume = 0.7f, jitter = 0.11f } },
     };

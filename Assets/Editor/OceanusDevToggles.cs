@@ -7,7 +7,7 @@ using UnityEngine;
 //   Oceanus > Play
 //       From Main Menu (on/off)   pressing Play starts at the main menu, whatever scene is open
 //       Open Scene Only  Cmd+Alt+P plays just the open scene, this once
-//       Shark Chase / Coral Reef / Bird Stage   open that stage and play it, this once
+//       Shark Chase / Coral Reef / Bird Stage / Whale / Oceanus / The Credits   open that stage (or the ending credits) and play it, this once
 //   Oceanus > Test Shortcuts      on/off switches that bend the game for testing (all off = the real game)
 //       Skip Intro Cutscene, Skip Chase Tutorial, Reef Title Card Every Time, Reef Net Comes Quickly,
 //       Bird Stage Starts Near The End, Unlock Everything (stages + catalog), Turn All Off
@@ -15,6 +15,7 @@ using UnityEngine;
 //       Reset To First Run        wipes this computer's save and turns every shortcut off: the next Play is
 //                                 exactly a new player's first run (intro, tutorials, START GAME, no unlocks)
 //       Reset Story Progress Only stages, CONTINUE, catalog, karma and bests (keeps audio and menu settings)
+//       Karma: Give Enough For Good Ending / Karma: Reset To 0   (in or out of Play; START GAME wipes karma)
 //       Show Saved Data           prints what's saved to the Console
 //
 // Stage launches from Play don't change the CONTINUE stage (SceneFlow ignores the scene Play started in),
@@ -87,6 +88,48 @@ public static class OceanusDevToggles
     [MenuItem("Oceanus/Play/Whale (dialogue)", false, 115)] static void PlayWhale() => PlayStage(WhalePath);
     [MenuItem("Oceanus/Play/Oceanus (goddess)", false, 116)] static void PlayOceanus() => PlayStage(OceanusPath);
 
+    // The ending credits at once: the bird scene is only a host, it plays the credits and goes back to the main menu.
+    [MenuItem("Oceanus/Play/The Credits (ending roll)", false, 117)]
+    static void PlayCredits()
+    {
+        if (EditorApplication.isPlaying) { EditorApplication.isPlaying = false; return; }
+        if (!System.IO.File.Exists(BirdPath)) BirdStageSetup.Create();
+        EditorPrefs.SetBool(SceneFlow.DevCreditsKey, true);
+        PlayStage(BirdPath);
+        if (!EditorApplication.isPlayingOrWillChangePlaymode) EditorPrefs.SetBool(SceneFlow.DevCreditsKey, false);   // the launch was cancelled
+    }
+
+    // The good ending's film and then the credits, hosted by the bird scene like The Credits. Nothing is saved.
+    [MenuItem("Oceanus/Play/The Good Ending (film + credits)", false, 120)]
+    static void PlayGoodEnding()
+    {
+        if (EditorApplication.isPlaying) { EditorApplication.isPlaying = false; return; }
+        if (!System.IO.File.Exists(BirdPath)) BirdStageSetup.Create();
+        EditorPrefs.SetBool(SceneFlow.DevGoodEndingKey, true);
+        PlayStage(BirdPath);
+        if (!EditorApplication.isPlayingOrWillChangePlaymode) EditorPrefs.SetBool(SceneFlow.DevGoodEndingKey, false);   // the launch was cancelled
+    }
+
+    // The culmination (hair, canister, SPACE dash, her eyes) at once, skipping the dive and the fight.
+    [MenuItem("Oceanus/Play/The Finale (canister QTE)", false, 118)]
+    static void PlayFinale()
+    {
+        if (EditorApplication.isPlaying) { EditorApplication.isPlaying = false; return; }
+        EditorPrefs.SetBool(SceneFlow.DevFinaleKey, true);
+        PlayStage(OceanusPath);
+        if (!EditorApplication.isPlayingOrWillChangePlaymode) EditorPrefs.SetBool(SceneFlow.DevFinaleKey, false);   // the launch was cancelled
+    }
+
+    // The end of the fight: one piece left beside the turtle. Press F, type ATONE, watch the way into the finale.
+    [MenuItem("Oceanus/Play/The Last ATONE (into the finale)", false, 119)]
+    static void PlayLastKnot()
+    {
+        if (EditorApplication.isPlaying) { EditorApplication.isPlaying = false; return; }
+        EditorPrefs.SetBool(SceneFlow.DevLastKnotKey, true);
+        PlayStage(OceanusPath);
+        if (!EditorApplication.isPlayingOrWillChangePlaymode) EditorPrefs.SetBool(SceneFlow.DevLastKnotKey, false);   // the launch was cancelled
+    }
+
     static void PlayStage(string path)
     {
         if (EditorApplication.isPlaying) { EditorApplication.isPlaying = false; return; }
@@ -128,8 +171,6 @@ public static class OceanusDevToggles
             "The bird stage starts with the sea mostly oiled.", "The bird stage starts clean."),
         ("Oceanus/Test Shortcuts/Unlock Everything (stages + catalog)", Progress.DevUnlockAllKey,
             "Every stage and catalog page shows as unlocked.", "Stages and the catalog use the real save again."),
-        ("Oceanus/Test Shortcuts/Bird Stage: Die Straight Away (whale cutscene)", SceneFlow.DevBirdDieKey,
-            "The bird stage (story) ends a couple of seconds in: the sea is fully oiled and the bird dies, so the whale cutscene plays.", "The bird stage plays normally."),
     };
 
     static void Toggle(int i)
@@ -159,8 +200,6 @@ public static class OceanusDevToggles
     [MenuItem("Oceanus/Test Shortcuts/Bird Stage Starts Near The End", true)] static bool C4() => Check(4);
     [MenuItem("Oceanus/Test Shortcuts/Unlock Everything (stages + catalog)", false, 205)] static void T5() => Toggle(5);
     [MenuItem("Oceanus/Test Shortcuts/Unlock Everything (stages + catalog)", true)] static bool C5() => Check(5);
-    [MenuItem("Oceanus/Test Shortcuts/Bird Stage: Die Straight Away (whale cutscene)", false, 206)] static void T6() => Toggle(6);
-    [MenuItem("Oceanus/Test Shortcuts/Bird Stage: Die Straight Away (whale cutscene)", true)] static bool C6() => Check(6);
 
     [MenuItem("Oceanus/Test Shortcuts/Turn All Off", false, 220)]
     public static void TurnAllShortcutsOff()
@@ -199,11 +238,29 @@ public static class OceanusDevToggles
                 "(Audio and menu settings are kept.)", "Reset", "Cancel"))
             return;
         Catalog.ResetAll();
+        StoryEndings.ResetReached();
         ReefCoralGuide.ResetAll();
         Progress.ResetAll(SceneFlow.Chase, SceneFlow.Game, SceneFlow.Bird, SceneFlow.Whale, "Oceanus");
         SceneFlow.ClearContinue();
         Karma.ResetRun();
         Debug.Log("Save data: story progress reset.");
+    }
+
+    // Karma: the good ending needs Karma.Value >= StoryEndings.goodEndingKarma when the Oceanus stage ends.
+    [MenuItem("Oceanus/Save Data/Karma: Give Enough For Good Ending", false, 305)]
+    static void GiveGoodEndingKarma()
+    {
+        int boost = Karma.DevGiveEnoughForGoodEnding();
+        Debug.Log("Karma: " + Karma.Value + " / " + StoryEndings.goodEndingKarma + " needed -> good ending." +
+                  (boost > 0 ? " (dev boost +" + boost + ")" : " (already had enough, no boost)") +
+                  " START GAME starts a new story and wipes it: use CONTINUE, the stage select or the Play menu.");
+    }
+
+    [MenuItem("Oceanus/Save Data/Karma: Reset To 0", false, 306)]
+    static void ResetKarma()
+    {
+        Karma.DevResetToZero();
+        Debug.Log("Karma: reset to 0 (good ending needs " + StoryEndings.goodEndingKarma + ").");
     }
 
     [MenuItem("Oceanus/Save Data/Show Saved Data", false, 312)]
@@ -215,7 +272,8 @@ public static class OceanusDevToggles
             sb.Append("  ").Append(stage).Append(": ").Append(Progress.IsCompletedSaved(stage) ? "completed" : "not completed")
               .Append(", Endless best ").Append(Progress.BestDistance(stage)).Append(" m\n");
         sb.Append("  Catalog: ").Append(Catalog.DiscoveredCount).Append(" discovered\n");
-        sb.Append("  Karma: ").Append(Karma.Value).Append(" (fish freed: ").Append(Karma.CountOf("Freed fish")).Append(")\n");
+        sb.Append("  Karma: ").Append(Karma.Value).Append(" / ").Append(StoryEndings.goodEndingKarma).Append(" for the good ending (fish freed: ")
+          .Append(Karma.CountOf("Freed fish")).Append(", dev boost: ").Append(Karma.CountOf("Dev boost")).Append(")\n");
         int onCount = 0;
         foreach (var s in Shortcuts) if (EditorPrefs.GetBool(s.key, false)) { onCount++; sb.Append("  Test shortcut ON: ").Append(s.menu.Substring(s.menu.LastIndexOf('/') + 1)).Append('\n'); }
         if (onCount == 0) sb.Append("  Test shortcuts: all off\n");

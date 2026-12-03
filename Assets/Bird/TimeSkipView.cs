@@ -29,6 +29,8 @@ public class TimeSkipView : MonoBehaviour
     public bool showPlate = true;
     [Tooltip("The night laid over the scene as a dither. Off: only the clock (it sits on the fan wipe's black).")]
     public bool showNight = true;
+    [Tooltip("A still, muted clock: no racing hand and no growing as it appears. For the opening's years-later card.")]
+    public bool quiet;
 
     public static TimeSkipView Create(Transform parent)
     {
@@ -153,14 +155,14 @@ public class TimeSkipView : MonoBehaviour
         // Hands: hour, minute, and a thin red one that races.
         Beam(c, hour * Mathf.Deg2Rad, 0f, 14f, 3, Ink);
         Beam(c, minute * Mathf.Deg2Rad, 0f, 22f, 2, Ink);
-        Beam(c, second * Mathf.Deg2Rad, 0f, 25f, 1, new Color32(255, 128, 104, 255));                       // coral
+        if (!quiet) Beam(c, second * Mathf.Deg2Rad, 0f, 25f, 1, new Color32(255, 128, 104, 255));           // coral
         for (int y = -2; y <= 2; y++)
             for (int x = -2; x <= 2; x++)
                 if (x * x + y * y <= 5) Put((int)c + x, (int)c + y, x * x + y * y <= 2 ? Brass : Ink);
         dial.SetPixels32(dialPx);
         dial.Apply();
-        dialView.color = new Color(1f, 1f, 1f, fade);
-        dialView.rectTransform.localScale = Vector3.one * (0.8f + 0.2f * fade);
+        dialView.color = quiet ? new Color(0.62f, 0.68f, 0.82f, fade) : new Color(1f, 1f, 1f, fade);
+        dialView.rectTransform.localScale = Vector3.one * (quiet ? 1f : 0.8f + 0.2f * fade);
     }
 
     void Put(int x, int y, Color32 color)

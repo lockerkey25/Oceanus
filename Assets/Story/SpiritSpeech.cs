@@ -18,12 +18,20 @@ public static class SpiritSpeech
         img.sprite = Spirit.BubbleSprite();
         img.rectTransform.sizeDelta = new Vector2(26f * 4.5f, 19f * 4.5f);
         img.rectTransform.pivot = new Vector2(0.15f, 0.2f);
-        Text dots = UIKit.Text("Dots", root, "", 26, new Color(0.05f, 0.08f, 0.32f, 1f));
-        UIKit.Center(dots.rectTransform, new Vector2(110f, 40f), new Vector2(52f, 56f));
+        // three square dots in the middle of the bubble's body (a typed "..." sat off to one side)
+        Color ink = new Color(0.05f, 0.08f, 0.32f, 1f);
+        Vector2 middle = new Vector2((13f / 26f - 0.15f) * 26f * 4.5f, (12f / 19f - 0.2f) * 19f * 4.5f);
+        var dots = new Image[3];
+        for (int i = 0; i < dots.Length; i++)
+        {
+            dots[i] = UIKit.Image("Dot", root, ink);
+            UIKit.Center(dots[i].rectTransform, new Vector2(9f, 9f), middle + new Vector2((i - 1) * 22.5f, 0f));
+            dots[i].enabled = false;
+        }
         Vector2 Place()
         {
             // above and a little to the right of the spirit, so the tail (at the bubble's lower left) points down at it
-            Vector3 sp = cam.WorldToScreenPoint(spirit.transform.position + new Vector3(0.12f, 0.5f, 0f));
+            Vector3 sp = cam.WorldToScreenPoint(spirit.transform.position + new Vector3(0.1f, 0.36f, 0f));
             RectTransformUtility.ScreenPointToLocalPointInRectangle((RectTransform)canvas.transform, sp, null, out Vector2 local);
             return local;
         }
@@ -37,7 +45,7 @@ public static class SpiritSpeech
         }
         for (float t = 0f; t < 2.6f; t += Time.deltaTime)
         {
-            dots.text = new string('.', Mathf.Clamp(1 + (int)(t / 0.65f), 1, 3));
+            for (int i = 0; i < dots.Length; i++) dots[i].enabled = i <= (int)(t / 0.65f);
             root.localScale = Vector3.one * (1f + 0.02f * Mathf.Sin(t * 5f));
             root.anchoredPosition = Place();
             yield return null;
@@ -57,7 +65,8 @@ public static class SpiritSpeech
         {
             float k = t / 0.35f;
             root.localScale = Vector3.one * (1f + 0.35f * k);
-            img.color = new Color(1f, 1f, 1f, 1f - k); dots.color = new Color(0.05f, 0.08f, 0.32f, 1f - k);
+            img.color = new Color(1f, 1f, 1f, 1f - k);
+            foreach (Image d in dots) d.color = new Color(ink.r, ink.g, ink.b, 1f - k);
             root.anchoredPosition = Place();
             for (int i = 0; i < bits.Count; i++)
             {

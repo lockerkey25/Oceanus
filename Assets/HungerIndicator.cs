@@ -48,7 +48,7 @@ public class HungerIndicator : MonoBehaviour
     private Canvas canvas;
     private RectTransform canvasRect, root, blockRoot, boneRect;
     private Image boneImage;
-    private CanvasGroup group;
+    private CanvasGroup group, hpGroup;
     private Image[] block;
     private Text warning;
     private float flash;        // set to 1 on a hunger bite, fades to 0
@@ -213,6 +213,13 @@ public class HungerIndicator : MonoBehaviour
         bool hpVisible = hpRect == null || (hpRect.gameObject.activeInHierarchy && (hpBar.GetComponentInParent<Canvas>() == null || hpBar.GetComponentInParent<Canvas>().enabled));
         bool show = hpVisible && HasControl() && !health.IsDead && health.decayOverTime;
         group.alpha = Mathf.MoveTowards(group.alpha, show ? 1f : 0f, 4f * dt);
+        // Never ahead of the HP bar: while the chase intro holds it back and slides it in (it fades in with the slide),
+        // this bar stays hidden and arrives together with it.
+        if (hpRect != null)
+        {
+            if (hpGroup == null) hpGroup = hpRect.GetComponent<CanvasGroup>();
+            if (hpGroup != null) group.alpha = Mathf.Min(group.alpha, hpGroup.alpha);
+        }
         if (cardRoot != null) UpdateCard();
         if (group.alpha <= 0.001f) return;
         Place();
@@ -263,6 +270,7 @@ public class HungerIndicator : MonoBehaviour
     void OpenCard()
     {
         Tutorials.Mark("hunger");
+        Catalog.Discover("hunger");                              // its Catalog page (toast waits for this card)
         savedScale = Time.timeScale;
         Time.timeScale = 0f;
         cardOpenedAt = Time.unscaledTime;

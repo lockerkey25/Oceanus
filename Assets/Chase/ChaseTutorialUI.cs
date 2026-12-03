@@ -218,6 +218,7 @@ public class ChaseTutorialUI : MonoBehaviour
         Sprite pic = entry != null ? Catalog.IconFor(entry) : null;
         bool hasPicture = pic != null;
         cardEntry = entry;
+        if (entry != null) CatalogUI.Covered(entry.id);   // this card says it: no "added to catalog" banner too
         // The key lessons (swim, dash) carry on when you press the key they teach, so no ENTER mark.
         Transform cont = prompt.transform.Find("Continue");
         if (cont != null) cont.gameObject.SetActive(kind != Prompt.Swim && kind != Prompt.Dash);
@@ -278,6 +279,7 @@ public class ChaseTutorialUI : MonoBehaviour
             case Prompt.Food: return Catalog.Get("seaweed");
             case Prompt.Trash: return Catalog.Get("trash");
             case Prompt.Shelter: return Catalog.Get("coral");
+            case Prompt.Net: return Catalog.Get("net");
             default: return null;
         }
     }

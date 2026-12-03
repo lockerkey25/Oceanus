@@ -187,6 +187,7 @@ public partial class BirdStage : MonoBehaviour
     {
         public Transform t; public SpriteRenderer sr; public float speed, baseY, phase, spin, radius; public bool alive;
     }
+    private const float BirdOutlineFade = 0.55f;     // the item outlines here are fainter than in the Reef
     private readonly List<Trash> trash = new List<Trash>();
     private Sprite[] trashSprites;
     private float trashTimer = 3f, schoolTimer = 3f;
@@ -262,17 +263,31 @@ public partial class BirdStage : MonoBehaviour
             else camX = story ? 0.85f * storyMeters : -endlessHalf * Mathf.Log(1f - 0.85f / endlessCap);
         }
         startX = camX;
-        if (story && SceneFlow.DevBirdDies) StartCoroutine(DevDie());
+        if (SceneFlow.TakeDevCredits()) StartCoroutine(DevCreditsRoll(false));
+        else if (SceneFlow.TakeDevGoodEnding()) StartCoroutine(DevCreditsRoll(true));
     }
 
-    // Dev shortcut (Oceanus > Test Shortcuts): the sea is all oil and the bird dies, so the ending can be tested at once.
-    IEnumerator DevDie()
+    // Dev shortcut (Oceanus > Play > The Credits, or The Good Ending with its film first): at once.
+    IEnumerator DevCreditsRoll(bool film)
     {
-        yield return new WaitForSeconds(2.5f);
-        storyMeters = 1f;                                   // coverage = flown / story length: full
-        yield return null; yield return null;
-        if (health != null) health.Damage(5000f, "Hunger");
+        // The bird scene is only a host: freeze it and silence it, so the bird can't get hurt (or die) behind the credits.
+        Time.timeScale = 0f;
+        enabled = false;
+        if (waves != null) waves.volume = 0f;
+        if (wings != null) wings.volume = 0f;
+        PauseMenu.Block(true);
+        yield return new WaitForSecondsRealtime(0.5f);
+        if (film)
+        {
+            AudioManager.FadeOutMusic(0.05f, false);
+            yield return GoodEnding.Play(transform, ok => { });     // nothing is saved: no karma, no clear
+        }
+        yield return Credits.Play(transform);
+        PauseMenu.Block(false);
+        Time.timeScale = 1f;
+        SceneFlow.LoadMainMenu();
     }
+
     void BuildCamera()
     {
         cam = Camera.main;
@@ -968,6 +983,7 @@ public partial class BirdStage : MonoBehaviour
     {
         if (!story || SceneFlow.DevBirdNearEnd || Tutorials.Seen("bird.dive")) yield break;
         Tutorials.Mark("bird.dive");
+        Catalog.Discover("bird", null, true);                   // quietly: the Diving Birds page
         tutorialRunning = true;
         yield return WaitReal(1.2f);
         ShowCard("SWOOP!", "Press SPACE to dive into the sea and catch fish.");
@@ -1002,6 +1018,7 @@ public partial class BirdStage : MonoBehaviour
         while (!bird.IsDead && bird.Oiled01 <= 0f && coverageNow < 0.25f) yield return null;
         if (!bird.IsDead)
         {
+            Catalog.Discover("oil", null, true);                // quietly: the Oil Spills page
             ShowCard("OIL!", "Oil coats your feathers: you get heavier and fly lower,\nand it clouds your sight. Look for clean water.");
             yield return WaitReal(4f);
             HideCard();
@@ -1194,6 +1211,7 @@ public partial class BirdStage : MonoBehaviour
         Sprite sprite = fishSprites[index][0];
         f.sp = sp;
         f.sr.sprite = sprite;
+        ItemOutlines.Track(f.t.gameObject, ItemOutlines.FoodGreen, BirdOutlineFade);     // green: food (a no-op after the first time)
         f.scale = sprite != null ? sp.width / sprite.bounds.size.x : 1f;
         f.speed = float.IsNaN(swimSpeed) ? Random.Range(sp.speed.x, sp.speed.y) : swimSpeed;
         f.baseY = float.IsNaN(y) ? Random.Range(sp.depth.x, sp.depth.y) : y;
@@ -1253,6 +1271,7 @@ public partial class BirdStage : MonoBehaviour
         }
         Sprite sprite = trashSprites[Random.Range(0, trashSprites.Length)];
         t.sr.sprite = sprite;
+        ItemOutlines.Track(t.t.gameObject, UIKit.Danger, BirdOutlineFade);               // red: it hurts
         float w = trashWidth * Random.Range(0.85f, 1.2f);
         float scale = w / Mathf.Max(0.01f, sprite.bounds.size.x);
         t.t.localScale = new Vector3(scale, scale, 1f);
@@ -1292,6 +1311,7 @@ public partial class BirdStage : MonoBehaviour
 
     IEnumerator TrashCard()
     {
+        Catalog.Discover("trash", null, true);
         ShowCard("TRASH!", "Don't swoop into trash in the water: it hurts.");
         yield return WaitReal(3f);
         HideCard();
@@ -1530,10 +1550,21 @@ public partial class BirdStage : MonoBehaviour
         yield return WhaleRises();
         yield return Farewell();
         if (SceneFlow.CanLoad(SceneFlow.Whale))
-        {   // no black: the last picture is held over the load and melts into the whale's scene, which starts on the same picture
+        {   // out through black: the whale swims on while the picture goes, and the whale's scene fades up from it
             Progress.Complete(SceneFlow.Bird);   // unlocks Overfishing ENDLESS
             Time.timeScale = 1f;
-            yield return SceneHold.Load(SceneFlow.Whale);
+            Canvas veil = UIKit.NewCanvas("Bird To Whale", 600, transform);
+            Image dark = UIKit.Image("Black", veil.transform, Color.clear);
+            UIKit.Stretch(dark.rectTransform);
+            for (float t = 0f; t < 1.5f; t += Time.deltaTime)
+            {
+                dark.color = new Color(0f, 0f, 0f, Mathf.SmoothStep(0f, 1f, t / 1.5f));
+                FarewellFrame(Time.deltaTime);
+                yield return null;
+            }
+            dark.color = Color.black;
+            yield return null;
+            SceneManager.LoadScene(SceneFlow.Whale);
             yield break;
         }
         Canvas c = UIKit.NewCanvas("Bird Ending", 600, transform);

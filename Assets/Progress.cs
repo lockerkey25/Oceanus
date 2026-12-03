@@ -8,22 +8,15 @@ using UnityEngine;
 public static class Progress
 {
     const string Prefix = "Oceanus.Progress.";
-    public const string DevUnlockAllKey = "Oceanus.Dev.UnlockAll";  // EditorPrefs, editor only
+    public const string DevUnlockAllKey = "Oceanus.Dev.UnlockAll";  // dev switch (DevFlags)
 
-    // Editor-only testing switch: every region and every catalog entry counts as unlocked.
-    public static bool DevUnlockAll
-    {
-        get
-        {
-#if UNITY_EDITOR
-            return UnityEditor.EditorPrefs.GetBool(DevUnlockAllKey, false);
-#else
-            return false;
-#endif
-        }
-    }
+    // Testing switch: every region and every catalog entry counts as unlocked.
+    public static bool DevUnlockAll => DevFlags.Get(DevUnlockAllKey);
 
-    public static bool IsCompleted(string region) => DevUnlockAll || IsCompletedSaved(region);
+    // Reaching either ending means the whole story has been seen: every stage counts as completed (the stage select,
+    // Endless), also on a save that got there by a shortcut or before this was so.
+    public static bool IsCompleted(string region) =>
+        DevUnlockAll || IsCompletedSaved(region) || StoryEndings.IsReachedSaved(0) || StoryEndings.IsReachedSaved(1);
 
     public static bool IsCompletedSaved(string region) => PlayerPrefs.GetInt(Prefix + "Completed." + region, 0) == 1;
 
