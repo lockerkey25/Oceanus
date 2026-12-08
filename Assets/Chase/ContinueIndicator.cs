@@ -13,6 +13,37 @@ public class ContinueIndicator : MonoBehaviour
 
     private RectTransform arrow;
     private Vector2 arrowHome;
+    private bool button;
+
+    // The loud version (the picture cards): a gold button with big dark words that gently swells.
+    public void MakeButton()
+    {
+        button = true;
+        Color ink = new Color(0.06f, 0.09f, 0.3f, 1f);
+        RectTransform rt = (RectTransform)transform;
+        rt.sizeDelta = new Vector2(296f, 44f);
+        rt.anchoredPosition = new Vector2(-16f, 10f);
+
+        Image back = new GameObject("Back", typeof(RectTransform)).AddComponent<Image>();
+        back.transform.SetParent(rt, false);
+        back.transform.SetAsFirstSibling();
+        back.color = new Color(1f, 0.84f, 0.18f, 1f);
+        back.raycastTarget = false;
+        back.rectTransform.anchorMin = Vector2.zero;
+        back.rectTransform.anchorMax = Vector2.one;
+        back.rectTransform.offsetMin = back.rectTransform.offsetMax = Vector2.zero;
+
+        Text label = GetComponentInChildren<Text>();
+        label.fontSize = 20;
+        label.color = ink;
+        label.alignment = TextAnchor.MiddleCenter;
+        label.rectTransform.offsetMin = new Vector2(8f, 0f);
+        label.rectTransform.offsetMax = new Vector2(-34f, 0f);
+
+        arrow.GetComponent<Image>().color = ink;
+        arrow.sizeDelta = new Vector2(20f, 15f);
+        arrow.anchoredPosition = arrowHome = new Vector2(-14f, 0f);
+    }
 
     // F opens the Catalog page, so it never counts as "continue", and neither does the key
     // that closes the Catalog page.
@@ -76,6 +107,7 @@ public class ContinueIndicator : MonoBehaviour
         if (arrow == null) return;
         float b = Mathf.Abs(Mathf.Sin(Time.unscaledTime * bobSpeed));  // bounces down and up
         arrow.anchoredPosition = arrowHome + new Vector2(0f, -b * bobHeight + bobHeight * 0.5f);
+        if (button) transform.localScale = Vector3.one * (1f + 0.03f * Mathf.Sin(Time.unscaledTime * bobSpeed));
     }
 
     // Pixel triangle pointing down.

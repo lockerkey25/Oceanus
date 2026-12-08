@@ -16,41 +16,41 @@ public static class Credits
 {
     class Card
     {
-        public string kind, title, body, source;
+        public string title, body, source;
         public string[] pictures;
     }
 
     static readonly Card[] Cards =
     {
-        new Card { kind = "CORAL", title = "Destroyed habitat",
+        new Card { title = "Destroyed habitat",
             body = "Pollution kills coral by blocking sunlight, disrupting algae partnerships, and triggers fatal diseases. " +
                    "Local pollution weakens corals and makes them far less likely to survive or recover.",
             pictures = new[] { "coral_dead_1", "coral_dead_2" } },
-        new Card { kind = "CORAL", title = "Overfishing",
+        new Card { title = "Overfishing",
             body = "Overfishing disrupts the entire coral reef ecosystem primarily by removing herbivorous fish that eat algae, " +
                    "making the reef's ecosystem unbalanced. It also causes the fish population to collapse through " +
                    "indiscriminatory fishing. This includes young fish, breeding fish, and predators.",
             source = "oceanservice.noaa.gov/facts/coral-overfishing.html",
             pictures = new[] { "coral_fishing_1", "coral_fishing_2", "coral_fishing_3", "coral_fishing_4" } },
-        new Card { kind = "BIRD", title = "Oil spillage",
+        new Card { title = "Oil spillage",
             body = "Oil spills from rigs and ships severely harm diving birds by matting their feathers and poisoning them " +
                    "internally, often causing death from hypothermia, drowning, or starvation.",
             pictures = new[] { "bird_oil_2", "bird_oil_3", "bird_oil_4" } },
-        new Card { kind = "BIRD", title = "Overfishing",
+        new Card { title = "Overfishing",
             body = "Overfishing depletes the marine prey that diving birds depend on, leading to lowered energy, lower birth " +
                    "rates, chick starvation, and overall population declines. Diving birds chase prey underwater where nets " +
                    "and other fishing gear increases the risk of drowning or fatal injury.",
             pictures = new[] { "bird_fishing_1", "bird_fishing_2" } },
-        new Card { kind = "WHALE", title = "Industrial whaling",
+        new Card { title = "Industrial whaling",
             body = "Although commercial whaling was banned in 1986, there are severe after effects which, combined with modern " +
                    "human threats, continue to leave several whale species endangered and disrupt the ocean ecosystems.",
             pictures = new[] { "whale_whaling_1", "whale_whaling_2", "whale_whaling_3" } },
-        new Card { kind = "WHALE", title = "Noise pollution",
+        new Card { title = "Noise pollution",
             body = "Noise pollution disrupts how whales communicate, find food, navigate during migration, and stay safe. " +
                    "Chronic noise from ships, sonar, and seismic airguns can cause stress, alter behaviour, and lead to " +
                    "physical injury or death.",
             pictures = new[] { "whale_noise_1", "whale_noise_2" } },
-        new Card { kind = "OCEANUS", title = "Deep water pollution",
+        new Card { title = "Deep water pollution",
             body = "Deep water pollution harms slow-growing marine habitats, like deep water coral, and poisons wildlife through " +
                    "harmful chemical and oil spillage. These issues persist for decades or longer because cold, dark, deep-sea " +
                    "conditions slow down natural breakdown and habitat recovery.",
@@ -227,7 +227,7 @@ public static class Credits
         wordsGroup.alpha = 0f;
         var parts = new List<RectTransform>();
         var gaps = new List<float>();
-        Text title = UIKit.Text("Title", column, card.kind + "  /  " + card.title, 30, Color.white, TextAnchor.UpperLeft, true);
+        Text title = UIKit.Text("Title", column, card.title, 30, Color.white, TextAnchor.UpperLeft, true);
         title.lineSpacing = 1.2f;
         Place(title, ColumnW, parts, gaps, 22f);
         Text body = UIKit.Text("Body", column, card.body, 22, new Color(1f, 1f, 1f, 0.82f), TextAnchor.UpperLeft, true);

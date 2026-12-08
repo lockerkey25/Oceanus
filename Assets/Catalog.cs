@@ -118,7 +118,11 @@ public static class Catalog
             string text = StoryEndings.EndingText(n);
             return StoryEndings.IsReachedSaved(n) ? text + "\n\n" + StoryEndings.karmaName + "  " + StoryEndings.KarmaAt(n) : text;
         }
-        return string.IsNullOrEmpty(item.credit) ? item.text : item.text + "\n\n<color=#7fa8c8><size=12>Photo: " + item.credit + "</size></color>";
+        if (string.IsNullOrEmpty(item.credit)) return item.text;
+        // who, then the licence on its own line, so neither breaks in the middle
+        int comma = item.credit.LastIndexOf(", ", StringComparison.Ordinal);
+        string by = comma > 0 ? item.credit.Substring(0, comma) + "\n" + item.credit.Substring(comma + 2) : item.credit;
+        return item.text + "\n\n<color=#7fa8c8><size=11>Photo: " + by + "</size></color>";
     }
 
     static CatalogDatabase Database()

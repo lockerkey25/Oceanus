@@ -111,7 +111,7 @@ public class ClipCard : MonoBehaviour
         int scale = two ? 2 : 3;
         float clipW = FrameW * scale, clipH = clips ? FrameH * scale : 320f;
         float width = two ? 1248f : 928f;
-        float height = Top + clipH + (keyed ? 178f : 112f);
+        float height = Top + clipH + (keyed ? 190f : 124f);     // room under the words for the ENTER button
         Image panel = CardStyle.Panel(dim.rectTransform, new Vector2(width, height), Vector2.zero);
 
         for (int p = 0; p < specs.Count; p++)
@@ -149,6 +149,7 @@ public class ClipCard : MonoBehaviour
 
         ContinueIndicator indicator = ContinueIndicator.AddTo(panel.rectTransform, UIKit.PixelFont());
         continueLabel = indicator.GetComponentInChildren<Text>();
+        indicator.MakeButton();
         if (review) CloseButton.Add(panel.rectTransform, () => closeAsked = true);
 
         if (pages.Count > 1)
@@ -156,15 +157,9 @@ public class ClipCard : MonoBehaviour
             for (int i = 0; i < pages.Count; i++)
             {
                 Image dot = UIKit.Image("Dot", panel.rectTransform, Color.white);
-                UIKit.Center(dot.rectTransform, new Vector2(12f, 12f), new Vector2((i - (pages.Count - 1) * 0.5f) * 26f, -height * 0.5f + 31f));
+                UIKit.Center(dot.rectTransform, new Vector2(12f, 12f), new Vector2((i - (pages.Count - 1) * 0.5f) * 26f, -height * 0.5f + 32f));
                 dots.Add(dot);
             }
-            Text browse = Words(panel.rectTransform, "Browse", "A / D  BROWSE", 14, new Color(0.5f, 0.8f, 1f, 1f));
-            browse.alignment = TextAnchor.MiddleLeft;
-            RectTransform r = browse.rectTransform;
-            r.anchorMin = r.anchorMax = r.pivot = Vector2.zero;
-            r.sizeDelta = new Vector2(280f, 30f);
-            r.anchoredPosition = new Vector2(22f, 16f);
         }
         Turn(0);
     }

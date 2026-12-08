@@ -90,7 +90,7 @@ MonoBehaviour:
     photos:
     - name: "Washing a Gannet"
       subtitle: "In the real world"
-      text: "A gannet being cleaned in Alabama after the 2010 Deepwater Horizon spill. Oil mats feathers so they stop keeping water out, and the bird chills and cannot fly or dive."
+      text: "A gannet being washed in Alabama after the 2010 Deepwater Horizon oil spill."
       icon: {fileID: 0}
       pictureFile: "Catalog/photo_oil_gannet"
       unlock: ""

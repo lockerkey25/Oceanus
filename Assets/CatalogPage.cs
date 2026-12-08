@@ -110,7 +110,7 @@ public class CatalogPage
             pic = open ? Catalog.ItemIcon(item) : null; tint = item.from != null ? Catalog.IconTint(item.from) : Color.white;
             itemName = open || textOnly ? item.name : "???";
             string head = "<color=#9fd8ff>" + itemName.ToUpperInvariant() + "</color>";
-            if (open && !textOnly && !string.IsNullOrEmpty(item.subtitle)) head += "   <color=#7fa8c8>" + item.subtitle + "</color>";
+            if (open && !textOnly && !string.IsNullOrEmpty(item.subtitle)) head += "\n<color=#7fa8c8>" + item.subtitle + "</color>";     // its own line: side by side they broke mid-phrase
             string general = "";     // a gallery page shows only its current picture's words (the page text would not fit beside them)
             text = head + "\n\n" + Catalog.ItemText(item) + (string.IsNullOrEmpty(general) ? "" : "\n\n<color=#7fa8c8>" + general + "</color>");
         }
@@ -135,13 +135,15 @@ public class CatalogPage
             Place(picture.rectTransform, album ? new Vector2(cw - 32f, ch - 190f) : new Vector2(cw - 60f, ch - 220f), new Vector2(0f, 6f));
             Place(name.rectTransform, new Vector2(cw - 24f, 30f), new Vector2(0f, -ch * 0.5f + 76f));
             name.text = gallery ? itemName : shown;
-            name.fontSize = gallery ? 17 : 20; name.color = Ink;
+            // between the < > when there are two or more pictures
+            Fit(name, gallery ? 17 : 20, gallery && items.Count > 1 ? cw - 100f : cw - 24f); name.color = Ink;
             category.text = gallery && items.Count > 1 ? (gi + 1) + " / " + items.Count : "";
             Place(category.rectTransform, new Vector2(cw - 24f, 24f), new Vector2(0f, -ch * 0.5f + 44f));
 
             float tx = cw * 0.5f + 20f, tw = w - cw - 40f;
             title.alignment = TextAnchor.MiddleCenter;
             title.text = shown.ToUpperInvariant();
+            Fit(title, 34, tw);
             Place(title.rectTransform, new Vector2(tw, 56f), new Vector2(tx, h * 0.5f - 44f));
             LayoutText(tx, tw, h * 0.5f - 112f, text, TextAnchor.UpperCenter);
         }
@@ -169,6 +171,7 @@ public class CatalogPage
             float tx = pic != null ? pw * 0.5f + 40f : 0f, tw = pic != null ? w - pw - 80f : w - 120f;
             title.alignment = TextAnchor.MiddleCenter;
             title.text = shown.ToUpperInvariant();
+            Fit(title, 34, tw);
             Place(title.rectTransform, new Vector2(tw, 60f), new Vector2(tx, h * 0.5f - 50f));
             LayoutText(tx, tw, h * 0.5f - 130f, text, TextAnchor.UpperCenter);
         }
@@ -211,6 +214,12 @@ public class CatalogPage
         Place(linkLine.rectTransform, new Vector2(Mathf.Min(lw, link.preferredWidth + 2f), 3f), new Vector2(lx + lw * 0.5f - Mathf.Min(lw, link.preferredWidth + 2f) * 0.5f, ly - 14f));
         hovered = false;
         Paint();
+    }
+
+    // One line that must stay inside `width`: the type steps down until it does (the pixel font is one size wide per letter).
+    static void Fit(Text t, int size, float width)
+    {
+        t.fontSize = Mathf.Min(size, Mathf.FloorToInt(width / Mathf.Max(1, t.text.Length)));
     }
 
     void LayoutText(float x, float width, float topY, string text, TextAnchor anchor)

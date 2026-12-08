@@ -747,13 +747,15 @@ public class ReefCoralGuide : MonoBehaviour
         UIKit.Center(title.rectTransform, new Vector2(660f, 56f), new Vector2(190f, 245f));
         Text latin = UIKit.Text("Latin", f, s.kind.latin, 20, new Color(0.5f, 0.8f, 1f, 1f), TextAnchor.MiddleLeft);
         UIKit.Center(latin.rectTransform, new Vector2(660f, 30f), new Vector2(190f, 200f));
-        Text type = UIKit.Text("Type", f, "TYPE   " + s.kind.type, 20, Color.white, TextAnchor.MiddleLeft, true);
+        // one line: a long kind steps the type down (the pixel font is one size wide per letter)
+        Text type = UIKit.Text("Type", f, "TYPE   " + s.kind.type, Mathf.Min(20, 660 / ("TYPE   " + s.kind.type).Length), Color.white, TextAnchor.MiddleLeft);
         UIKit.Center(type.rectTransform, new Vector2(660f, 30f), new Vector2(190f, 150f));
         Text fact = UIKit.Text("Fact", f, s.kind.fact, 22, Color.white, TextAnchor.UpperLeft, true);
         fact.lineSpacing = 1.25f;
         UIKit.Center(fact.rectTransform, new Vector2(660f, 190f), new Vector2(190f, 15f));
-        Text threat = UIKit.Text("Threat", f, "MAIN THREAT   " + s.kind.threat, 20, new Color(1f, 0.6f, 0.55f, 1f), TextAnchor.MiddleLeft, true);
-        UIKit.Center(threat.rectTransform, new Vector2(660f, 30f), new Vector2(190f, -125f));
+        Text threat = UIKit.Text("Threat", f, "MAIN THREAT\n" + s.kind.threat, 20, new Color(1f, 0.6f, 0.55f, 1f), TextAnchor.MiddleLeft, true);
+        threat.lineSpacing = 1.4f;                       // label over the words: side by side they broke mid-phrase
+        UIKit.Center(threat.rectTransform, new Vector2(660f, 64f), new Vector2(190f, -135f));
 
         // Footer.
         int count = ReadCount();
