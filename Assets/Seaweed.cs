@@ -21,6 +21,7 @@ public class SeaweedSway : MonoBehaviour
     public float bend = RootedBend;
     [Tooltip("Sway cycles per second (each plant picks its own around this).")]
     public float speed = 0.24f;
+    public Sprite Picture => baseSprite;   // the shape it is showing, unbent
     // What spawners count this as (the sprite it was spawned with), whatever shape is showing.
     [System.NonSerialized] public Sprite countsAs;
 
@@ -204,6 +205,13 @@ public class SeaweedKeeper : MonoBehaviour
     float next;
     bool firstPass = true;
     int looks;
+    // Performance: renderers already looked at are skipped on later passes, and "is this sprite seaweed" is
+    // worked out once per sprite. (Every 3 s it used to re-check every sprite in the scene, each with several
+    // GetComponentInParent calls and a lower-cased copy of the sprite name: a stutter in a busy Reef.)
+    readonly System.Collections.Generic.HashSet<Object> seen = new System.Collections.Generic.HashSet<Object>();
+    static readonly System.Collections.Generic.Dictionary<Sprite, bool> seaweedSprite = new System.Collections.Generic.Dictionary<Sprite, bool>();
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetCache() => seaweedSprite.Clear();
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void Hook()
@@ -212,7 +220,11 @@ public class SeaweedKeeper : MonoBehaviour
         SceneManager.sceneLoaded += OnSceneLoaded;
     }
 
-    static void OnSceneLoaded(Scene scene, LoadSceneMode mode) => new GameObject("Seaweed Keeper").AddComponent<SeaweedKeeper>();
+    static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        seaweedSprite.Clear();   // sprites made at run time in the last scene are gone
+        new GameObject("Seaweed Keeper").AddComponent<SeaweedKeeper>();
+    }
 
     void Start() => next = Time.unscaledTime + 0.1f;   // after the spawners have placed their food
 
@@ -226,14 +238,22 @@ public class SeaweedKeeper : MonoBehaviour
             bool reefStart = firstPass && SceneManager.GetActiveScene().name == SceneFlow.Game;
             firstPass = false;
             foreach (SpriteRenderer sr in FindObjectsByType<SpriteRenderer>())
-                if (IsSeaweed(sr)) Take(sr.GetComponentInParent<FloatBob>() != null ? sr.GetComponentInParent<FloatBob>().gameObject : sr.gameObject, sr, reefStart);
+            {
+                if (sr == null || !seen.Add(sr)) continue;   // looked at before
+                if (!IsSeaweed(sr)) continue;
+                FloatBob bob = sr.GetComponentInParent<FloatBob>();
+                Take(bob != null ? bob.gameObject : sr.gameObject, sr, reefStart);
+            }
             return;
         }
+        // Spawned seaweed now starts its own sway (FloatingFood / GroundSeaweed), so this is only a slow backstop.
+        if (looks % 4 != 0) return;
         GameObject[] food;
         try { food = GameObject.FindGameObjectsWithTag("Food"); }
         catch (UnityException) { return; }
         foreach (GameObject go in food)
         {
+            if (go == null || !seen.Add(go)) continue;
             SpriteRenderer sr = go.GetComponentInChildren<SpriteRenderer>();
             if (IsSeaweed(sr)) Take(go, sr, false);
         }
@@ -241,8 +261,15 @@ public class SeaweedKeeper : MonoBehaviour
 
     // (Not the outline copies of one: swaying those on their own pulled the outline away from its plant.)
     static bool IsSeaweed(SpriteRenderer sr) =>
-        sr != null && sr.sprite != null && sr.name != "Outline" && sr.sprite.name.ToLowerInvariant().Contains("seaweed") &&
+        sr != null && sr.sprite != null && sr.name != "Outline" && SeaweedSprite(sr.sprite) &&
         sr.GetComponentInParent<SeaweedSway>() == null;
+
+    static bool SeaweedSprite(Sprite s)
+    {
+        if (!seaweedSprite.TryGetValue(s, out bool yes))
+            seaweedSprite[s] = yes = s.name.IndexOf("seaweed", System.StringComparison.OrdinalIgnoreCase) >= 0;
+        return yes;
+    }
 
     static void Take(GameObject go, SpriteRenderer sr, bool reefStart)
     {

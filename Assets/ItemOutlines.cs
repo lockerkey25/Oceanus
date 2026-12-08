@@ -3,21 +3,23 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 
 // A thin coloured outline round every pickup so food and hazards read at a glance:
-//   green = food (safe to eat),  red = trash (it hurts).
-// Microplastics are left alone. The outline is eight faint copies of the sprite just behind it,
+//   faint green = something to eat,  red = trash (it hurts), the turtle's plastic bags included.
+// Microplastics get no outline: they are repainted as bright rimmed dots instead (Microplastic). The outline is eight faint copies of the sprite just behind it,
 // pushed out by a fixed number of SCREEN pixels, so it stays a crisp 2 px line whatever the
 // item's size or the camera zoom. The copies mirror the item every frame (sprite, flip), hide
 // while a tutorial FlashHighlight is blinking the item, and work for anything spawned later.
 // ItemOutlines.Track(obj, colour) outlines any other object, e.g. the spiky floor corals.
-// Not in any scene: it builds itself when the chase or the Reef loads.
+// Not in any scene: it builds itself when a stage loads.
 [DefaultExecutionOrder(500)]   // copies each item after anything that reshapes it this frame (SeaweedSway)
 public class ItemOutlines : MonoBehaviour
 {
     [Header("Look")]
     public Color foodColor = new Color(0.35f, 1f, 0.45f, 1f);
     public Color trashColor = UIKit.Danger;
-    [Tooltip("Opacity of the outline (lower = fainter).")]
+    [Tooltip("Opacity of the red (harmful) outline (lower = fainter).")]
     [Range(0f, 1f)] public float opacity = 0.7f;
+    [Tooltip("Opacity of the green (edible) outline: a soft hint, fainter than the warnings.")]
+    [Range(0f, 1f)] public float foodOpacity = 0.4f;
     [Tooltip("How much the opacity breathes (0 = steady).")]
     [Range(0f, 0.5f)] public float pulse = 0.1f;
     [Tooltip("Outline thickness in screen pixels.")]
@@ -45,7 +47,6 @@ public class ItemOutlines : MonoBehaviour
     private readonly List<Outlined> items = new List<Outlined>();
     private readonly HashSet<GameObject> done = new HashSet<GameObject>();
     private string foodTag = "Food", trashTag = "Trash";
-    private Sprite microplastic;
     private Camera cam;
     private float nextScan;
 
@@ -60,7 +61,7 @@ public class ItemOutlines : MonoBehaviour
 
     static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
-        if (scene.name != SceneFlow.Game && scene.name != SceneFlow.Chase && scene.name != SceneFlow.Bird) return;
+        if (scene.name != SceneFlow.Game && scene.name != SceneFlow.Chase && scene.name != SceneFlow.Bird && scene.name != SceneFlow.Oceanus) return;
         new GameObject("Item Outlines").AddComponent<ItemOutlines>();
     }
 
@@ -85,8 +86,6 @@ public class ItemOutlines : MonoBehaviour
         PlayerMovement_chase chase = FindAnyObjectByType<PlayerMovement_chase>();
         if (reef != null) { foodTag = reef.foodTag; trashTag = reef.trashTag; }
         else if (chase != null) { foodTag = chase.foodTag; trashTag = chase.trashTag; }
-        ReefTutorial tutorial = FindAnyObjectByType<ReefTutorial>();
-        if (tutorial != null) microplastic = tutorial.microplasticSprite;
         cam = Camera.main != null ? Camera.main : FindAnyObjectByType<Camera>();
     }
 
@@ -109,7 +108,7 @@ public class ItemOutlines : MonoBehaviour
         // One screen pixel in world units (changes when the camera zooms in or out).
         float worldPerPixel = cam != null && Screen.height > 0 ? 2f * cam.orthographicSize / Screen.height : 0.01f;
         float reach = worldPerPixel * outlinePixels;
-        float a = opacity * (1f + pulse * Mathf.Sin(now * 3f));
+        float breath = 1f + pulse * Mathf.Sin(now * 3f);
 
         for (int i = items.Count - 1; i >= 0; i--)
         {
@@ -117,7 +116,7 @@ public class ItemOutlines : MonoBehaviour
             if (o.owner == null) { items.RemoveAt(i); continue; }
 
             // While the tutorial is blinking this item, it blinks by itself; the outline steps aside.
-            bool flashing = o.owner.TryGetComponent(out FlashHighlight _);
+            bool flashing = FlashHighlight.IsFlashing(o.owner.gameObject);
             bool visible = !flashing && o.ownerRenderer != null && o.ownerRenderer.enabled;
 
             Vector3 s = o.owner.lossyScale;
@@ -134,7 +133,8 @@ public class ItemOutlines : MonoBehaviour
                 c.flipY = o.ownerRenderer.flipY;
                 // Offsets are in the item's own units, so divide the world distance by its scale.
                 c.transform.localPosition = new Vector3(Dirs[k].x * reach / sx, Dirs[k].y * reach / sy, 0f);
-                c.color = new Color(o.color.r, o.color.g, o.color.b, a * o.fade);
+                bool edible = o.color == foodColor || o.color == FoodGreen;
+                c.color = new Color(o.color.r, o.color.g, o.color.b, (edible ? foodOpacity : opacity) * breath * o.fade);
             }
         }
     }
@@ -164,7 +164,7 @@ public class ItemOutlines : MonoBehaviour
             SpriteRenderer sr = go.GetComponent<SpriteRenderer>();
             if (sr == null || sr.sprite == null) continue;
             done.Add(go);
-            if (microplastic != null && sr.sprite == microplastic) continue;   // leave microplastics as they are
+            if (Microplastic.Is(go)) { Microplastic.Dress(sr); continue; }     // its own bright look, no outline
             items.Add(Make(go.transform, sr, color));
         }
     }

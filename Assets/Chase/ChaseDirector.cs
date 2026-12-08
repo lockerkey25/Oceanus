@@ -2,9 +2,11 @@ using System.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
 // Runs the shark chase from start to finish:
-//   1. Reveal   : close-up on the fish in letterbox, a rumble, the shark bursts in and
+//   1. Reveal   : the fish drops into the sea as a golden soul (SoulDrop); close-up in letterbox; (first time) its confused words, a growl,
+//                 the shark's head noses in and it screams; the shark bursts in and
 //                 snaps, the camera pulls out and the chase starts. "SWIM!"
 //   2. Swim     : slow-motion to a stop, prompt "W A S D". Resumes on the first key.
 //   3. Open     : a stretch of easy water with some food and trash.
@@ -15,7 +17,9 @@ using UnityEngine.SceneManagement;
 //                 The camera stops so the fish can reach it.
 //   7. Cutscene : the fish hides in the coral, the shark snaps at it and gives up,
 //                 then the next scene (the Reef) loads. Placeholder for now.
-// Retrying skips 1-4 (the tutorial plays once per session). Oceanus > Test Shortcuts > Skip Chase Tutorial
+// First-time clip cards (ClipCard) stop the game along the way: food and trash (in 3), double dash (after 4), nets
+// (when the first one is on screen), the bite's X (before the practice lunges).
+// Retrying skips 1-4 (the tutorial plays once per session). Dying part way through never replays 1's cutscene. Oceanus > Test Shortcuts > Skip Chase Tutorial
 // Tutorial skips it in the editor too.
 // While scrolling, the fish is carried along with the camera (minus a small drift back
 // toward the shark), so letting go means slowly falling into its reach.
@@ -24,14 +28,21 @@ public class ChaseDirector : MonoBehaviour
 {
     // True once the tutorial has played: from then on every visit to the stage skips it (see Tutorials).
     static bool tutorialDone => Tutorials.Seen("chase");
-    public static void ResetTutorial() => Tutorials.Forget("chase", "chase.net", "chase.food", "chase.trash");
+    public static void ResetTutorial()
+    {
+        openingSeen = false;
+        Tutorials.Forget("chase", "chase.net", "chase.food", "chase.trash", "chase.doubledash", "chase.sharkx",
+                         "chase.swim", "chase.dash", "chase.shelter");
+    }
+    static bool openingSeen;    // the opening cutscene played this session: a retry does not play it again
+    public static void PlayOpeningAgain() => openingSeen = false;    // the intro plays: a new story
     static bool netCardShown => Tutorials.Seen("chase.net");   // the NETS! card shows once, ever
     public static bool NetCardShown => netCardShown;   // the Reef skips its own net card if this one was seen
 
     // The project has domain reload off (faster Play), so statics survive between Play
     // sessions. Clear this one each time Play is pressed.
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetOnPlay() { pauseAllowed = false; }
+    static void ResetOnPlay() { pauseAllowed = false; openingSeen = false; }
 
     // Esc pauses only once the dash has been taught (and not during the ending or after a death).
     static bool pauseAllowed;
@@ -71,15 +82,11 @@ public class ChaseDirector : MonoBehaviour
     [Header("Tutorial")]
     [Tooltip("Seconds of easy open water between the swim and dash lessons.")]
     public float openWaterTime = 16f;
-    [Tooltip("Blinks per second for the trash during the trash lesson. Lower = slower.")]
+    [Tooltip("Blinks per second for the coral during the shelter lesson. Lower = slower.")]
     public float trashFlashRate = 1.2f;
-    [Tooltip("Flash color for trash in the trash lesson.")]
-    public Color trashFlashColor = UIKit.Danger;
-    [Tooltip("Flash color for seaweed in the food lesson.")]
-    public Color foodFlashColor = new Color(0.25f, 1f, 0.35f, 1f);
-    [Tooltip("How dark the scene gets around the trash during the trash lesson (0 = no dim, 1 = black).")]
+    [Tooltip("How dark the scene gets around the coral during the shelter lesson (0 = no dim, 1 = black).")]
     [Range(0f, 1f)] public float trashDim = 0.7f;
-    [Tooltip("Sorting layer and order of the dim sheet. The trash is drawn just above it.")]
+    [Tooltip("Sorting layer and order of the dim sheet. The coral is drawn just above it.")]
     public string dimSortingLayer = "overlay";
     public int dimSortingOrder = 50;
     public float revealZoom = 2.25f;
@@ -134,7 +141,6 @@ public class ChaseDirector : MonoBehaviour
     public bool netsInTutorial = true;
     [Tooltip("A food or trash card the tutorial didn't get to shows later, the first time one comes into view.")]
     public bool lateCards = true;
-    public Color netFlashColor = new Color(1f, 0.6f, 0.15f, 1f);
 
     [Header("Ending: Shelter")]
     [Tooltip("Seconds of chase (after the tutorial) before the shelter coral appears.")]
@@ -145,7 +151,7 @@ public class ChaseDirector : MonoBehaviour
     public float coralHeight = 2f;
     [Tooltip("How far past the right edge of the screen the coral appears.")]
     public float coralAhead = 4f;
-    [Tooltip("Nets already built within this distance of the shelter coral are removed when it appears.")]
+    [Tooltip("Room kept between the shelter coral and any net: unseen ones this close are removed when it appears, and it is set past ones already in view.")]
     public float shelterNetClearance = 5f;
     [Tooltip("The camera starts braking once the coral passes this point of the screen (0 = left, 1 = right).")]
     [Range(0f, 1f)] public float coralStopAt = 0.75f;
@@ -163,6 +169,9 @@ public class ChaseDirector : MonoBehaviour
     public float biteDamage = 50f;
     [Tooltip("Swimming into the shark when its jaws aren't biting (its body, or the shut mouth): share of the fish's max HP lost. 1 = all of it.")]
     [Range(0f, 1f)] public float touchDamageFraction = 1f;
+    [Tooltip("Bumping into the shark within this many seconds after it bit (its jaws snapped on a lunge) costs Bite Damage\n" +
+             "instead of all the HP: the player dodged the bite and touched the closing jaws. 0 = off.")]
+    public float touchAfterBiteWindow = 1f;
     [Tooltip("On: bumping into the shark never costs more than a bite (Bite Damage). Off = Touch Damage Fraction alone (1 = the whole HP bar).\n" +
              "LOCKED BY BRUCE: keep this OFF. Touching the shark = 100% damage; only the open-jaw bite is 50.")]
     public bool touchCappedAtBite = false;   // locked off by Bruce: touch = 100%, bite = 50
@@ -215,7 +224,7 @@ public class ChaseDirector : MonoBehaviour
     private bool showDistance;
     private Transform coral;
     private bool tutorialRan;
-    private bool foodCardShown, trashCardShown;   // first-time cards (shown when the first one comes into view)
+    private bool foodCardShown;   // the food and trash card, shown when the first of either comes into view
     private bool lateCardRunning;
     private bool endless;  // started from ENDLESS in the main menu: no tutorial, no shelter, counts distance
     private bool netLessonRunning;
@@ -274,22 +283,32 @@ public class ChaseDirector : MonoBehaviour
         // runs before the fish's own Start, so it starts from the right spot).
         endless = SceneFlow.Endless && SceneFlow.EndlessRegion == SceneFlow.Chase;
         bool fullTutorial = !endless && !tutorialDone && !SceneFlow.DevSkipChaseTutorial;
-        pauseAllowed = !fullTutorial;   // no tutorial to wait for: pausing is available from the start
+        // The fish's first moments are story, not tutorial: they play every time the story starts here (after the intro,
+        // from START or the stage select), tutorial learned or not. TRY AGAIN does not play them again.
+        bool cinematic = !endless && !openingSeen && !SceneFlow.DevSkipChaseTutorial;
+        pauseAllowed = !fullTutorial && !cinematic;   // no tutorial to wait for: pausing is available from the start
         player.dashEnabled = !fullTutorial;  // no dashing until the dash lesson teaches it
         ui.SetFade(1f);
-        ui.SetLetterbox(fullTutorial ? 1f : 0f, true);
+        ui.SetLetterbox(cinematic ? 1f : 0f, true);
         HPBar bar = FindAnyObjectByType<HPBar>();
         if (bar != null) ui.HideHud(bar.transform as RectTransform);  // not shown in the cinematic
         chaseCamera.SetSizeImmediate(chaseZoom);
         chaseCamera.focusWeight = 0f;
         PlaceFish();
-        if (fullTutorial)
+        FishFloorShadow.Create(level, player);
+        // The two of them are shaded as bodies, not flat pictures, from their normal maps. (The shark's is gentle.)
+        CharacterLight.Add(player.GetComponentInChildren<SpriteRenderer>(), 0.9f, 0.9f, 0.45f, 1.1f);
+        CharacterLight.Add(shark.body != null ? shark.body : shark.GetComponent<SpriteRenderer>(), 1.1f, 1f, 0.35f, 2.8f);
+        if (cinematic)
         {
             // Close-up on the fish, with room on the left for the shark to burst in.
             chaseCamera.SetSizeImmediate(revealZoom);
             chaseCamera.focusPoint = (Vector2)player.transform.position + new Vector2(0.9f, 0.1f);
             chaseCamera.focusWeight = 1f;
             shark.Hide();
+            // He isn't in the sea yet: held above it, out of sight, until the opening drops him in.
+            soulDrop = SoulDrop.Create(player, chaseCamera, chaseCamera.focusPoint,
+                                       WaterSurface.Active != null ? WaterSurface.Active.restY : level.surfaceY, ui.letterboxHeight);
         }
         else
         {
@@ -304,20 +323,26 @@ public class ChaseDirector : MonoBehaviour
         {
             tutorialRan = true;
             // Each card shows once, ever, even if the tutorial is played again after dying part way through.
-            foodCardShown = Tutorials.Seen("chase.food");
-            trashCardShown = Tutorials.Seen("chase.trash");
-            if (!foodCardShown) CatalogUI.Covered("seaweed");       // the cards to come say these: no banners first
-            if (!trashCardShown) CatalogUI.Covered("trash");
-            if (!netCardShown) CatalogUI.Covered("net");
-            yield return Reveal();
+            foodCardShown = Tutorials.Seen("chase.food") && Tutorials.Seen("chase.trash");
+            if (cinematic) yield return Opening();
+            else yield return SetOff();
             stage = Stage.Tutorial;
             yield return SwimLesson();
             yield return OpenWater();
             yield return DashLesson();
-            if (netsInTutorial && netTutorial && netStartSeconds > 0f) yield return TutorialNet();
+            yield return Teach("chase.doubledash", "double_dash", 0.8f);
+            if (netsInTutorial && netTutorial && !netCardShown && netStartSeconds > 0f) yield return TutorialNet();
+            yield return Teach("chase.sharkx", "shark_x", 0f);       // before the first lunges that mark where they will bite
             yield return WarmUp();
             Tutorials.Mark("chase");
             pauseAllowed = true;            // the tutorial is over: Esc can pause now
+        }
+        else if (cinematic)
+        {
+            yield return Opening();
+            pauseAllowed = true;
+            player.inputEnabled = true;
+            speedTarget = startSpeed;
         }
         else
         {
@@ -362,18 +387,11 @@ public class ChaseDirector : MonoBehaviour
                 }
             }
 
-            // A food or trash card the tutorial never got to (none came into view in time): show it
-            // the first time one does. Only in the first-time tutorial run, never in Endless.
-            if (lateCards && !endless && tutorialRan && !lateCardRunning && !netLessonRunning &&
-                (!foodCardShown || !trashCardShown) &&
-                shark.CurrentMode == ChaseShark.Mode.Cruise && NetTrap.Holding == null)
-            {
-                GameObject[] seen;
-                if (!foodCardShown && (seen = OnScreen(player.foodTag)).Length > 0)
-                    StartCoroutine(LateCard(player.foodTag, foodFlashColor, ChaseTutorialUI.Prompt.Food, seen, true));
-                else if (!trashCardShown && (seen = OnScreen(player.trashTag)).Length > 0)
-                    StartCoroutine(LateCard(player.trashTag, trashFlashColor, ChaseTutorialUI.Prompt.Trash, seen, false));
-            }
+            // The food and trash card, if the tutorial never got to it (nothing came into view in time): show it
+            // the first time something does. Only in the first-time tutorial run, never in Endless.
+            if (lateCards && !endless && tutorialRan && !lateCardRunning && !netLessonRunning && !foodCardShown &&
+                shark.CurrentMode == ChaseShark.Mode.Cruise && NetTrap.Holding == null && FoodOrTrashOnScreen())
+                StartCoroutine(LateCard());
 
             // Fishing nets start coming after a while; the first one gets a card.
             if (!level.netsAllowed && netStartSeconds > 0f && endlessTime >= netStartSeconds)
@@ -425,7 +443,6 @@ public class ChaseDirector : MonoBehaviour
     private int lastHundred, oldBest = -1;
     private bool bestBeaten;
 
-    bool CombosOn => stage == Stage.Endless || stage == Stage.Tutorial;
 
     // The shark's lunge snapped shut: a moment later (the bite, if any, lands that same frame) check whether it
     // missed by a hair.
@@ -434,9 +451,11 @@ public class ChaseDirector : MonoBehaviour
         if (pendingSnap < 0f || Time.time - pendingSnap < 0.05f) return;
         float at = pendingSnap;
         pendingSnap = -1f;
-        if (lastBite >= at - 0.01f || player.IsDead || !CombosOn || !shark.biteEnabled) return;
+        // Near misses build a combo in Endless only (in the story it is one more thing to explain).
+        if (lastBite >= at - 0.01f || player.IsDead || !endless || stage != Stage.Endless || !shark.biteEnabled) return;
         if (Vector2.Distance(shark.MouthWorld, player.transform.position) > closeCallDistance) return;
         ComboMeter.Hit("CLOSE!", player.transform.position, comboWindow, ComboMeter.Hot);
+        EndlessRun.Add("close");
         GameFeel.HitStop(0.05f);
     }
 
@@ -473,32 +492,115 @@ public class ChaseDirector : MonoBehaviour
 
     // ------------------------------------------------------------------ stages
 
+    class Runner : MonoBehaviour { }        // holds the opening's coroutines, so SKIP can drop all of them at once
+    DialogueUI openingTalk;
+    Canvas growl;
+    SoulDrop soulDrop;
+    Runner openingHost;
+    SpriteRenderer notice;             // the "!" over his head when he hears what is behind him
+
+    // The opening, with its SKIP: skipped, the shark simply swims in and the chase is on.
+    IEnumerator Opening()
+    {
+        Runner host = openingHost = new GameObject("Opening").AddComponent<Runner>();
+        bool done = false, skipped = false;
+        SkipButton skip = SkipButton.Create(transform, () => skipped = true, 1f);   // (not so soon that the click that skipped the intro lands on it)
+        host.StartCoroutine(Then(Reveal(), () => done = true));
+        while (!done && !skipped) yield return null;
+        skip.Remove();
+        Destroy(host.gameObject);
+        if (done) yield break;
+
+        openingSeen = true;
+        if (soulDrop != null) soulDrop.End();          // skipped before or during the drop: he is simply there
+        if (openingTalk != null) Destroy(openingTalk.gameObject);
+        if (growl != null) Destroy(growl.gameObject);
+        if (notice != null) Destroy(notice.gameObject);
+        player.lookBack = false;
+        ui.SetLetterbox(0f);
+        chaseCamera.size = chaseZoom;
+        shark.SetMouth(false);
+        shark.SetScripted(-4f);
+        StartCoroutine(PullBack(0.6f));
+        yield return SetOff();
+    }
+
+    static IEnumerator Then(IEnumerator first, System.Action after)
+    {
+        yield return first;
+        after();
+    }
+
+    // From the close-up on the fish back to the chase view.
+    IEnumerator PullBack(float seconds)
+    {
+        float from = chaseCamera.focusWeight;
+        for (float t = 0f; t < seconds; t += Time.deltaTime)
+        {
+            chaseCamera.focusWeight = from * (1f - Mathf.SmoothStep(0f, 1f, t / seconds));
+            yield return null;
+        }
+        chaseCamera.focusWeight = 0f;
+    }
+
     IEnumerator Reveal()
     {
         stage = Stage.Intro;
         ui.FadeTo(0f, 0.9f);
+        openingSeen = true;
+        while (BubbleWipe.Exists) yield return null;
+        // He comes down into the sea as a soul, and is a fish by the time it lets him go (SoulDrop).
+        if (soulDrop != null)
+        {
+            yield return soulDrop.Play();
+            yield return new WaitForSeconds(0.45f);                // alone in the water
+        }
+        else yield return new WaitForSeconds(1.4f);
+        float fishReach = player.transform.position.x - chaseCamera.Left;   // (read once he is where he rests)
 
-        yield return new WaitForSeconds(1.1f);
+        // The fish's moment to itself: it has just woken up like this.
+        DialogueUI talk = openingTalk = DialogueUI.Create(null);
+        talk.SetBottom(145f);                                      // clear of the bottom bar
+        yield return talk.Say(PlayerName.Plate, "Huh...?", "mc");
+        yield return talk.Say(PlayerName.Plate, "What's going on?", "mc");
+        talk.autoAdvance = 0.05f;
+        yield return talk.Say(PlayerName.Plate, "Why am I-", "mc");          // cut off
+        talk.Hide();
 
-        // A rumble, then the shark charges in from the left with its mouth open.
-        chaseCamera.Shake(0.06f, 1.3f);
+        // A growl from somewhere off to the left.
+        AudioManager.Sfx("shark_growl_opening", 1f, 0f);
+        chaseCamera.Shake(0.12f, 1.4f);
         ui.FlashWarning();
-        float fishReach = player.transform.position.x - chaseCamera.Left;
-        shark.SetScripted(-5f);
+        yield return GrowlWords(1.6f);
+
+        // What is it? The shark itself is still out of sight.
+        talk.autoAdvance = 0.9f;
+        openingHost.StartCoroutine(Notice());                      // as he says it: a start, then he looks round
+        yield return talk.Say(PlayerName.Plate, "Is that a... grey reef shark?", "mc");
+        talk.autoAdvance = 10f;                                    // it never gets to finish this one
+        talk.StartCoroutine(talk.Say(PlayerName.Plate, "AHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHH", "mc"));
+        ui.FlashWarning();
+        yield return new WaitForSeconds(0.85f);
+
+        // Only now the shark, all at once: it bursts in from the left, mouth open, as "SWIM!" comes up.
+        Destroy(talk.gameObject);                                  // the scream stops mid-letter
+        if (notice != null) Destroy(notice.gameObject);
+        shark.SetScripted(-3f);
         shark.SetMouth(true);
         AudioManager.Sfx("shark_passby", 0.9f, 0f);
-        for (float t = 0f; t < 0.85f; t += Time.deltaTime)
+        ui.Punch("SWIM!", 1.2f);
+        const float Charge = 0.28f;
+        for (float t = 0f; t < Charge; t += Time.deltaTime)
         {
-            float k = t / 0.85f;
-            shark.reach = Mathf.Lerp(-5f, fishReach - 0.9f, k * k);  // accelerating charge
+            float k = t / Charge;
+            shark.reach = Mathf.Lerp(-3f, fishReach - 0.9f, k * k);   // accelerating
             yield return null;
         }
 
         // Snap, just short of the fish.
         shark.Chomp(1f);
         AudioManager.Sfx("shark_growl", 1f, 0.02f);
-        ui.Punch("!", 0.6f);
-        yield return new WaitForSeconds(0.25f);
+        yield return Turn(false, 0.2f);                            // he whips round to flee
 
         // Pull out to the chase view and go.
         chaseCamera.size = chaseZoom;
@@ -506,7 +608,6 @@ public class ChaseDirector : MonoBehaviour
         speedTarget = tutorialSpeed;
         chaseCamera.speed = tutorialSpeed * 0.4f;
         shark.Cruise();
-        ui.Punch("SWIM!", 1.2f);
         AudioManager.Sfx("chase_start", 0.8f, 0f);
         AudioManager.PlayChaseMusic();   // the chase theme kicks in right as the chase starts
         ui.RevealHud(0.5f);  // slides in as the letterbox opens
@@ -518,9 +619,97 @@ public class ChaseDirector : MonoBehaviour
         chaseCamera.focusWeight = 0f;
     }
 
+    // He notices: a "!" pops over him and he starts; a beat, and he turns to face where the growl came from.
+    IEnumerator Notice()
+    {
+        SpriteRenderer body = player.GetComponentInChildren<SpriteRenderer>();
+        Transform fish = player.transform;
+        notice = new GameObject("Notice").AddComponent<SpriteRenderer>();
+        notice.sprite = TrappedFish.HelpSprite();
+        notice.sortingLayerID = body.sortingLayerID;
+        notice.sortingOrder = body.sortingOrder + 5;
+        float above = body.bounds.size.y * 0.5f + 0.06f;
+        const float Start = 0.5f;
+        for (float t = 0f; t < Start && notice != null; t += Time.deltaTime)
+        {
+            // (his own update puts him back each frame, so this is only how he is drawn)
+            fish.position += new Vector3(0f, Mathf.Sin(Mathf.Clamp01(t / 0.22f) * Mathf.PI) * 0.12f, 0f);
+            float k = Mathf.Clamp01(t / 0.2f), u = k - 1f;
+            notice.transform.position = fish.position + new Vector3(0f, above, 0f);
+            notice.transform.localScale = Vector3.one * (1f + 3.2f * u * u * u + 2.2f * u * u);   // pops past its size
+            yield return null;
+        }
+        yield return Turn(true, 0.24f);
+    }
+
+    // Turns him round, through edge-on: left (back) or right.
+    IEnumerator Turn(bool back, float seconds)
+    {
+        Transform fish = player.transform;
+        float art = player.spriteFacesRight ? 1f : -1f;
+        float from = player.lookBack ? -1f : 1f, to = back ? -1f : 1f;
+        player.lookBack = back;
+        for (float t = 0f; t < seconds; t += Time.deltaTime)
+        {
+            float k = Mathf.SmoothStep(0f, 1f, t / seconds);
+            float size = Mathf.Abs(fish.localScale.y);             // as his update has just set it
+            fish.localScale = new Vector3(size * art * Mathf.Lerp(from, to, k), size * (1f + 0.12f * Mathf.Sin(k * Mathf.PI)), 1f);
+            if (notice != null) notice.transform.position = fish.position + new Vector3(0f, notice.transform.position.y - fish.position.y, 0f);
+            yield return null;
+        }
+    }
+
+    // A retry part way through the tutorial: no cutscene, the shark swims in and the chase is on.
+    IEnumerator SetOff()
+    {
+        stage = Stage.Intro;
+        ui.FadeTo(0f, 0.5f);
+        while (BubbleWipe.Exists) yield return null;
+        speedTarget = tutorialSpeed;
+        chaseCamera.speed = tutorialSpeed * 0.4f;
+        for (float t = 0f; t < 0.7f; t += Time.deltaTime)
+        {
+            shark.reach = Mathf.Lerp(-4f, shark.cruiseReach, Mathf.SmoothStep(0f, 1f, t / 0.7f));
+            yield return null;
+        }
+        shark.Cruise();
+        ui.Punch("SWIM!", 1f);
+        AudioManager.Sfx("chase_start", 0.8f, 0f);
+        AudioManager.PlayChaseMusic();
+        ui.RevealHud(0.1f);
+    }
+
+    // "GRRRRRR..." in trembling red letters on the side the sound comes from.
+    IEnumerator GrowlWords(float seconds)
+    {
+        Canvas canvas = growl = UIKit.NewCanvas("Growl", 290);
+        Text words = UIKit.Text("Words", canvas.transform, "", 88, UIKit.Danger, TextAnchor.MiddleLeft);
+        words.horizontalOverflow = HorizontalWrapMode.Overflow;
+        Outline edge = words.gameObject.AddComponent<Outline>();
+        edge.effectColor = UIKit.Ink;
+        edge.effectDistance = new Vector2(6f, -6f);
+        const string Sound = "GRRRRRRR...";
+        Vector2 at = new Vector2(-380f, 170f);
+        for (float t = 0f; t < seconds; t += Time.deltaTime)
+        {
+            words.text = Sound.Substring(0, Mathf.Clamp(Mathf.CeilToInt(t / 0.7f * Sound.Length), 1, Sound.Length));
+            float shake = 14f * (1f - t / seconds);
+            UIKit.Center(words.rectTransform, new Vector2(1000f, 120f),
+                         at + new Vector2(Random.Range(-shake, shake), Random.Range(-shake, shake)));
+            words.transform.localScale = Vector3.one * Mathf.Lerp(0.8f, 1.12f, t / seconds);
+            Color c = UIKit.Danger;
+            c.a = Mathf.Clamp01((seconds - t) / 0.35f);
+            words.color = c;
+            yield return null;
+        }
+        Destroy(canvas.gameObject);
+    }
+
     IEnumerator SwimLesson()
     {
         yield return new WaitForSeconds(0.5f);
+        if (Tutorials.Seen("chase.swim")) { player.inputEnabled = true; yield break; }   // its card shows once, ever
+        Tutorials.Mark("chase.swim");
 
         yield return SlowTo(0f, 0.35f);
         chaseCamera.size = promptZoom;
@@ -541,101 +730,71 @@ public class ChaseDirector : MonoBehaviour
         speedTarget = tutorialSpeed;
         float start = Time.time;
 
-        // Food and trash each get their card the moment the first one swims into view, in whichever order
-        // they turn up (it used to wait for food first, so early trash went by with no card).
-        // (If the fish eats one before the card shows, the card still shows, so it can't be missed.)
+        // One card for food and trash, the moment the first of either swims into view. (If the fish eats one
+        // before the card shows, the card still shows, so it can't be missed.)
         int foodAtStart = player.foodEaten, trashAtStart = player.trashEaten;
-        for (float until = Time.time + 30f; Time.time < until && !(foodCardShown && trashCardShown); )
+        for (float until = Time.time + 30f; Time.time < until && !foodCardShown; )
         {
             if (player.IsDead) yield break;
-            if (!foodCardShown)
-            {
-                GameObject[] food = OnScreen(player.foodTag);
-                if (food.Length > 0 || player.foodEaten > foodAtStart)
-                {
-                    foodCardShown = true;
-                    yield return HighlightLesson(player.foodTag, foodFlashColor, ChaseTutorialUI.Prompt.Food, food);
-                    continue;
-                }
-            }
-            if (!trashCardShown)
-            {
-                GameObject[] trash = OnScreen(player.trashTag);
-                if (trash.Length > 0 || player.trashEaten > trashAtStart)
-                {
-                    trashCardShown = true;
-                    yield return HighlightLesson(player.trashTag, trashFlashColor, ChaseTutorialUI.Prompt.Trash, trash);
-                    continue;
-                }
-            }
-            yield return null;
+            if (FoodOrTrashOnScreen() || player.foodEaten > foodAtStart || player.trashEaten > trashAtStart)
+                yield return FoodCard();
+            else yield return null;
         }
-        // Anything that never showed up here gets its card later, when the first one comes into view.
+        // If neither showed up here, the card comes later, when the first one comes into view.
 
         float left = openWaterTime - (Time.time - start);
         if (left > 0f) yield return new WaitForSeconds(left);
     }
 
-    IEnumerator LateCard(string tag, Color flash, ChaseTutorialUI.Prompt card, GameObject[] seen, bool food)
+    IEnumerator LateCard()
     {
         lateCardRunning = true;
-        if (food) foodCardShown = true; else trashCardShown = true;
-        yield return HighlightLesson(tag, flash, card, seen);
+        yield return FoodCard();
         lungeTimer = Mathf.Max(lungeTimer, 2.5f);   // a moment before the next lunge
         lateCardRunning = false;
     }
 
-    // Like the other lessons: slow to a stop, dim the screen, and flash everything with
-    // this tag on top of the dim, with a card explaining it. Any key carries on.
-    IEnumerator HighlightLesson(string tag, Color flashColor, ChaseTutorialUI.Prompt card, GameObject[] visible)
+    bool FoodOrTrashOnScreen() => OnScreen(player.foodTag).Length > 0 || OnScreen(player.trashTag).Length > 0;
+
+    IEnumerator FoodCard()
     {
-        if (card == ChaseTutorialUI.Prompt.Food) Tutorials.Mark("chase.food");
-        if (card == ChaseTutorialUI.Prompt.Trash) Tutorials.Mark("chase.trash");
+        foodCardShown = true;
+        Tutorials.Mark("chase.food");
+        Tutorials.Mark("chase.trash");
+        DiscoverShown("seaweed", player.foodTag);          // their "added to catalog" notes follow the card
+        DiscoverShown("trash", player.trashTag);
+        yield return ShowClips("food_trash");
+    }
+
+    void DiscoverShown(string id, string tag)
+    {
+        Sprite seen = null;
+        foreach (GameObject t in OnScreen(tag))
+        {
+            SpriteRenderer r = t.GetComponent<SpriteRenderer>();
+            if (r != null && r.sprite != null) { seen = r.sprite; break; }
+        }
+        Catalog.Discover(id, seen);
+    }
+
+    // A clip card that shows once, ever, after a short wait.
+    IEnumerator Teach(string seenId, string card, float after)
+    {
+        if (Tutorials.Seen(seenId)) yield break;
+        for (float t = 0f; t < after; t += Time.deltaTime) yield return null;
+        if (player.IsDead) yield break;
+        Tutorials.Mark(seenId);
+        yield return ShowClips(card);
+    }
+
+    // The game stops for a card with a looping clip of the move (see ClipCard), then goes on.
+    IEnumerator ShowClips(string id)
+    {
+        ClipCard card = ClipCard.Create(transform, 150, id);
+        if (card == null) yield break;
         player.inputEnabled = false;
         yield return SlowTo(0f, 0.3f);
-
-        SpriteRenderer dimmer = WorldDimmer();
-        var flashes = new System.Collections.Generic.List<FlashHighlight>();
-        foreach (GameObject t in GameObject.FindGameObjectsWithTag(tag))
-        {
-            FlashHighlight f = FlashHighlight.Flash(t, 0f, trashFlashRate, true, flashColor);
-            f.BringToFront(dimSortingLayer, dimSortingOrder + 1);
-            flashes.Add(f);
-        }
-        StartCoroutine(FadeDimmer(dimmer, trashDim, 0.3f));
-
-        float averageY = 0f;
-        int count = 0;
-        foreach (GameObject t in visible)
-            if (t != null) { averageY += t.transform.position.y; count++; }
-        averageY /= Mathf.Max(1, count);
-
-        // Put the card on the half of the screen away from what it's pointing at.
-        bool high = averageY > chaseCamera.Center.y;
-        // The card and the catalog page share a name and a picture. Discovering here (not only
-        // when the item first appears) makes the "added to catalog" toast follow the card.
-        string catalogId = card == ChaseTutorialUI.Prompt.Food ? "seaweed" : card == ChaseTutorialUI.Prompt.Trash ? "trash" : null;
-        if (catalogId != null)
-        {
-            Sprite seen = null;
-            foreach (GameObject v in visible)
-            {
-                SpriteRenderer vr = v != null ? v.GetComponent<SpriteRenderer>() : null;
-                if (vr != null && vr.sprite != null) { seen = vr.sprite; break; }
-            }
-            Catalog.Discover(catalogId, seen);
-        }
-        ui.ShowPrompt(card, high ? -280f : 280f);
-
-        while (!(ui.PromptAge > 0.8f && ContinueIndicator.Pressed()))
-            yield return null;
-
-        ui.HidePrompt();
-        yield return FadeDimmer(dimmer, 0f, 0.25f);
-        foreach (FlashHighlight f in flashes)
-            if (f != null) Destroy(f);  // back to normal colors and draw order
-
-        yield return null;  // let this key press go by, so Space doesn't also start a dash
+        yield return card.Run();
         player.inputEnabled = true;
         yield return SlowTo(1f, 0.25f);
     }
@@ -694,6 +853,7 @@ public class ChaseDirector : MonoBehaviour
 
     IEnumerator DashLesson()
     {
+        if (Tutorials.Seen("chase.dash")) { player.dashEnabled = true; yield break; }    // its card shows once, ever
         // A guided lunge: it always reaches the fish, and can't bite during the lesson.
         shark.biteEnabled = false;
         shark.StartLunge(new ChaseShark.LungeOptions
@@ -713,6 +873,7 @@ public class ChaseDirector : MonoBehaviour
         yield return SlowTo(0f, 0.2f);
         chaseCamera.size = promptZoom;
         ui.ShowPrompt(ChaseTutorialUI.Prompt.Dash);
+        Tutorials.Mark("chase.dash");
 
         while (!(ui.PromptAge > 0.4f && Keyboard.current != null && Keyboard.current.spaceKey.wasPressedThisFrame))  // only Space dashes
             yield return null;
@@ -851,33 +1012,14 @@ public class ChaseDirector : MonoBehaviour
         if (stage != Stage.Over && !player.IsDead) yield return SlowTo(1f, 0.25f);
     }
 
-    // The first net on screen: slow to a stop, dim, flash the net, NETS! card.
+    // The first net on screen: the card with both ways out of one.
     IEnumerator NetLesson(NetTrap net)
     {
         netLessonRunning = true;
         Tutorials.Mark("chase.net");
         Catalog.Discover("net"); Catalog.Discover("fishing");      // the Fishing Nets page, and Industrial Fishing it sits in
-        player.inputEnabled = false;
-        yield return SlowTo(0f, 0.3f);
-
-        SpriteRenderer dimmer = WorldDimmer();
-        FlashHighlight flash = net != null ? FlashHighlight.Flash(net.gameObject, 0f, trashFlashRate, true, netFlashColor) : null;
-        if (flash != null) flash.BringToFront(dimSortingLayer, dimSortingOrder + 1);
-        StartCoroutine(FadeDimmer(dimmer, trashDim, 0.3f));
-
-        bool high = net != null && net.transform.position.y > chaseCamera.Center.y;
-        ui.ShowPrompt(ChaseTutorialUI.Prompt.Net, high ? -280f : 280f);
-        while (!(ui.PromptAge > 0.8f && ContinueIndicator.Pressed()))
-            yield return null;
-
-        ui.HidePrompt();
-        yield return FadeDimmer(dimmer, 0f, 0.25f);
-        if (flash != null) Destroy(flash);
-
-        yield return null;  // let this key press go by, so Space doesn't also start a dash
-        player.inputEnabled = true;
         lungeTimer = Mathf.Max(lungeTimer, 2.5f);   // a moment to deal with the net before the next lunge
-        yield return SlowTo(1f, 0.25f);
+        yield return ShowClips("nets");
         netLessonRunning = false;
     }
 
@@ -905,7 +1047,7 @@ public class ChaseDirector : MonoBehaviour
     {
         stage = Stage.Shelter;                 // stops lunges and the speed ramp
         level.content = ChaseLevel.Content.None;  // clear water ahead
-        coral = SpawnCoral(chaseCamera.Right + coralAhead);
+        coral = SpawnCoral(level.PastSeenNets(chaseCamera.Right + coralAhead, shelterNetClearance));
         if (coral != null) level.ClearNetsNear(coral.position.x, shelterNetClearance);
         if (coral == null)
         {
@@ -918,30 +1060,34 @@ public class ChaseDirector : MonoBehaviour
         while (coralRenderer.bounds.center.x > chaseCamera.Right - 1.5f) yield return null;
         if (stage != Stage.Shelter) yield break;  // died on the way
 
-        // Lesson: slow to a stop, dim the scene, flash the coral.
-        player.inputEnabled = false;
-        yield return SlowTo(0f, 0.3f);
-
-        SpriteRenderer dimmer = WorldDimmer();
-        FlashHighlight flash = FlashHighlight.Flash(coral.gameObject, 0f, trashFlashRate, true);
-        flash.flashColor = coralFlashColor;
-        flash.BringToFront(dimSortingLayer, dimSortingOrder + 1);
-        StartCoroutine(FadeDimmer(dimmer, trashDim, 0.3f));
-
         Catalog.Discover("coral", coralRenderer.sprite);
-        bool coralHigh = coralRenderer.bounds.center.y > chaseCamera.Center.y;
-        ui.ShowPrompt(ChaseTutorialUI.Prompt.Shelter, coralHigh ? -280f : 280f);
+        if (!Tutorials.Seen("chase.shelter"))      // the lesson shows once, ever
+        {
+            Tutorials.Mark("chase.shelter");
+            // Lesson: slow to a stop, dim the scene, flash the coral.
+            player.inputEnabled = false;
+            yield return SlowTo(0f, 0.3f);
 
-        while (!(ui.PromptAge > 0.8f && ContinueIndicator.Pressed()))
-            yield return null;
+            SpriteRenderer dimmer = WorldDimmer();
+            FlashHighlight flash = FlashHighlight.Flash(coral.gameObject, 0f, trashFlashRate, true);
+            flash.flashColor = coralFlashColor;
+            flash.BringToFront(dimSortingLayer, dimSortingOrder + 1);
+            StartCoroutine(FadeDimmer(dimmer, trashDim, 0.3f));
 
-        ui.HidePrompt();
-        yield return FadeDimmer(dimmer, 0f, 0.25f);
-        if (flash != null) Destroy(flash);
+            bool coralHigh = coralRenderer.bounds.center.y > chaseCamera.Center.y;
+            ui.ShowPrompt(ChaseTutorialUI.Prompt.Shelter, coralHigh ? -280f : 280f);
 
-        yield return null;  // let this key press go by
-        player.inputEnabled = true;
-        yield return SlowTo(1f, 0.25f);
+            while (!(ui.PromptAge > 0.8f && ContinueIndicator.Pressed()))
+                yield return null;
+
+            ui.HidePrompt();
+            yield return FadeDimmer(dimmer, 0f, 0.25f);
+            if (flash != null) Destroy(flash);
+
+            yield return null;  // let this key press go by
+            player.inputEnabled = true;
+            yield return SlowTo(1f, 0.25f);
+        }
 
         // Brake the camera once the coral is far enough in, then wait for the fish to reach it.
         while (stage == Stage.Shelter)
@@ -963,6 +1109,7 @@ public class ChaseDirector : MonoBehaviour
     {
         stage = Stage.Cutscene;
         pauseAllowed = false;
+        CutsceneRun run = Cutscenes.Begin("chase.escape", transform);   // SKIP once seen: the hiding, ESCAPED!, the spirit's talk and the swim out
         AudioManager.FadeOutMusic(3f, false);   // the chase theme dies away as the fish hides
         bool firstClear = !Progress.IsCompletedSaved(SceneFlow.Chase);
         Progress.Complete(SceneFlow.Chase);  // unlocks Shark Chase in ENDLESS
@@ -1015,9 +1162,12 @@ public class ChaseDirector : MonoBehaviour
         if (firstClear) ui.Hint("ENDLESS MODE UNLOCKED", 3f);
         yield return new WaitForSeconds(2.2f);
 
+        yield return SpiritVisit(coralArt);
+
         if (titleCardAfterChase)
         {
             yield return SwimOutAndWipe();
+            run.End();
             Time.timeScale = 1f;
             SceneManager.LoadScene(nextScene);
             yield break;
@@ -1026,8 +1176,65 @@ public class ChaseDirector : MonoBehaviour
         // Fade out and load the next level.
         ui.FadeTo(1f, 1f);
         yield return new WaitForSecondsRealtime(1.2f);
+        run.End();
         Time.timeScale = 1f;
         SceneManager.LoadScene(nextScene);
+    }
+
+    [Header("The water spirit, after ESCAPED!")]
+    [Tooltip("The talk in Resources/Dialogue. Empty = no visit.")]
+    public string spiritTalk = "escape_spirit";
+    [Tooltip("How solid the coral stays while the fish is seen through it.")]
+    [Range(0.1f, 1f)] public float coralSeeThrough = 0.4f;
+    [Tooltip("Where on the screen the coral ends up after the camera has moved right (0 = left edge, 1 = right).")]
+    [Range(0.1f, 0.5f)] public float visitCoralAt = 0.28f;
+    [Tooltip("Seconds the camera takes to move over.")]
+    public float visitPanSeconds = 1.4f;
+    [Tooltip("How high up the screen the fish sits during the talk (0 = bottom edge), to be clear of the dialogue box. " +
+             "The camera comes closer to get it there.")]
+    [Range(0.2f, 0.5f)] public float visitFishAt = 0.4f;
+
+    // Still in the coral: it turns see-through, the camera moves right and comes closer, and the water spirit appears
+    // there to talk. The fish's name plate is on the left and the spirit's on the right, as they are in the scene.
+    // The fish is down on the sea floor, so the closer view is what lifts it clear of the dialogue box.
+    // Then the camera and the coral are handed back for the swim out.
+    IEnumerator SpiritVisit(SpriteRenderer coralArt)
+    {
+        if (string.IsNullOrEmpty(spiritTalk) || coralArt == null) yield break;
+        float x = coralArt.bounds.center.x;
+        level.ClearNetsNear(x, 14f);                              // none comes into view as the camera moves over
+        Color solid = coralArt.color;
+        Vector2 from = chaseCamera.Center;
+        chaseCamera.focusPoint = from;
+        chaseCamera.focusWeight = 1f;
+        float zoom = chaseCamera.size;
+        float close = Mathf.Clamp((coralArt.bounds.center.y - chaseCamera.minBottom) / (2f * visitFishAt), 1.7f, zoom);
+        chaseCamera.size = close;
+        // (a focus this low is held at the lowest view the camera allows, whatever the zoom is on the way)
+        Vector2 to = new Vector2(x + (0.5f - visitCoralAt) * 2f * close * chaseCamera.Cam.aspect, chaseCamera.minBottom);
+        for (float t = 0f; t < visitPanSeconds; t += Time.deltaTime)
+        {
+            float k = Mathf.SmoothStep(0f, 1f, t / visitPanSeconds);
+            chaseCamera.focusPoint = Vector2.Lerp(from, to, k);
+            coralArt.color = new Color(solid.r, solid.g, solid.b, solid.a * Mathf.Lerp(1f, coralSeeThrough, k));
+            yield return null;
+        }
+        chaseCamera.focusPoint = to;
+
+        yield return StoryTalk.Run(this, spiritTalk, player.transform, true);
+
+        chaseCamera.size = zoom;
+        Vector2 back = chaseCamera.Center;
+        for (float t = 0f; t < 0.7f; t += Time.deltaTime)
+        {
+            float k = Mathf.SmoothStep(0f, 1f, t / 0.7f);
+            chaseCamera.focusPoint = new Vector2(back.x, Mathf.Lerp(back.y, from.y, k));
+            coralArt.color = new Color(solid.r, solid.g, solid.b, solid.a * Mathf.Lerp(coralSeeThrough, 1f, k));
+            yield return null;
+        }
+        coralArt.color = solid;
+        chaseCamera.SetScrollX(chaseCamera.Center.x);             // the scroll carries on from where the camera is
+        chaseCamera.focusWeight = 0f;
     }
 
     // The fish leaves the coral and swims off to the right while the camera scrolls on, the
@@ -1109,6 +1316,8 @@ public class ChaseDirector : MonoBehaviour
         ui.FlashHurt();
         float damage = health != null ? health.Max * touchDamageFraction : 0f;
         if (touchCappedAtBite) damage = Mathf.Min(damage, biteDamage);
+        // Just dodged a bite and bumped the shark (within 1 s of its jaws snapping): a bite's damage, not death.
+        if (touchAfterBiteWindow > 0f && Time.time - shark.LastBiteTime <= touchAfterBiteWindow) damage = Mathf.Min(damage, biteDamage);
         GameTips.TouchedShark();
         if (health != null) health.Damage(damage, "Shark bite");
     }
@@ -1132,14 +1341,8 @@ public class ChaseDirector : MonoBehaviour
         if (shark.CurrentMode != ChaseShark.Mode.Exit) shark.Exit();
     }
 
-    // Endless: save the distance if it is a record and show the result.
-    void ReportEndlessResult()
-    {
-        int metres = Mathf.Max(0, Mathf.FloorToInt(chaseCamera.Center.x - distanceStartX));
-        int oldBest = Progress.BestDistance(SceneFlow.Chase);
-        bool record = Progress.SubmitDistance(SceneFlow.Chase, metres);
-        ui.Hint(record ? $"NEW BEST   {metres} m" : $"{metres} m      BEST {oldBest} m", 8f);
-    }
+    // Endless: the distance, for the records on the Game Over screen (which saves a new best).
+    void ReportEndlessResult() => EndlessRun.Set("distance", Mathf.Max(0, Mathf.FloorToInt(chaseCamera.Center.x - distanceStartX)));
 
     void OnChomped(float strength)
     {

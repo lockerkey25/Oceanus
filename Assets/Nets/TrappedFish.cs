@@ -16,6 +16,10 @@ public class TrappedFish : MonoBehaviour
     [Tooltip("Follow the player for good instead of for Follow Seconds (the Reef: the school grows as you free fish).")]
     public bool followForever;
 
+    const float WaterFallbackY = 3.095f;   // the flat surface, in a scene with no waves
+    const float AirGravity = 10f;
+    const float LeapSpeed = 2.5f;          // upward speed it takes to jump out
+
     // The freed fish following the player right now.
     static readonly System.Collections.Generic.List<TrappedFish> following = new System.Collections.Generic.List<TrappedFish>();
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -56,7 +60,7 @@ public class TrappedFish : MonoBehaviour
 
     private SpriteRenderer marker;
     static Sprite helpSprite;
-    static Sprite HelpSprite()
+    public static Sprite HelpSprite()          // (the opening uses it too: the fish noticing the shark)
     {
         if (helpSprite != null) return helpSprite;
         string[] rows = {             // pixel art: a round white bubble, navy outline, red "!", little tail
@@ -217,7 +221,8 @@ public class TrappedFish : MonoBehaviour
     }
 
     // Swims after the player: its spot sits behind the player (on whichever side it's heading from),
-    // with a little wander so the school doesn't look locked in place.
+    // with a little wander so the school doesn't look locked in place. It obeys the water like the player:
+    // it can't swim up into the air, only jump there with a fast rush, and then it falls back.
     void Follow()
     {
         float dt = Time.deltaTime;
@@ -225,9 +230,31 @@ public class TrappedFish : MonoBehaviour
         float side = leader.lossyScale.x < 0f ? -1f : 1f;   // the player faces this way
         float t = Time.time * 1.3f + phase;
         Vector2 target = lead + new Vector2(slot.x * side, slot.y) + new Vector2(Mathf.Sin(t), Mathf.Cos(t * 0.8f)) * 0.15f;
-        Vector2 want = Vector2.ClampMagnitude((target - (Vector2)transform.position) * 4f, followMaxSpeed);
-        velocity = Vector2.MoveTowards(velocity, want, 18f * dt);
-        transform.position += (Vector3)(velocity * dt);
+        Vector2 pos = transform.position;
+        float surface = WaterSurface.SurfaceY(pos.x, WaterFallbackY);
+        float half = sr != null && sr.sprite != null ? sr.sprite.bounds.extents.y * baseScale : 0.2f;
+        float ceiling = surface - half * 0.75f;          // swimming: no more than the top fin above the water
+        // While the player is under water the school aims below the surface too. When the player jumps, it may rush up after.
+        bool leaderInAir = lead.y > WaterSurface.SurfaceY(lead.x, WaterFallbackY) + 0.1f;
+        if (!leaderInAir) target.y = Mathf.Min(target.y, ceiling - 0.05f);
+
+        if (pos.y > surface)
+        {   // in the air: no swimming, only the momentum it left with and gravity
+            velocity.y = Mathf.Max(velocity.y - AirGravity * dt, -8f);
+            pos += velocity * dt;
+        }
+        else
+        {
+            Vector2 want = Vector2.ClampMagnitude((target - pos) * 4f, followMaxSpeed);
+            velocity = Vector2.MoveTowards(velocity, want, 18f * dt);
+            pos += velocity * dt;
+            if (pos.y > ceiling && velocity.y < LeapSpeed)
+            {   // too slow to break out: held under (eased, so a passing wave trough doesn't snap it down)
+                pos.y = Mathf.MoveTowards(pos.y, ceiling, (Mathf.Abs(velocity.y) + 1.5f) * dt);
+                velocity.y = Mathf.Min(velocity.y, 0f);
+            }
+        }
+        transform.position = new Vector3(pos.x, pos.y, transform.position.z);
         if (Mathf.Abs(velocity.x) > 0.3f)
         {
             int d = velocity.x > 0f ? 1 : -1;

@@ -31,6 +31,7 @@ public class TimeSkipView : MonoBehaviour
     public bool showNight = true;
     [Tooltip("A still, muted clock: no racing hand and no growing as it appears. For the opening's years-later card.")]
     public bool quiet;
+    [System.NonSerialized] public float beat;   // a swell of the clock, for the tick it lands on
 
     public static TimeSkipView Create(Transform parent)
     {
@@ -162,7 +163,7 @@ public class TimeSkipView : MonoBehaviour
         dial.SetPixels32(dialPx);
         dial.Apply();
         dialView.color = quiet ? new Color(0.62f, 0.68f, 0.82f, fade) : new Color(1f, 1f, 1f, fade);
-        dialView.rectTransform.localScale = Vector3.one * (quiet ? 1f : 0.8f + 0.2f * fade);
+        dialView.rectTransform.localScale = Vector3.one * ((quiet ? 1f : 0.8f + 0.2f * fade) * (1f + beat));
     }
 
     void Put(int x, int y, Color32 color)

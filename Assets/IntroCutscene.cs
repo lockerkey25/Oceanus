@@ -7,11 +7,13 @@ using UnityEngine.UI;
 using UnityEngine.Video;
 
 // The intro: three clips under one pair of cinematic bars, which slide in once and stay.
-//   1. the story so far, then a quiet "a few years later" card (a slow clock on black)
+//   1. the story so far, then an "a few years later" card (YearsLaterCard: a ticking clock on black)
 //   2. the boy asleep, cut straight into
-//   3. the water spirit: its animation and sound play while it speaks (Resources/Dialogue/spirit.txt),
+//   3. the water spirit: it holds still on its first picture while it speaks; at "@wave" in
+//      Resources/Dialogue/spirit.txt the clip plays (the wand wave, the spell and their sound) under the next line,
 //      then a bubble wipe into the game.
-//   - Swap a clip: replace the file in Assets/StreamingAssets/Video (keep H.264).
+//   - Swap a clip: replace the file in Assets/StreamingAssets/Video (keep H.264). The spirit's is made from a plain
+//     animation by Tools/spirit_spell.swift, which adds the spell: put a new one in Tools/video_sources and run it.
 //   - Skipping is only possible with the SKIP button, so a stray click or key can't skip it.
 //   - If no video can play, the old typed "lines" play instead.
 // When it ends or is skipped, it's marked as seen (first play only) and the game loads.
@@ -25,7 +27,7 @@ public class IntroCutscene : MonoBehaviour
     public string videoPath = "Video/first_section.mp4";
     [Tooltip("The boy asleep, after the time skip.")]
     public string sleepVideoPath = "Video/mc_sleep.mp4";
-    [Tooltip("The water spirit. Plays while it speaks, then holds its last picture until the words are done.")]
+    [Tooltip("The water spirit. Holds its first picture until the dialogue's @wave, then plays, and holds its last.")]
     public string spiritVideoPath = "Video/spirit_curse.mp4";
     [Range(0f, 1f)] public float videoVolume = 1f;
     [Tooltip("Seconds to wait for the video to load before giving up.")]
@@ -41,8 +43,18 @@ public class IntroCutscene : MonoBehaviour
     [Header("Years later")]
     [Tooltip("The words under the clock between the first and second clip.")]
     public string yearsLaterText = "A few years later...";
-    [Tooltip("Seconds the clock is on screen, fades included.")]
+    [Tooltip("The least seconds the clock is on screen, fades included. (The ticking runs 7.7.)")]
     public float yearsLaterSeconds = 5f;
+
+    [Header("Falling canister (in the shot of her eyes, at the end of the first clip)")]
+    [Tooltip("The first clip's time, in seconds, when the canister's shadow starts down into view. Her eyes open about 2.5 s later. 0 = no canister.")]
+    public float canisterFallAt = 21.7f;
+    [Tooltip("Its height, as a part of the picture's height.")]
+    [Range(0.05f, 0.8f)] public float canisterHeight = 0.5f;
+    [Tooltip("Degrees its top leans to the left. The main menu's can leans 15.")]
+    public float canisterLean = 30f;
+    [Tooltip("How dark the shadow is.")]
+    [Range(0f, 1f)] public float canisterShadow = 0.6f;
 
     [Header("Water spirit")]
     [Tooltip("The dialogue file in Resources/Dialogue spoken over the spirit's clip.")]
@@ -71,8 +83,10 @@ public class IntroCutscene : MonoBehaviour
     public float charactersPerSecond = 28f;
     public float holdTime = 1.4f;
     public float fadeOutTime = 0.4f;
-    [Tooltip("Seconds before the SKIP button works, so the click that started the game doesn't hit it.")]
-    public float skipDelay = 0.6f;
+    [Tooltip("Seconds of the opening before the SKIP button shows.")]
+    public float skipAfter = 3f;
+    [Tooltip("The same, the first time the opening is ever played.")]
+    public float skipAfterFirstTime = 5f;
 
     // One video on screen: its player and the picture it draws on.
     class Clip
@@ -90,11 +104,39 @@ public class IntroCutscene : MonoBehaviour
     private readonly List<Clip> clips = new List<Clip>();
     private RectTransform barTop, barBottom;
     private bool finished;
+    private AudioSource theme;       // the opening's music (the start of the remix), played a few bars at a time
+    private int themeBar;            // the bar line it will go on from (it pauses on bar lines)
+    private LoopingSource water;     // underwater ambience under the whole opening
+
+    [Header("Music")]
+    [Tooltip("Resources/Music clip: the start of the Aquatic Ambiance remix. It plays in pieces that start and stop on bar lines.")]
+    public string themeTrack = "intro_theme";
+    [Tooltip("The first clip's time when the music starts: the canister floats on the sea.")]
+    public float themeStartAt = 13f;
+    [Tooltip("On: the music starts at the drift and plays straight through the whole opening, no pauses (the beat comes in during the clock). Off: pieces that pause on bar lines, as set below.")]
+    public bool playThrough = true;
+    [Tooltip("Bars played over the canister's drift, until the shot of her eyes (it pauses on the bar line).")]
+    public int barsInStory = 2;
+    [Tooltip("Bars played over the clock (it pauses on the bar line, and stays quiet through the boy's sleep).")]
+    public int barsInClock = 2;
+    [Tooltip("The spirit scene goes on from the pause and keeps playing, into the remix's beat. Off: it plays one more bar and stops.")]
+    public bool spiritPlaysBeat = true;
+    [Tooltip("In the clip, the second the first note sounds = the first bar line.")]
+    public float themeFirstBar = 0.115f;
+    [Tooltip("Seconds in one bar of the clip (4 beats at about 70 BPM).")]
+    public float themeBarSeconds = 3.436f;
+    [Tooltip("Seconds after the clock appears that the music starts: its first chord lands on the first tick.")]
+    public float themeDelay = 0.6f;
+    [Range(0f, 1f)] public float themeVolume = 1f;
+    [Tooltip("The water ambience layered under the whole opening (0 = none).")]
+    [Range(0f, 1f)] public float waterVolume = 0.5f;
 
     IEnumerator Start()
     {
         EnsureAudioListener();
-        AudioManager.PlayAmbience();  // the menu theme is for the main menu only
+        ChaseDirector.PlayOpeningAgain();
+        StopMusic();                  // the menu theme is for the main menu only
+        StartWater();                 // the sea under everything that follows
         BuildSkipButton();
 
         // 1. The story so far.
@@ -105,6 +147,8 @@ public class IntroCutscene : MonoBehaviour
         {
             StopMusic();  // the video has its own sound
             yield return Show(story);
+            if (!story.failed) StartCoroutine(StoryMusic(story));
+            if (!story.failed) CanisterShadow.Create(story.picture, story.player, canisterFallAt, canisterHeight, canisterLean, canisterShadow);
             yield return PlayToEnd(story);
             storyPlayed = !story.failed;
         }
@@ -129,12 +173,14 @@ public class IntroCutscene : MonoBehaviour
         if (Usable(spirit))
         {
             StopMusic();
-            yield return PutUp(spirit, false);       // a straight cut: it plays at once, with its own sound
+            yield return PutUp(spirit, true);        // held on its first picture until the wand wave
             if (!spirit.failed)
             {
+                if (!playThrough || theme == null) StartCoroutine(PlayBars(spiritPlaysBeat ? 0 : 1));   // the music goes on from its pause
+                spirit.picture.color = Color.white;  // a straight cut
                 Close(story);
                 Close(sleep);
-                StartCoroutine(PlayToEnd(spirit, 2));    // its very last picture is black too
+                StartCoroutine(PlayToEnd(spirit, 2));    // (stops just short of the very end)
                 yield return SpiritSpeaks(spirit);
                 Finish();
                 yield break;
@@ -149,6 +195,82 @@ public class IntroCutscene : MonoBehaviour
             yield return TypeLines(afterVideoLines);
         }
         Finish();
+    }
+
+    // The sea's own sound, from the first moment to the last, faded in so it is not there at once.
+    void StartWater()
+    {
+        if (waterVolume <= 0f || AudioManager.Instance == null) return;
+        AudioClip clip = AudioManager.Instance.underwaterAmbience;
+        if (clip == null) return;
+        water = LoopingSource.Create("Opening Water", transform, AudioManager.Instance.musicGroup);
+        water.clip = clip;
+        water.volume = 0f;
+        water.Play();
+        StartCoroutine(RiseWater());
+    }
+
+    // What a music AudioSource's volume of 1 is: the mixer applies the Options slider, otherwise it is the slider.
+    static float MusicLevel()
+    {
+        AudioManager m = AudioManager.Instance;
+        if (m == null) return 1f;
+        return m.musicGroup != null ? 1f : (m.MusicEnabled ? m.MusicVolume : 0f);
+    }
+
+    IEnumerator RiseWater()
+    {
+        for (float t = 0f; t < 2.5f && water != null; t += Time.unscaledDeltaTime)
+        {
+            water.volume = waterVolume * MusicLevel() * Mathf.SmoothStep(0f, 1f, t / 2.5f);
+            yield return null;
+        }
+        if (water != null) water.volume = waterVolume * MusicLevel();
+    }
+
+    // The music is one clip played in pieces. Each piece starts on a bar line, runs a whole number of bars
+    // and pauses on the next bar line (a short fade into it), so every pause and every restart is on the beat.
+    // bars <= 0: plays on to the end.
+    IEnumerator PlayBars(int bars, float delay = 0f)
+    {
+        AudioClip clip = string.IsNullOrEmpty(themeTrack) ? null : AudioManager.Track(themeTrack);
+        if (clip == null || AudioManager.Instance == null) yield break;
+        if (delay > 0f) yield return new WaitForSecondsRealtime(delay);
+        if (theme == null)
+        {
+            theme = new GameObject("Opening Theme").AddComponent<AudioSource>();
+            theme.transform.SetParent(transform, false);
+            theme.playOnAwake = false;
+            theme.loop = false;
+            theme.clip = clip;
+            theme.outputAudioMixerGroup = AudioManager.Instance.musicGroup;
+        }
+        float level = themeVolume * MusicLevel();
+        float from = themeFirstBar + themeBar * themeBarSeconds;
+        theme.volume = level;
+        theme.time = Mathf.Min(from, clip.length - 0.01f);
+        theme.Play();
+        if (bars <= 0) yield break;
+
+        float to = themeFirstBar + (themeBar + bars) * themeBarSeconds;
+        themeBar += bars;
+        const float soften = 0.06f;
+        while (theme != null && theme.isPlaying && theme.time < to)
+        {
+            theme.volume = level * Mathf.Clamp01((to - theme.time) / soften);
+            yield return null;
+        }
+        if (theme == null) yield break;
+        theme.Pause();
+        theme.volume = level;
+    }
+
+    // Over the canister's drift: waits for the second in the first clip, then plays up to the shot of her eyes.
+    IEnumerator StoryMusic(Clip story)
+    {
+        while (!story.done && !story.failed && story.player.time < themeStartAt) yield return null;
+        if (story.done || story.failed) yield break;
+        yield return PlayBars(playThrough ? 0 : barsInStory);
     }
 
     static void StopMusic()
@@ -304,7 +426,7 @@ public class IntroCutscene : MonoBehaviour
 
     // ------------------------------------------------------------------ years later
 
-    // The first clip sinks into black; on it a clock turns slowly and the words come up. No splashes, no sound.
+    // The first clip sinks into black, and on it the years go by (YearsLaterCard).
     IEnumerator YearsLater(Clip last)
     {
         for (float t = 0f; t < 1.4f; t += Time.unscaledDeltaTime)
@@ -315,29 +437,8 @@ public class IntroCutscene : MonoBehaviour
         last.picture.color = Color.black;
         yield return new WaitForSecondsRealtime(0.5f);
 
-        TimeSkipView clock = TimeSkipView.Create(null);   // not under this canvas: it would be a small box inside it
-        clock.showPlate = false;
-        clock.showNight = false;
-        clock.quiet = true;
-        Text words = null;
-        if (line != null)
-        {
-            words = UIKit.Text("Years Later", line.canvas.transform, yearsLaterText, 30, Color.clear);
-            UIKit.Center(words.rectTransform, new Vector2(1200f, 60f), new Vector2(0f, -290f));
-            words.transform.SetSiblingIndex(line.transform.GetSiblingIndex());
-        }
-
-        float total = Mathf.Max(3f, yearsLaterSeconds);
-        for (float t = 0f; t < total; t += Time.unscaledDeltaTime)
-        {
-            float fade = Mathf.SmoothStep(0f, 1f, Mathf.Min(t, total - t) / 1.3f);
-            clock.Show(0.3f + t * 0.04f, fade, "", 0f);       // a few slow hours of one night
-            float up = Mathf.SmoothStep(0f, 1f, Mathf.Min(t - 1f, total - t) / 1.2f);
-            if (words != null) words.color = new Color(0.62f, 0.72f, 0.9f, up);
-            yield return null;
-        }
-        Destroy(clock.gameObject);
-        if (words != null) Destroy(words.gameObject);
+        if (!playThrough || theme == null) StartCoroutine(PlayBars(playThrough ? 0 : barsInClock, themeDelay));
+        yield return YearsLaterCard.Run(yearsLaterText, yearsLaterSeconds);
         yield return new WaitForSecondsRealtime(0.5f);
     }
 
@@ -349,15 +450,22 @@ public class IntroCutscene : MonoBehaviour
         yield return new WaitForSecondsRealtime(0.2f);
 
         DialogueScript script = DialogueScript.Load(spiritDialogue);
+        bool waved = false;
         if (script != null)
         {
             DialogueUI dialogue = DialogueUI.Create(null);   // a root of its own, like the clock
             dialogue.autoAdvance = Mathf.Max(0.5f, spiritHoldSeconds);   // part of the cutscene: no click
-            dialogue.SetBottom(70f);                 // its foot tucks behind the bottom bar, the words stay clear of it
+            dialogue.SetBottom(145f);                // clear of the bottom bar, where the fish's own first words sit too
             foreach (DialogueScript.Step step in script.steps)
-                if (step.kind == DialogueScript.Kind.Line)
-                    yield return dialogue.Say(step.speaker, step.text);
+                if (step.kind == DialogueScript.Kind.Command && step.speaker == "wave")
+                {
+                    spirit.player.Play();            // under the line that follows
+                    waved = true;
+                }
+                else if (step.kind == DialogueScript.Kind.Line)
+                    yield return dialogue.Say(step.speaker, step.text, "spirit");
         }
+        if (!waved) spirit.player.Play();            // no @wave in the file: after the words
 
         while (!spirit.done && !spirit.failed) yield return null;   // let the animation finish first
 
@@ -442,7 +550,7 @@ public class IntroCutscene : MonoBehaviour
     void BuildSkipButton()
     {
         if (skipHint != null) skipHint.gameObject.SetActive(false);
-        SkipButton.Create(transform, Finish, skipDelay);
+        SkipButton.Create(transform, Finish, SceneFlow.IntroSeen ? skipAfter : skipAfterFirstTime);
     }
 
     public void Finish()
@@ -451,6 +559,10 @@ public class IntroCutscene : MonoBehaviour
         finished = true;
         StopAllCoroutines();
         AudioManager.PlayAmbience();  // a clip may have stopped it (also when skipped part way)
+        // The opening's own sounds go out under the bubbles instead of being cut.
+        var fade = new GameObject("Opening Fade").AddComponent<OpeningFade>();
+        if (water != null) fade.Add(water, null);
+        if (theme != null) fade.Add(null, theme);
         SceneFlow.MarkIntroSeen();
         SceneFlow.LoadFirstLevel();
     }
@@ -460,5 +572,35 @@ public class IntroCutscene : MonoBehaviour
         Color c = line.color;
         c.a = a;
         line.color = c;
+    }
+}
+
+// Takes the opening's music and water out over a second, after the scene they belong to has gone.
+public class OpeningFade : MonoBehaviour
+{
+    readonly System.Collections.Generic.List<LoopingSource> loops = new System.Collections.Generic.List<LoopingSource>();
+    readonly System.Collections.Generic.List<AudioSource> sources = new System.Collections.Generic.List<AudioSource>();
+    readonly System.Collections.Generic.List<float> from = new System.Collections.Generic.List<float>();
+
+    public void Add(LoopingSource loop, AudioSource source)
+    {
+        DontDestroyOnLoad(gameObject);
+        if (loop != null) { loop.transform.SetParent(transform, false); loops.Add(loop); from.Add(loop.volume); }
+        if (source != null) { source.transform.SetParent(transform, false); sources.Add(source); from.Add(source.volume); }
+        StartCoroutine(Run());
+    }
+
+    System.Collections.IEnumerator Run()
+    {
+        const float seconds = 1.2f;
+        for (float t = 0f; t < seconds; t += Time.unscaledDeltaTime)
+        {
+            float k = 1f - t / seconds;
+            int i = 0;
+            foreach (LoopingSource l in loops) if (l != null) l.volume = from[i++] * k;
+            foreach (AudioSource s in sources) if (s != null) s.volume = from[i++] * k;
+            yield return null;
+        }
+        Destroy(gameObject);
     }
 }

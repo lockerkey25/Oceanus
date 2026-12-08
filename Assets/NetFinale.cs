@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
@@ -88,9 +89,47 @@ public class NetFinale : MonoBehaviour
         if (bounds != null) rightEdge = bounds.bounds.max.x;
     }
 
+    // ------------------------------------------------------------------ the ship
+    // The trawler whose net it is lies on the surface from the start, at the right-hand end of the map. (If the net
+    // comes while it is out of view elsewhere, it comes round to where the catch will be hauled up.)
+    FishingShip ship;
+    bool shipPlaced;
+
+    // Where its stern lies: near enough the end of the map that the hull runs on past it.
+    static float HomeStern(float aspect, float fallbackX)
+    {
+        GameObject boundsObject = GameObject.Find("CameraBounds");
+        Collider2D map = boundsObject != null ? boundsObject.GetComponent<Collider2D>() : null;
+        WaterSurface water = WaterSurface.Active;
+        float mapRight = map != null ? map.bounds.max.x : water != null ? water.right : fallbackX + 100f;
+        return mapRight - 0.5f - BirdView * aspect - 5.45f;
+    }
+
+    // World X from which the sea lies under the ship, or +infinity where there is no ship (Endless, or switched off).
+    public static float ShipFromX()
+    {
+        if (FishingShip.Current != null) return FishingShip.Current.Stern;
+        NetFinale finale = FindAnyObjectByType<NetFinale>();
+        Camera cam = Camera.main;
+        if (finale == null || !finale.inWorld || cam == null || finale.player == null) return float.PositiveInfinity;
+        return HomeStern(cam.aspect, finale.player.transform.position.x);
+    }
+
+    void PlaceShip()
+    {
+        WaterSurface water = WaterSurface.Active;
+        Camera cam = Camera.main;
+        if (!inWorld || water == null || cam == null || player == null) return;
+        shipPlaced = true;
+        ship = FishingShip.Create(new Vector2(HomeStern(cam.aspect, player.transform.position.x), water.restY), true);
+        Transform ears = player.transform;
+        if (ship != null) ship.listener = () => ears;
+    }
+
     // ------------------------------------------------------------------ watching the fish
     void Update()
     {
+        if (!shipPlaced) PlaceShip();
         if (player == null || triggered) return;
         if (!player.inputEnabled || player.IsDead) { haveLast = false; return; }   // title card, pauses, death
         Vector2 p = player.transform.position;
@@ -268,6 +307,7 @@ public class NetFinale : MonoBehaviour
         WaterSurface water = WaterSurface.Active;
         float surface = water != null ? water.restY : player.waterLevelY;
         Quiet();
+        CutsceneRun run = Cutscenes.Begin("reef.net", transform);     // after Quiet, which switches every other canvas off; SKIP once seen
         TrawlNet net = TrawlNet.Create();
         AudioManager.Sfx("chase_start", 0.9f, 0f);
 
@@ -284,6 +324,26 @@ public class NetFinale : MonoBehaviour
         // Held from the moment the ending triggers (it used to keep swimming for the first 40% of the drop, so
         // the bag chased it and then yanked it up). The net now comes down on a fish that is already still.
         Catch();
+        // The net is the ship's: the catch is hauled straight up (see step 3), the ropes running up out of sight. A ship
+        // that is out of view comes to lie beside that spot: steaming in from the side if the surface can be seen
+        // just now, simply there if the fish is too deep for it to be.
+        float aspect = cam.aspect;
+        if (!shipPlaced) PlaceShip();
+        var top = new Vector2(held.x, surface + 0.25f);
+        float shipFrom = 0f, shipTo = 0f;
+        bool steaming = false;
+        float halfView = viewHeight * aspect, eyeX = cam.transform.position.x;
+        if (ship != null && (ship.Stern > eyeX + halfView + 1f || ship.Stern + ship.Length < eyeX - halfView))
+        {
+            shipTo = top.x + 1.15f;
+            steaming = cam.transform.position.y + viewHeight > surface - 3.6f && shipTo < eyeX + halfView + 1f;
+            shipFrom = eyeX + halfView + 1f;
+            ship.MoveTo(steaming ? shipFrom : shipTo);
+        }
+        FishingShip.Hauling = true;
+        // The sea goes with the view, even past the ends of the map (the bird stage's wider view may reach there).
+        if (water != null) water.followCamera = true;
+        Transform ears = player.transform;
         void Catch()
         {
             caught = true;
@@ -336,29 +396,19 @@ public class NetFinale : MonoBehaviour
         NetStruggleUI.HideCustom();
         AudioManager.FadeOutMusic(3f, false);
 
-        // 3. Hauled up to the surface, the view widening to take in the sky. (It is drawn along sideways if
-        // need be, so the sea doesn't run out where the bird is going to take the view.)
-        float aspect = cam.aspect;
-        GameObject boundsObject = GameObject.Find("CameraBounds");
-        Collider2D map = boundsObject != null ? boundsObject.GetComponent<Collider2D>() : null;
-        float mapLeft = map != null ? map.bounds.min.x : water != null ? water.left : held.x - 100f;
-        float mapRight = map != null ? map.bounds.max.x : water != null ? water.right : held.x + 100f;
-        float leftMost = mapLeft + 0.5f + BirdView * aspect;
-        float rightMost = mapRight - 0.5f - BirdView * aspect - 6.6f;
-        var top = new Vector2(Mathf.Clamp(held.x - 1f, Mathf.Min(leftMost, rightMost), rightMost), surface + 0.25f);
+        // 3. Hauled straight up to the surface, the view widening to take in the sky.
         var arrive = new Vector3(top.x, surface + WaterBelow, cam.transform.position.z);
         Vector3 viewFrom = cam.transform.position;
         float sizeFrom = cam.orthographicSize;
         float haul = Mathf.Clamp(Vector2.Distance(held, top) / 3.6f, 2.4f, 4.8f);
         bool broke = false;
-        // The ship that is hauling it in lies at the surface, its crane out over the net's place.
-        FishingShip ship = Resources.Load<Sprite>("Nets/ship") != null ? FishingShip.Create(new Vector2(top.x + 4.2f, surface)) : null;   // only once the real ship art exists
-        net.hoistAt = () => ship != null ? ship.CraneTip : new Vector2(top.x, surface + 4f);
         AudioManager.Sfx("net_break", 0.35f, 0.02f);               // the ropes take the strain
+        ShipHorn.Blow(() => ears, 0.9f, 0.85f);                    // muffled below, opening up as the catch breaks the surface
         for (float t = 0f; t < haul; t += Time.deltaTime)
         {
             float k = Mathf.SmoothStep(0f, 1f, t / haul);
-            hold = Vector2.Lerp(held, top, k) + new Vector2(Mathf.Sin(t * 3.4f) * 0.18f * (1f - k), 0f);
+            hold = new Vector2(held.x, Mathf.Lerp(held.y, top.y, k));
+            if (steaming) ship.MoveTo(Mathf.Lerp(shipFrom, shipTo, k));
             net.Shape(hold, 1f, 0.12f, surface + 18f, 1f);
             // The view stays with the catch, and settles where the bird will come.
             float v = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / haul * 1.15f));
@@ -375,6 +425,7 @@ public class NetFinale : MonoBehaviour
         }
         cam.transform.position = arrive;
         cam.orthographicSize = BirdView;
+        if (steaming) ship.MoveTo(shipTo);
 
         // 4. The bird: dives from up on the left, takes the fish, climbs away.
         SpriteRenderer bird = LitSprites.Apply(new GameObject("Seabird").AddComponent<SpriteRenderer>());
@@ -420,19 +471,17 @@ public class NetFinale : MonoBehaviour
             carried.transform.localScale = fish.transform.lossyScale * 0.85f;
         }
         foreach (SpriteRenderer r in player.GetComponentsInChildren<SpriteRenderer>()) r.enabled = false;
-        AudioManager.Sfx("shark_chomp", 0.5f, 0.03f);
+        AudioManager.Sfx("shark_chomp", 0.3f, 0.03f);
         AudioManager.Sfx("splash_in", 0.9f, 0.04f);
         if (water != null) water.Splash(top.x, -3f, 1.2f);
         WaterSurface.RaiseCrossed(new Vector2(top.x, surface), new Vector2(0f, -5f), 0.7f, true, true);
         NetFX.RopeBurst(top, new Color(0.84f, 0.68f, 0.42f, 1f), 22, 1.2f);
-        net.hoistAt = null;                                      // the ropes let go
         TrappedFish.DropFollowers(top);
-        for (float t = 0f; t < 0.28f; t += Time.deltaTime)      // a tug
-        {
-            bird.transform.position = meet + new Vector2(Mathf.Sin(t * 55f) * 0.09f, Mathf.Cos(t * 43f) * 0.06f);
-            net.Shape(top, 1f - t, 1f, surface + 18f, 1f);
-            yield return null;
-        }
+        const float Torn = 0.72f;                                // how far the bag has come open by the end of the grab
+        if (carried != null) carried.sortingOrder = 43;          // over the golden skin the bird is about to wear
+        SoulGlow aura = SoulGlow.Add(bird, cam);                 // the fish's own gold and orange, for the bird to wear
+        yield return Transmute(bird, carried, aura, net, top, meet, surface, cam, arrive, Torn);
+        if (carried != null) { Destroy(carried.gameObject); carried = null; }
 
         Canvas screen = UIKit.NewCanvas("Net Finale", 400, transform);
         screen.pixelPerfect = false;
@@ -449,6 +498,11 @@ public class NetFinale : MonoBehaviour
             Vector2 at = t < climb ? Bezier(meet, new Vector2(meet.x + 1.9f, meet.y + 0.1f), cruise, u) : cruise;
             at.y += Mathf.Sin(Time.time * 2.2f) * 0.12f * u;
             Fly(bird, frames, (int)(Time.time / 0.1f) % frames.Length, at, ref last, -12f, 35f * Mathf.Clamp01((1f - u) * 2f));
+            if (aura != null)
+            {   // the soul lets go of the bird the way it let go of the fish: first the golden skin, then the light round it
+                aura.gold = 0.94f * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.3f, 1.9f, t)));
+                aura.glow = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1.0f, 3.5f, t));
+            }
             if (carried != null)
             {   // tossed back and swallowed
                 float gulp = Mathf.InverseLerp(0.35f, 0.9f, t);
@@ -460,23 +514,29 @@ public class NetFinale : MonoBehaviour
             if (net != null)
             {   // the torn net falls back into the sea
                 float fall = t / 1.4f;
-                net.Shape(top + new Vector2(0f, -2.4f * fall * fall), Mathf.Lerp(1f, 0.8f, fall), 0.3f * (1f - fall), surface + 18f, Mathf.Clamp01(1f - fall));
+                Vector2 sinking = top + new Vector2(0f, -2.4f * fall * fall);
+                net.Cover(sinking, new Vector2(1.1f, 0.6f));
+                net.Shape(sinking, Mathf.Lerp(Torn, 0.55f, fall), 0.3f * Mathf.Clamp01(1f - fall), surface + 18f, Mathf.Clamp01(1f - fall));
                 if (fall >= 1f) { Destroy(net.gameObject); net = null; }
             }
             cam.transform.position = Vector3.Lerp(arrive, leave, Mathf.SmoothStep(0f, 1f, t / (climb + 0.4f)));
-            if (ship != null) ship.velocity = 7f * Mathf.SmoothStep(0f, 1f, t / 1.2f);       // it steams away, to the right
             if (words != null) words.color = new Color(1f, 1f, 1f, Mathf.Clamp01((t - 0.9f) / 0.7f));
             yield return null;
         }
 
+        if (aura != null) Destroy(aura.gameObject);
+
         // 5. On, into the next stage, which opens on this same view.
         Karma.Commit(SceneFlow.Game);        // the reef was survived: the fish freed in it count
         Progress.Complete(SceneFlow.Game);   // unlocks Reef ENDLESS
+        run.End();
         Time.timeScale = 1f;
         PauseMenu.Block(false);
         if (SceneFlow.CanLoad(SceneFlow.Bird))
         {
             if (words != null) words.enabled = false;            // the hand-over carries the line on
+            // The ship goes across too, in the same place in the view, for the bird to fly past.
+            FishingShip.CarriedOver = ship != null ? ship.Stern - cam.transform.position.x : (float?)null;
             StageHandover.Go(SceneFlow.Bird, cam, caption);
         }
         else
@@ -484,6 +544,164 @@ public class NetFinale : MonoBehaviour
             Debug.LogError("NetFinale: the Overfishing (bird) scene isn't in Build Settings, going to the menu instead.");
             SceneFlow.LoadMainMenu();
         }
+    }
+
+    // The grab, slowed down so it can be seen. The world stops for a beat and flashes, the sound hits, the soul slips out
+    // of the fish as a golden flame, hangs, then streaks into the bird, which flares up in the fish's own gold and orange
+    // (SoulGlow, which the climb lets go of). The net tears open as it happens.
+    IEnumerator Transmute(SpriteRenderer bird, SpriteRenderer carried, SoulGlow aura, TrawlNet net, Vector2 top, Vector2 meet,
+                          float surface, Camera cam, Vector3 arrive, float torn)
+    {
+        const float Stop = 0.16f, Rise = 0.62f, Dive = 0.5f, Flare = 0.42f;
+        float riseAt = Stop, diveAt = Stop + Rise, flareAt = Stop + Rise + Dive, total = flareAt + Flare;
+        AudioManager.Sfx("soul_transmute", 0.95f, 0f);             // right at the moment
+
+        Canvas screen = UIKit.NewCanvas("Transmute", 399, transform);
+        screen.pixelPerfect = false;
+        Image flash = UIKit.Image("Flash", screen.transform, Color.clear);
+        UIKit.Stretch(flash.rectTransform);
+        Shader sprites = Shader.Find("Sprites/Default");
+        Material plain = sprites != null ? new Material(sprites) : null;
+
+        Vector3 fishAt = carried != null ? carried.transform.position : (Vector3)top;
+        Spirit soul = Spirit.Create(fishAt, "Default", 44, false);
+        soul.bob = false; soul.glow = 0f; soul.size = 0f;
+        Vector3 carriedSize = carried != null ? carried.transform.localScale : Vector3.one;
+        Vector3 birdSize = bird.transform.localScale;
+        Vector3 view = cam.transform.position;
+
+        var bits = new List<(SpriteRenderer r, float born, float life, float from, float to, Vector3 at, Vector3 drift, bool ring)>();
+        void Bit(Sprite sprite, Vector3 at, float now, float life, float from, float to, Vector3 drift, bool ring)
+        {
+            SpriteRenderer r = new GameObject(ring ? "Soul Ring" : "Soul Mote").AddComponent<SpriteRenderer>();
+            r.sprite = sprite;
+            if (plain != null) r.sharedMaterial = plain;
+            r.sortingLayerName = "Default";
+            r.sortingOrder = 45;
+            r.color = Color.clear;
+            r.transform.position = at;
+            bits.Add((r, now, life, from, to, at, drift, ring));
+        }
+        Color warm = new Color(1f, 0.8f, 0.36f, 1f);
+        Bit(GlowRing(), fishAt, 0f, 0.6f, 0.3f, 3.4f, Vector3.zero, true);
+        for (int i = 0; i < 10; i++)                                // the soul's light flying off the fish
+        {
+            float a = i / 10f * Mathf.PI * 2f + Random.Range(-0.2f, 0.2f);
+            Bit(Spirit.HaloSprite(), fishAt, 0f, Random.Range(0.35f, 0.6f), 0.18f, 0.04f,
+                new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f) * Random.Range(1.6f, 3.0f), false);
+        }
+
+        bool landed = false, sunk = false;
+        float trail = 0f, shake = 1f;
+        Vector3 top3 = fishAt + Vector3.up * 0.55f;
+        for (float t = 0f; t < total; t += Time.deltaTime)
+        {
+            float u = t / total;
+            net.Cover(top, new Vector2(1.1f, 0.6f));
+            net.Shape(top, Mathf.Lerp(1f, torn, Mathf.SmoothStep(0f, 1f, u)), 1f, surface + 18f, 1f);
+
+            // The world's reaction: a punch in on the view, a shake that dies away, and the white flash.
+            float punch = Mathf.Exp(-t * 3.5f) + (t >= flareAt ? 0.6f * Mathf.Exp(-(t - flareAt) * 6f) : 0f);
+            shake = Mathf.Exp(-t * 4.5f) + (t >= flareAt ? 0.5f * Mathf.Exp(-(t - flareAt) * 7f) : 0f);
+            cam.orthographicSize = BirdView * (1f - 0.055f * punch);
+            cam.transform.position = view + (Vector3)(Random.insideUnitCircle * 0.1f * shake);
+            float white = 0.62f * Mathf.Exp(-t * 8f) + (t >= flareAt ? 0.4f * Mathf.Exp(-(t - flareAt) * 9f) : 0f);
+            flash.color = new Color(1f, 0.97f, 0.88f, white);
+
+            // The bird holds the fish for a beat, then trembles as the soul is taken out of it.
+            float tremble = t < riseAt ? 0f : 0.035f * Mathf.Clamp01(1f - (t - riseAt) / (flareAt - riseAt));
+            bird.transform.position = meet + new Vector2(Mathf.Sin(t * 70f) * tremble, Mathf.Cos(t * 53f) * tremble);
+
+            if (t < riseAt)
+            {   // the fish goes white-gold, as if lit from inside
+                float k = t / riseAt;
+                if (carried != null) carried.color = Color.Lerp(Color.white, new Color(1f, 0.93f, 0.6f, 1f), k);
+            }
+            else if (t < diveAt)
+            {   // the soul comes out of it and hangs there, glowing
+                float k = (t - riseAt) / Rise;
+                float up = Mathf.SmoothStep(0f, 1f, k);
+                soul.transform.position = fishAt + Vector3.up * 0.55f * up + Vector3.right * Mathf.Sin(t * 9f) * 0.03f;
+                top3 = soul.transform.position;
+                soul.size = EaseOutBack(Mathf.Clamp01(k * 1.6f)) * 1.1f;
+                soul.glow = Mathf.Lerp(0f, 1.4f, Mathf.SmoothStep(0f, 1f, k * 1.4f));
+                if (carried != null)
+                {   // what is left of the fish thins away as the soul leaves it
+                    carried.color = new Color(1f, 0.93f, 0.6f, 1f - 0.9f * k);
+                    carried.transform.localScale = carriedSize * (1f - 0.3f * k);
+                }
+                aura.glow = 0.3f * k;
+            }
+            else if (t < flareAt)
+            {   // and streaks into the bird
+                if (!sunk) { sunk = true; if (carried != null) carried.enabled = false; }
+                float k = (t - diveAt) / Dive, k2 = k * k;
+                soul.transform.position = Vector3.Lerp(top3, bird.transform.position, k2);
+                soul.size = 1.1f * (1f - 0.55f * k2);
+                soul.glow = 1.4f;
+                aura.glow = Mathf.Lerp(0.3f, 0.7f, k2);
+                trail -= Time.deltaTime;
+                if (trail <= 0f)
+                {
+                    trail = 0.03f;
+                    Bit(Spirit.HaloSprite(), soul.transform.position, t, 0.28f, 0.2f * soul.size, 0.02f, Vector3.zero, false);
+                }
+            }
+            else
+            {   // the bird takes it: a flash, a ring, and it blazes in the fish's own gold and orange
+                float k = (t - flareAt) / Flare;
+                if (!landed)
+                {
+                    landed = true;
+                    Destroy(soul.gameObject);
+                    soul = null;
+                    Vector3 inside = bird.transform.position;
+                    Bit(GlowRing(), inside, t, 0.45f, 0.3f, 3.0f, Vector3.zero, true);
+                    for (int i = 0; i < 12; i++)
+                    {
+                        float a = i / 12f * Mathf.PI * 2f;
+                        Bit(Spirit.HaloSprite(), inside, t, Random.Range(0.3f, 0.42f), 0.16f, 0.03f,
+                            new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f) * Random.Range(1.4f, 2.6f), false);
+                    }
+                    AudioManager.Sfx("splash_out", 0.35f, 0.05f);
+                }
+                aura.glow = Mathf.Lerp(1.5f, 1f, Mathf.SmoothStep(0f, 1f, k));
+                aura.gold = Mathf.Lerp(1f, 0.94f, k);
+                bird.transform.localScale = birdSize * (1f + 0.15f * Mathf.Exp(-k * 7f));
+            }
+
+            for (int i = bits.Count - 1; i >= 0; i--)
+            {
+                var b = bits[i];
+                float k = (t - b.born) / b.life;
+                if (k >= 1f) { Destroy(b.r.gameObject); bits.RemoveAt(i); continue; }
+                if (k < 0f) continue;
+                b.r.transform.position = b.at + b.drift * (t - b.born) * (1f - 0.4f * k);
+                b.r.transform.localScale = Vector3.one * Mathf.Lerp(b.from, b.to, b.ring ? 1f - (1f - k) * (1f - k) : k);
+                b.r.color = b.ring ? new Color(1f, 0.78f, 0.34f, 0.9f * (1f - k)) : new Color(1f, 0.86f, 0.45f, 1f - k * k);
+            }
+            yield return null;
+        }
+
+        cam.orthographicSize = BirdView;
+        cam.transform.position = view;
+        bird.transform.position = meet;
+        bird.transform.localScale = birdSize;
+        aura.glow = 1f; aura.gold = 0.94f;
+        foreach (var b in bits) if (b.r != null) Destroy(b.r.gameObject);
+        if (soul != null) Destroy(soul.gameObject);
+        Destroy(screen.gameObject);
+        if (plain != null) Destroy(plain);
+    }
+
+    static Sprite GlowRing() => SoulGlow.RingSprite();
+
+    static float EaseOutBack(float t)
+    {
+        if (t <= 0f) return 0f;
+        if (t >= 1f) return 1f;
+        float u = t - 1f;
+        return 1f + 2.9f * u * u * u + 1.9f * u * u;
     }
 
     // Puts the bird there, showing this frame, leaning the way it is moving (between these angles).

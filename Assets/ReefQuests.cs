@@ -28,6 +28,7 @@ public class ReefQuests : MonoBehaviour
     // What has been done this session (kept through TRY AGAIN; a new game starts over).
     static readonly HashSet<string> read = new HashSet<string>();
     static bool hidden;
+    bool fishPage;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void Hook()
@@ -89,13 +90,60 @@ public class ReefQuests : MonoBehaviour
         UIKit.Center(glyph.rectTransform, new Vector2(17f, 17f), Vector2.zero);
         glyph.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -45f);
         Image arrow = UIKit.Image("Pointer", marker, Mint);
+        arrow.sprite = FishPointer.Arrow(Mint);       // the same pulsing triangle as the trapped-fish pointer
         pointer = arrow.rectTransform;
-        pointer.sizeDelta = new Vector2(5f, 22f);     // a thin line
+        pointer.sizeDelta = new Vector2(22f, 22f);
         words = UIKit.Text("Words", marker, "", 18, Color.white);
         UIKit.Center(words.rectTransform, new Vector2(520f, 30f), new Vector2(0f, 44f));
         Outline o = words.gameObject.AddComponent<Outline>();
         o.effectColor = UIKit.Ink;
         o.effectDistance = new Vector2(2f, -2f);
+        find = PointerIcon(words, FindPixels);           // a magnifying glass: go and find it
+    }
+
+    Image find;
+    static readonly string[] FindPixels =
+    {
+        "..kkkkk......",
+        ".kwwwwwk.....",
+        "kwwkkkwwk....",
+        "kwk...kwk....",
+        "kwk...kwk....",
+        "kwk...kwk....",
+        "kwwkkkwwk....",
+        ".kwwwwwk.....",
+        "..kkkkkwk....",
+        "......kwwk...",
+        ".......kwwk..",
+        "........kwwk.",
+        ".........kk..",
+    };
+
+    // A little one-colour pixel picture that rides to the left of a pointer's words (see Beside). k outline, w white.
+    public static Image PointerIcon(Text words, string[] rows)
+    {
+        int w = rows[0].Length, h = rows.Length;
+        Texture2D t = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                char c = rows[y][x];
+                t.SetPixel(x, h - 1 - y, c == 'k' ? UIKit.Ink : c == 'w' ? Color.white : Color.clear);
+            }
+        t.Apply();
+        Image image = UIKit.Image("Icon", words.rectTransform, Color.white);
+        image.sprite = Sprite.Create(t, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 100f);
+        UIKit.Center(image.rectTransform, new Vector2(w * 2f, h * 2f), Vector2.zero);
+        return image;
+    }
+
+    // The words at height y over the marker, with their icon (if it shows) just left of them, the pair centred.
+    public static void Beside(Text words, Image icon, float y)
+    {
+        const float Gap = 8f;
+        float wide = icon.enabled ? icon.rectTransform.sizeDelta.x : 0f;
+        words.rectTransform.anchoredPosition = new Vector2(icon.enabled ? (wide + Gap) * 0.5f : 0f, y);
+        icon.rectTransform.anchoredPosition = new Vector2(-(words.preferredWidth * 0.5f + Gap + wide * 0.5f), 0f);
     }
 
     static readonly string[] CoralPixels =
@@ -185,6 +233,7 @@ public class ReefQuests : MonoBehaviour
         while (!between && at < goals.Count && at != asked && AlreadyDone(goals[at])) { at++; group.alpha = 0f; }
         if (at >= goals.Count) { group.alpha = 0f; return; }
         bool playing = fish.inputEnabled && !fish.IsDead && Time.timeScale > 0f;
+        if (playing && !fishPage) { fishPage = true; Catalog.Discover("mcfish", null, true); }      // fallback (quiet): the achievement itself pops at the end of escape_spirit
         group.alpha = Mathf.MoveTowards(group.alpha, playing ? 1f : 0f, 4f * Time.unscaledDeltaTime);
         if (!playing) return;
         Goal g = goals[at];
@@ -195,37 +244,48 @@ public class ReefQuests : MonoBehaviour
             asked = at;
             words.text = g.words;
             if ((g.what == "hide" && ShelterZones.Contains(here)) || (g.what == "reach" && Vector2.Distance(here, spot) < 4f))
+            {
+                if (g.what == "reach") { group.alpha = 0f; at++; return; }   // the open sea is a lure: no cheer, no DONE!, it just goes
                 StartCoroutine(Done());
+            }
         }
 
-        Vector3 screen = cam.WorldToScreenPoint(new Vector3(spot.x, spot.y + lift, 0f));
-        float k = Screen.height / 1080f;
-        float left = 190f * k, right = Screen.width - 190f * k, bottom = 120f * k, top = Screen.height - 300f * k;   // clear of the gauge
-        bool onScreen = screen.x > left && screen.x < right && screen.y > bottom && screen.y < top;
-        Vector2 middle = new Vector2(Screen.width, Screen.height) * 0.5f;
-        Vector2 pos = screen, aim = Vector2.down;
-        if (!onScreen)
+        float bob = Mathf.Sin(Time.unscaledTime * 4f) * 4f;
+        Vector2 aim = Point(cam, canvas, marker, pointer, new Vector2(spot.x, spot.y + lift), centre, bob, 190f, 120f, 300f);
+        find.enabled = !between && g.what == "read";
+        Beside(words, find, aim.y > 0.3f ? -44f : 44f);     // under it when the triangle points up
+    }
+
+    // Places a quest marker, the same way for all of them. While its object is on screen the badge rides above it (at
+    // `above`) and the pulsing triangle points down at the object's middle; off screen the badge waits at the edge with
+    // the triangle toward it. side / bottom / top: the margins at the edge, in 1080-tall pixels (top clears the gauge).
+    // Returns the way the triangle points.
+    public static Vector2 Point(Camera cam, RectTransform canvas, RectTransform marker, RectTransform arrow, Vector2 above,
+                                Vector2 middleOfIt, float bob, float side, float bottom, float top)
+    {
+        float k = Screen.height / 1080f, wide = Screen.width, tall = Screen.height;
+        Vector2 target = cam.WorldToScreenPoint(middleOfIt);
+        Vector2 pos = cam.WorldToScreenPoint(above);
+        if (target.x > 0f && target.x < wide && target.y > 0f && target.y < tall)
         {
-            Vector2 dir = (Vector2)screen - middle;
-            float tx = Mathf.Abs(dir.x) > 0.001f ? ((dir.x > 0f ? right : left) - middle.x) / dir.x : float.MaxValue;
-            float ty = Mathf.Abs(dir.y) > 0.001f ? ((dir.y > 0f ? top : bottom) - middle.y) / dir.y : float.MaxValue;
+            pos.x = Mathf.Clamp(pos.x, 70f * k, wide - 70f * k);
+            // kept under the HUD where it can be, but always above the thing itself
+            pos.y = Mathf.Max(Mathf.Min(pos.y, tall - top * k), Mathf.Min(target.y + 90f * k, tall - 70f * k));
+        }
+        else
+        {
+            Vector2 middle = new Vector2(wide, tall) * 0.5f, dir = target - middle;
+            float tx = Mathf.Abs(dir.x) > 0.001f ? ((dir.x > 0f ? wide - side * k : side * k) - middle.x) / dir.x : float.MaxValue;
+            float ty = Mathf.Abs(dir.y) > 0.001f ? ((dir.y > 0f ? tall - top * k : bottom * k) - middle.y) / dir.y : float.MaxValue;
             pos = middle + dir * Mathf.Min(1f, Mathf.Min(tx, ty));
-            aim = dir.normalized;
         }
         RectTransformUtility.ScreenPointToLocalPointInRectangle(canvas, pos, null, out Vector2 local);
         marker.anchoredPosition = Vector2.Lerp(marker.anchoredPosition, local, 1f - Mathf.Exp(-14f * Time.unscaledDeltaTime));
-        words.rectTransform.anchoredPosition = new Vector2(0f, aim.y > 0.3f ? -44f : 44f);     // under it when it points up
-        float bob = Mathf.Sin(Time.unscaledTime * 4f) * 4f;
-        float len = 22f;
-        if (onScreen)
-        {
-            // Straight at the middle of the thing: a thin line from the diamond that reaches toward its centre.
-            RectTransformUtility.ScreenPointToLocalPointInRectangle(canvas, cam.WorldToScreenPoint(new Vector3(centre.x, centre.y, 0f)), null, out Vector2 target);
-            Vector2 toward = target - local;
-            if (toward.magnitude > 30f) { aim = toward.normalized; len = Mathf.Clamp(toward.magnitude - 44f, 18f, 150f); }
-        }
-        pointer.sizeDelta = new Vector2(5f, len);
-        pointer.anchoredPosition = aim * (26f + len * 0.5f + bob * 0.5f);
-        pointer.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(aim.y, aim.x) * Mathf.Rad2Deg - 90f);
+        RectTransformUtility.ScreenPointToLocalPointInRectangle(canvas, target, null, out Vector2 at);
+        Vector2 toward = at - marker.anchoredPosition;
+        Vector2 aim = toward.sqrMagnitude > 1f ? toward.normalized : Vector2.down;
+        arrow.anchoredPosition = aim * (44f + bob);
+        arrow.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(aim.y, aim.x) * Mathf.Rad2Deg - 90f);
+        return aim;
     }
 }

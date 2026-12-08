@@ -14,6 +14,7 @@ using UnityEngine.UI;
 //   - Then the fight: phase 1, untangling her hair as a turtle (Boss/OceanusPhase1). There is no phase 2: after the
 //     last ATONE trash a cutscene with a quick time event at the canister plays (Boss/OceanusFinale); the
 //     ending chosen by karma (StoryEndings) follows.
+//   - Endless (from the main menu): she appears and the fight alone goes on until the turtle dies.
 public class OceanusStage : MonoBehaviour
 {
     // How much bigger Oceanus is than everything else, compared with the original layout (1 = as first made).
@@ -112,7 +113,7 @@ public class OceanusStage : MonoBehaviour
         BuildMotes();
         new GameObject("Pause Menu").AddComponent<PauseMenu>();
 
-        if (!(!revealed && fight && descent)) AudioManager.PlayAmbience();   // the dive brings its own music
+        if (IsEndless || !(!revealed && fight && descent)) AudioManager.PlayAmbience();   // the dive brings its own music
         if (BubbleWipe.Exists) StartCoroutine(BubbleWipe.Get().Reveal(0.9f));
         StartCoroutine(Run());
     }
@@ -232,9 +233,12 @@ public class OceanusStage : MonoBehaviour
         }
     }
 
+    static bool IsEndless => SceneFlow.Endless && SceneFlow.EndlessRegion == SceneFlow.Oceanus;
+
     OceanusPhase1 Knotted()
     {
         phase = new GameObject("Phase 1").AddComponent<OceanusPhase1>();
+        phase.endless = IsEndless;
         phase.Prepare(rig);
         return phase;
     }
@@ -248,6 +252,7 @@ public class OceanusStage : MonoBehaviour
             Destroy(dive.gameObject);
             dive = null;
         }
+        Catalog.Discover("mcturtle", null, true);            // fallback (quiet): the achievement itself pops at the end of the whale talk
         yield return phase.Run(rig, swimmer);
         rig.lookAt = null;
         yield return Finale(swimmer != null ? swimmer : phase.Turtle, false);
@@ -297,9 +302,12 @@ public class OceanusStage : MonoBehaviour
         }
         reveal = 1f;
         dive.Lift(1f);
-        yield return new WaitForSeconds(0.6f);
+        yield return new WaitForSeconds(0.5f);
+        yield return dive.Title("OCEANUS");                  // the centred name card, like a new region's
+        yield return new WaitForSeconds(0.3f);
         yield return dive.Talk(rig);
         yield return dive.MoveOff(OceanusPhase1.StartSpot);
+        if (dive.cutscene != null) dive.cutscene.End();
         CanisterGoal.Hidden = false;
     }
 
@@ -309,6 +317,14 @@ public class OceanusStage : MonoBehaviour
         bool first = !revealed;
         revealed = true;
         yield return null;                                         // the puppet is built in Start
+        if (IsEndless && rig != null)                              // no dive, talk or finale: she appears and it begins
+        {
+            Knotted();
+            for (float t = 0f; t < 1.5f; t += Time.deltaTime) { reveal = t / 1.5f; yield return null; }
+            reveal = 1f;
+            yield return phase.Run(rig);                           // lasts until the turtle dies
+            yield break;
+        }
         if (finaleRetry || SceneFlow.TakeDevFinale())              // TRY AGAIN at the canister, or the dev menu: straight to the finale
         {
             revealed = true;

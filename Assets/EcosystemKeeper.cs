@@ -194,6 +194,26 @@ public class EcosystemKeeper : MonoBehaviour
             keptPreyCount++;
         }
 
+        // The four small reef fish (2-frame swim) join the prey kinds (SmallFish.cs). The classic main menu
+        // also gets one of each swimming from the start (the canister menu has its own aquarium, MenuAquarium).
+        bool classicMenu = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == SceneFlow.MainMenu;
+        if (!isMainMenu || classicMenu)
+        {
+            int before = templates.Count;
+            SmallFish.AddReefTemplates(templates, transform);
+            if (classicMenu)
+                for (int i = before; i < templates.Count; i++)
+                {
+                    GetSpriteMetrics(templates[i], out float rad, out _);
+                    if (TryPickClearWaterSpot(Mathf.Max(0.25f, rad), false, null, out Vector2 spot))
+                    {
+                        GameObject fish = Instantiate(templates[i], spot, templates[i].transform.rotation);
+                        fish.name = templates[i].name.Replace(" (template)", "");
+                        fish.SetActive(true);
+                    }
+                }
+        }
+
         // Spawn initial prey within the active camera window up to the active/shelter cap.
         if (templates.Count > 0 && !isMainMenu)
         {
@@ -329,6 +349,9 @@ public class EcosystemKeeper : MonoBehaviour
         // 1. Spawn `totalToSpawn` Corals on any upward-facing platform not inside terrain
         //    and at least as wide as the scaled coral.
         var placedCorals = new List<Vector2>();
+        // Space already taken by a coral: the ones painted on the map, then each one placed here.
+        var takenAreas = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == SceneFlow.Game
+            ? ReefCoralGuide.PaintedAreas() : new List<Rect>();
         for (int i = 0; i < totalToSpawn; i++)
         {
             GameObject prefab = coralTemplates[Random.Range(0, coralTemplates.Count)];
@@ -337,8 +360,11 @@ public class EcosystemKeeper : MonoBehaviour
             float radius = baseRadius * scaleMult;
             float pivotToBottom = basePivotToBottom * scaleMult;
             float coralWidth = baseWidth * scaleMult;
+            SpriteRenderer art = prefab.GetComponentInChildren<SpriteRenderer>();
+            float coralHeight = art != null && art.sprite != null
+                ? art.sprite.bounds.size.y * Mathf.Abs(art.transform.lossyScale.y) * scaleMult : coralWidth;
 
-            if (TryPickCoralSpot(area, surfaceY, coralWidth, radius, pivotToBottom, placedCorals, out Vector2 spot))
+            if (TryPickCoralSpot(area, surfaceY, coralWidth, coralHeight, radius, pivotToBottom, placedCorals, takenAreas, out Vector2 spot))
             {
                 GameObject coral = Instantiate(prefab, spot, prefab.transform.rotation);
                 coral.transform.localScale = prefab.transform.localScale * scaleMult;
@@ -346,6 +372,7 @@ public class EcosystemKeeper : MonoBehaviour
                 coral.tag = shelterTag;
                 coral.SetActive(true);
                 placedCorals.Add(spot);
+                takenAreas.Add(CoralFootprint(spot, coralWidth, coralHeight, pivotToBottom));
             }
         }
 
@@ -455,9 +482,17 @@ public class EcosystemKeeper : MonoBehaviour
         totalPlatformLength += len;
     }
 
-    bool TryPickCoralSpot(Rect area, float surfaceY, float coralWidth, float radius, float pivotToBottom, List<Vector2> placed, out Vector2 spot)
+    // The picture of a coral standing at `spot` (a little narrower than the sprite, which has empty margins).
+    static Rect CoralFootprint(Vector2 spot, float width, float height, float pivotToBottom)
     {
-        const int maxAttempts = 120;
+        return new Rect(spot.x - width * 0.45f, spot.y - pivotToBottom, width * 0.9f, height);
+    }
+
+    bool TryPickCoralSpot(Rect area, float surfaceY, float coralWidth, float coralHeight, float radius, float pivotToBottom,
+                          List<Vector2> placed, List<Rect> taken, out Vector2 spot)
+    {
+        const int maxAttempts = 300;
+        const float gap = 0.15f;   // open water left between two corals
         for (int attempt = 0; attempt < maxAttempts; attempt++)
         {
             float minDist = attempt < 75 ? minSpawnSpacing : minSpawnSpacing * 0.4f;
@@ -500,6 +535,13 @@ public class EcosystemKeeper : MonoBehaviour
 
             Vector2 candidate = new Vector2(x, settledFloorY + pivotToBottom - 0.05f);
             if (candidate.y > surfaceY - 0.5f) continue;
+
+            // Never on top of another coral, however crowded the map gets.
+            Rect footprint = CoralFootprint(candidate, coralWidth + gap * 2f, coralHeight, pivotToBottom);
+            bool covers = false;
+            foreach (Rect other in taken)
+                if (footprint.Overlaps(other)) { covers = true; break; }
+            if (covers) continue;
 
             // Ensure the coral's base, center, top, and sides are in open water and not inside terrain.
             float sideOffset = Mathf.Max(0.15f, coralWidth * 0.5f);

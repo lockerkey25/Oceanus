@@ -163,7 +163,10 @@ public class TitleCardSequence : MonoBehaviour
         tutorial = FindAnyObjectByType<ReefTutorial>();
         if (tutorial != null) tutorial.enabled = false;   // its start-up delay then begins after the title
         foreach (Canvas c in FindObjectsByType<Canvas>())
+        {
+            if (c.GetComponentInParent<BubbleWipe>() != null) continue;   // the wipe carried over from the chase must stay, to pop open
             if (c.isRootCanvas && c.enabled) { c.enabled = false; hiddenCanvases.Add(c); }
+        }
 
         BuildUi();
         BubbleWipe.Get().SetCovered();   // the screen stays covered until Run reveals it
@@ -310,7 +313,7 @@ public class TitleCardSequence : MonoBehaviour
         for (float t = 0f; t < rollSeconds && !skipped; t += Time.unscaledDeltaTime)
         {
             float e = EaseInOutCubic(t / rollSeconds);
-            camBase = Vector2.Lerp(startPos, endPos, e);
+            camBase = Vector2.Lerp(startPos, LandingSpot(), e);        // where the fish is now, not where it was when the card began
             camSize = Mathf.Lerp(startSize, origSize, e);
             float water = WaterSurface.SurfaceY(camBase.x, player.waterLevelY);
             if (!crossed && camBase.y <= water + 0.25f)
@@ -322,10 +325,14 @@ public class TitleCardSequence : MonoBehaviour
         }
         if (!crossed) SplashDown(skipped);   // skipped: no big show, just switch the music
 
+        endPos = LandingSpot();
         camBase = endPos;
         camSize = origSize;
         yield return Finish();
     }
+
+    // Where the game's own camera will want to be: on the fish, kept inside the same bounds as the Cinemachine confiner.
+    Vector2 LandingSpot() => player != null ? ClampToBounds(player.transform.position, origSize) : endPos;
 
     IEnumerator RevealWipe()
     {
@@ -355,15 +362,22 @@ public class TitleCardSequence : MonoBehaviour
         finishing = true;
         while (!revealDone) yield return null;   // never leave bubbles hanging
 
-        // Bars open, fish gets control back.
+        // Landed. It used to stop dead here, hold still while the bars slid away, and then pop the whole HUD in and let
+        // the game's camera start moving. Now the game's own camera has the shot at once (it is already on the fish, so
+        // nothing moves), the bars open while the HUD fades in, and the fish gets control part-way through.
         float open = skipped ? 0.25f : 0.7f;
         if (skipButton != null) skipButton.Remove();
-        Vector2 end = endPos;
+        camBase = LandingSpot();
+        shake = 0f;
+        ApplyCamera(0f);
+        ReleaseCamera();
+        BeginFadeIn();
         for (float t = 0f; t < open; t += Time.unscaledDeltaTime)
         {
             float h = Mathf.Lerp(letterboxHeight, 0f, Mathf.SmoothStep(0f, 1f, t / open));
             barTop.sizeDelta = barBottom.sizeDelta = new Vector2(0f, h);
-            camBase = end;
+            SetFade(Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.15f, 1f, t / open)));
+            if (t >= open * 0.55f) GiveControl();
             yield return null;
         }
 
@@ -371,17 +385,74 @@ public class TitleCardSequence : MonoBehaviour
         Destroy(gameObject);
     }
 
-    void Restore()
+    bool cameraReleased, controlGiven, fadeStarted, fadeEnded;
+    readonly List<CanvasGroup> fadeGroups = new List<CanvasGroup>();
+    readonly List<float> fadeAlpha = new List<float>();
+    readonly List<bool> fadeAdded = new List<bool>();
+
+    // Cinemachine takes over again, from where the card stopped.
+    void ReleaseCamera()
     {
-        foreach (Canvas c in hiddenCanvases) if (c != null) c.enabled = true;
-        foreach (Collider2D c in hiddenColliders) if (c != null) c.enabled = true;
-        if (health != null) health.decayOverTime = prevDecay;
-        if (tutorial != null) tutorial.enabled = true;
-        if (player != null) player.inputEnabled = true;
-        EcosystemKeeper.KeepPredatorsAwayFromPlayer();   // nothing waiting right on top of the fish
+        if (cameraReleased) return;
+        cameraReleased = true;
         if (cam != null) cam.orthographicSize = origSize;
         WarpVirtualCamera();
-        if (brain != null) brain.enabled = true;   // Cinemachine takes over again, from where we stopped
+        if (brain != null) brain.enabled = true;
+    }
+
+    // The HUD canvases that were switched off come back at alpha 0 and are faded up (a canvas that already has a
+    // CanvasGroup keeps its own alpha as the end point).
+    void BeginFadeIn()
+    {
+        if (fadeStarted) return;
+        fadeStarted = true;
+        foreach (Canvas c in hiddenCanvases)
+        {
+            if (c == null) continue;
+            CanvasGroup g = c.GetComponent<CanvasGroup>();
+            bool added = g == null;
+            if (added) g = c.gameObject.AddComponent<CanvasGroup>();
+            fadeGroups.Add(g); fadeAlpha.Add(g.alpha); fadeAdded.Add(added);
+            g.alpha = 0f;
+            c.enabled = true;
+        }
+    }
+
+    void SetFade(float k)
+    {
+        for (int i = 0; i < fadeGroups.Count; i++) if (fadeGroups[i] != null) fadeGroups[i].alpha = fadeAlpha[i] * k;
+    }
+
+    void EndFade()
+    {
+        if (fadeEnded) return;
+        fadeEnded = true;
+        BeginFadeIn();                                     // (a card that never got as far still gives the canvases back)
+        for (int i = 0; i < fadeGroups.Count; i++)
+        {
+            if (fadeGroups[i] == null) continue;
+            fadeGroups[i].alpha = fadeAlpha[i];
+            if (fadeAdded[i]) Destroy(fadeGroups[i]);
+        }
+    }
+
+    // The fish can swim again, and bites again.
+    void GiveControl()
+    {
+        if (controlGiven) return;
+        controlGiven = true;
+        foreach (Collider2D c in hiddenColliders) if (c != null) c.enabled = true;
+        if (health != null) health.decayOverTime = prevDecay;
+        if (player != null) player.inputEnabled = true;
+        EcosystemKeeper.KeepPredatorsAwayFromPlayer();   // nothing waiting right on top of the fish
+    }
+
+    void Restore()
+    {
+        EndFade();
+        GiveControl();
+        if (tutorial != null) tutorial.enabled = true;
+        ReleaseCamera();
     }
 
     // Cinemachine's camera still thinks the fish is at its old spot. Put it where the camera is
@@ -402,12 +473,13 @@ public class TitleCardSequence : MonoBehaviour
     // If the object is destroyed early (scene change), give everything back.
     void OnDestroy()
     {
-        if (!finishing && enabled && cam != null) { finishing = true; Restore(); }
+        if (enabled && cam != null && (!finishing || !fadeEnded)) { finishing = true; Restore(); }
     }
 
     // ------------------------------------------------------------------ frame updates
     void ApplyCamera(float dt)
     {
+        if (cameraReleased) return;                          // Cinemachine has the shot again
         Vector2 off = Vector2.zero;
         if (shake > 0.002f)
         {

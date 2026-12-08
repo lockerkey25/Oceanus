@@ -1,0 +1,26 @@
+Photographs in the Catalog (resized for the game). Source pages on Wikimedia Commons.
+
+photo_micro_fragments: NOAA Marine Debris Program, public domain
+  https://commons.wikimedia.org/wiki/File:Microplastics_(7656713582).jpg
+photo_micro_pellets: Estevoaei, CC BY-SA 4.0
+  https://commons.wikimedia.org/wiki/File:Granulado_de_pl%C3%A1stico_recollido_na_praia_de_Baldaio.jpg
+photo_trash_pile: USFWS Pacific, public domain
+  https://commons.wikimedia.org/wiki/File:Marine_Debris_on_Midway_Atoll_(33752853031).jpg
+photo_trash_lighters: National Marine Sanctuaries, public domain
+  https://commons.wikimedia.org/wiki/File:Marine_Debris_--_Lighters_(43102098570).jpg
+photo_net_turtle: NOAA, public domain
+  https://commons.wikimedia.org/wiki/File:Turtle_entangled_in_marine_debris_(ghost_net).jpg
+photo_net_seal: NOAA Fisheries (Permit #10137), public domain
+  https://commons.wikimedia.org/wiki/File:Hawaiian_monk_seal_entangled_in_derelict_fishing_net.png
+photo_fishing_shark: NOAA National Observer Program, public domain
+  https://commons.wikimedia.org/wiki/File:Carcharhinus_isodon_in_net.JPG
+photo_oil_gannet: U.S. Fish and Wildlife Service, public domain
+  https://commons.wikimedia.org/wiki/File:Oiled_Northern_Gannet_is_cleaned_at_the_Theodore_Oiled_Wildlife_Rehabilitation_Center_-_DPLA_-_d459b5001aacea66986bd3d8a4d134af.jpg
+photo_oil_pelicans: International Bird Rescue, CC BY 2.0
+  https://commons.wikimedia.org/wiki/File:Gulf-Oiled-Pelicans-June-3-2010.jpg
+photo_deepsea_plastic: NOAA Okeanos Explorer, CC BY 2.0
+  https://commons.wikimedia.org/wiki/File:Expn3340_(28192491071).jpg
+photo_coral_bleached: Ananda Ellis / NOAA, public domain
+  https://commons.wikimedia.org/wiki/File:Bleached_brain_corals_staghorn_corals_Sombrero_Key_Reef_summer_2023.png
+photo_seaweed_kelp: National Marine Sanctuaries, public domain
+  https://commons.wikimedia.org/wiki/File:Kelp_Forest_(43863888325).jpg

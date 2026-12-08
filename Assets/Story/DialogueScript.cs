@@ -11,6 +11,7 @@ public class DialogueScript
     {
         public string text, target;
         public bool karma;
+        public int mood;                    // +1 a green answer, -1 a red one, 0 neither
     }
 
     public class Step
@@ -70,7 +71,8 @@ public class DialogueScript
                 int colon = line.IndexOf(':');
                 string who = colon > 0 && colon <= 20 ? line.Substring(0, colon).Trim() : "Narrator";
                 string said = colon > 0 && colon <= 20 ? line.Substring(colon + 1).Trim() : line;
-                foreach (string part in Split(said))
+                // A line with marked words isn't cut here (a cut could fall inside a mark): the box cuts it to fit.
+                foreach (string part in said.IndexOf('<') >= 0 ? new[] { said } : Split(said))
                     script.steps.Add(new Step { kind = Kind.Line, speaker = who, text = part });
             }
         }
@@ -86,7 +88,9 @@ public class DialogueScript
         Option o = new Option();
         int arrow = s.LastIndexOf("->", System.StringComparison.Ordinal);
         if (arrow >= 0) { o.target = s.Substring(arrow + 2).Trim(); s = s.Substring(0, arrow).Trim(); }
-        if (s.EndsWith("++")) { o.karma = true; s = s.Substring(0, s.Length - 2).Trim(); }
+        if (s.EndsWith("++")) { o.karma = true; o.mood = 1; s = s.Substring(0, s.Length - 2).Trim(); }
+        else if (s.EndsWith(" +")) { o.mood = 1; s = s.Substring(0, s.Length - 2).Trim(); }
+        else if (s.EndsWith(" --")) { o.mood = -1; s = s.Substring(0, s.Length - 3).Trim(); }
         o.text = s;
         return o;
     }

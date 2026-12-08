@@ -556,8 +556,10 @@ public class WaterSurface : MonoBehaviour
                 nextEdge += tileW;
             }
 
-            float local = (x - phase) / tileW;
-            local -= Mathf.Floor(local);
+            // Measured from the tile edge placed above (not a separate Floor), so a rounding difference can never
+            // put a column just past an edge on the wrong tile: that squeezed a whole tile into a sliver and
+            // flashed as lines now and then (Reef and bird stage).
+            float local = Mathf.Clamp01((x - (nextEdge - tileW)) / tileW);
             float u = Mathf.Lerp(uMin, uMax, local);
             float hx = renderH[i];
             body.AddColumn(x, hx, bottomY, u, VFor(hx), vMin, Color.white);

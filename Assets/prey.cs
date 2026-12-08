@@ -294,13 +294,13 @@ public class Prey : MonoBehaviour
 
     Transform FindNearestWithTag(string tagName, float maxDistance)
     {
-        Collider2D[] hits = Physics2D.OverlapCircleAll(transform.position, maxDistance);
+        Physics2D.OverlapCircle(transform.position, maxDistance, everything, nearby);
         Transform nearest = null;
         float closestDistance = maxDistance;
 
-        for (int i = 0; i < hits.Length; i++)
+        for (int i = 0; i < nearby.Count; i++)
         {
-            Collider2D col = hits[i];
+            Collider2D col = nearby[i];
             if (col == null || !col.CompareTag(tagName)) continue;
             float distance = Vector2.Distance(transform.position, col.transform.position);
             if (distance <= closestDistance)
@@ -313,15 +313,34 @@ public class Prey : MonoBehaviour
         return nearest;
     }
 
+    // Shared, reused query results and a shelter list refreshed at most twice a second for all prey
+    // (each search used to allocate new arrays: garbage that makes the game hitch).
+    static readonly System.Collections.Generic.List<Collider2D> nearby = new System.Collections.Generic.List<Collider2D>();
+    static ContactFilter2D everything = new ContactFilter2D { useTriggers = true };
+    static GameObject[] shelterCache = new GameObject[0];
+    static float shelterCacheAt = -10f;
+    static string shelterCacheTag;
+    static GameObject[] Shelters(string tag)
+    {
+        if (Time.time - shelterCacheAt > 0.5f || tag != shelterCacheTag)
+        {
+            try { shelterCache = GameObject.FindGameObjectsWithTag(tag); } catch (UnityException) { shelterCache = new GameObject[0]; }
+            shelterCacheAt = Time.time; shelterCacheTag = tag;
+        }
+        return shelterCache;
+    }
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetShelterCache() { shelterCache = new GameObject[0]; shelterCacheAt = -10f; shelterCacheTag = null; }
+
     Transform FindBestShelter(Vector3 threatPosition)
     {
-        GameObject[] shelters = GameObject.FindGameObjectsWithTag(shelterTag);
+        GameObject[] shelters = Shelters(shelterTag);
         Transform best = null;
         float bestDistance = Mathf.Infinity;
 
         foreach (GameObject s in shelters)
         {
-            if (!IsShelterSafe(s.transform, threatPosition)) continue;
+            if (s == null || !IsShelterSafe(s.transform, threatPosition)) continue;     // (a coral may have crumbled since the list was made)
 
             float myDistance = Vector2.Distance(transform.position, s.transform.position);
             if (myDistance < bestDistance)

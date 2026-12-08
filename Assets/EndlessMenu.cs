@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -10,7 +11,7 @@ using UnityEngine.UI;
 // and each later stage opens once the stage before it has been completed (MainMenu makes one).
 //   A / D or Left / Right : choose a stage      S / W : move to BACK and up again
 //   Enter / Space or click : play               Esc / Backspace : back
-// Placeholder boxes for now; art goes in later. Builds its own UI at runtime.
+// Each box shows its stage's animal (StageBadge); the line under the description says whether it is cleared. Builds its own UI.
 public class EndlessMenu : MonoBehaviour
 {
     public event Action Closed;
@@ -28,7 +29,8 @@ public class EndlessMenu : MonoBehaviour
         public Region region;
         public RectTransform rect;
         public Image face;
-        public Text stage, name, status;
+        public Text stage, name;
+        public StageBadge badge;
         public Vector2 home;
         public bool unlocked, built;
     }
@@ -45,13 +47,14 @@ public class EndlessMenu : MonoBehaviour
             description = "Survive the reef while predators hunt and the coral fades.",
             storyDescription = "Find the canister in the reef.",
             lockedHint = "Finish the Coral Reef in the story to unlock this stage." },
-        new Region { id = "Overfishing", name = "OVERFISHING",
+        new Region { id = "Overfishing", name = "OIL SPILL",
             description = "Dive for fish as long as you can. Your score is the distance you fly.",
             storyDescription = "Fly over the sea as the oil spreads.",
-            lockedHint = "Finish the Overfishing story to unlock this stage." },
+            lockedHint = "Finish the Oil Spill story to unlock this stage." },
         new Region { id = "Oceanus", name = "OCEANUS",
-            description = "", storyDescription = "Meet the goddess of the sea.",
-            lockedHint = "She has no Endless mode: meet her in the story." },
+            description = "Type the trash out of her hair for as long as the turtle lasts.",
+            storyDescription = "Meet the goddess of the sea.",
+            lockedHint = "See an ending of the story to unlock this stage." },
     };
 
     // "STAGE 2 - CORAL REEF" for a stage's scene name (the main menu's CONTINUE caption).
@@ -96,33 +99,33 @@ public class EndlessMenu : MonoBehaviour
         CloseButton.Add(border.rectTransform, Back);
 
         header = UIKit.Text("Header", face.rectTransform, "ENDLESS MODE", 44, Color.white);
-        UIKit.Center(header.rectTransform, new Vector2(1000f, 60f), new Vector2(0f, 185f));
+        UIKit.Center(header.rectTransform, new Vector2(1000f, 60f), new Vector2(0f, 195f));
 
         // The map: boxes joined by little paths.
-        const float boxW = 270f, boxH = 120f, spacing = 310f;
+        const float boxW = 270f, boxH = 150f, spacing = 310f, boxY = 50f;
         float startX = -spacing * (Regions.Length - 1) * 0.5f;
         // The paths go first and run centre to centre, so every box is drawn on top of them: the line
         // always meets the middle of each box, however much a box grows when selected.
         for (int i = 1; i < Regions.Length; i++)
         {
             Image path = UIKit.Image("Path", face.rectTransform, Locked);
-            UIKit.Center(path.rectTransform, new Vector2(spacing, 8f), new Vector2(startX + (i - 0.5f) * spacing, 45f));
+            UIKit.Center(path.rectTransform, new Vector2(spacing, 8f), new Vector2(startX + (i - 0.5f) * spacing, boxY));
             paths.Add(path);
         }
         for (int i = 0; i < Regions.Length; i++)
         {
-            Vector2 pos = new Vector2(startX + i * spacing, 45f);
+            Vector2 pos = new Vector2(startX + i * spacing, boxY);
             boxes.Add(BuildBox(face.rectTransform, Regions[i], i, new Vector2(boxW, boxH), pos));
         }
 
         // Description of the selected stage.
-        Image descFace = UIKit.Box("Description", face.rectTransform, new Vector2(1180f, 84f), new Vector2(0f, -95f),
+        Image descFace = UIKit.Box("Description", face.rectTransform, new Vector2(1180f, 84f), new Vector2(0f, -90f),
                                    new Color(0.05f, 0.12f, 0.25f, 1f), 4f, out Image descBorder);
         description = UIKit.Text("Text", descFace.rectTransform, "", 18, UIKit.LightBlue, TextAnchor.MiddleCenter, wrap: true);
         description.lineSpacing = 1.5f;
         UIKit.Stretch(description.rectTransform, 24f);
 
-        BuildTagline(rt);
+        BuildTagline(face.rectTransform);
 
         // BACK button, same style as the main menu.
         backFace = UIKit.Box("Back", face.rectTransform, new Vector2(440f, 76f), new Vector2(0f, -215f), Color.white, 6f, out Image backBorder);
@@ -144,10 +147,8 @@ public class EndlessMenu : MonoBehaviour
         b.stage = UIKit.Text("Stage", face.rectTransform, "STAGE " + (index + 1), 14, Color.black);
         b.stage.gameObject.SetActive(false);   // no stage numbers: the name says enough
         b.name = UIKit.Text("Name", face.rectTransform, region.name, 22, Color.black);
-        UIKit.Center(b.name.rectTransform, new Vector2(256f, 34f), Vector2.zero);
-        b.status = UIKit.Text("Status", face.rectTransform, "", 16, Color.black);
-        UIKit.Center(b.status.rectTransform, new Vector2(300f, 24f), new Vector2(0f, -30f));
-        b.status.gameObject.SetActive(false);   // no sub-text under the name (CLEAR / PLAY / LOCKED...): the colours say it
+        UIKit.Center(b.name.rectTransform, new Vector2(256f, 34f), new Vector2(0f, -42f));
+        b.badge = StageBadge.Create(face.rectTransform, region.id, new Vector2(0f, 21f));
         return b;
     }
 
@@ -173,6 +174,8 @@ public class EndlessMenu : MonoBehaviour
         for (int i = 0; i < paths.Count; i++)
             paths[i].color = boxes[i + 1].unlocked ? UIKit.Blue : Locked;
 
+        foreach (Box b in boxes) b.badge.Show(b.unlocked, b.unlocked && Progress.IsCompleted(b.region.id));
+
         tagFor = -2;
         root.SetActive(true);
         Refresh(false);
@@ -190,7 +193,7 @@ public class EndlessMenu : MonoBehaviour
     // Endless: a stage opens once its own story stage is completed.
     // Story: stage 1 is always open; every other stage once the stage before it is completed.
     bool IsOpenStage(int i) => storyMode ? (i == 0 || Progress.IsCompleted(Regions[i - 1].id))
-                                         : Regions[i].id != SceneFlow.Oceanus && Progress.EndlessUnlocked(Regions[i].id);   // Oceanus has no Endless
+                                         : Progress.EndlessUnlocked(Regions[i].id);
 
     int FirstUnlocked()
     {
@@ -286,12 +289,21 @@ public class EndlessMenu : MonoBehaviour
         }
 
         chosen = true;
+        b.badge.Burst(15);
         AudioManager.PlaySelect();
-        RegionChosen?.Invoke(b.region.id);
+        StartCoroutine(Choose(b.region.id));
+    }
+
+    // A moment for the heart to burst before the screen goes.
+    IEnumerator Choose(string id)
+    {
+        yield return new WaitForSecondsRealtime(0.3f);
+        RegionChosen?.Invoke(id);
     }
 
     void Back()
     {
+        if (chosen) return;      // a stage is already starting
         AudioManager.PlaySelect();
         Close();
     }
@@ -309,17 +321,8 @@ public class EndlessMenu : MonoBehaviour
             Color text = b.unlocked ? Color.black : new Color(0.85f, 0.9f, 1f, 1f);
 
             b.face.color = on ? (b.unlocked ? UIKit.Blue : LockedSelected) : (b.unlocked ? Color.white : Locked);
-            b.stage.color = b.name.color = b.status.color = text;
-
-            if (!b.built) b.status.text = "COMING SOON";
-            else if (!b.unlocked) b.status.text = "LOCKED";
-            else if (storyMode) b.status.text = Progress.IsCompleted(b.region.id) ? "CLEAR" : "PLAY";
-            else if (b.region.id == SceneFlow.Chase)
-            {
-                int best = Progress.BestDistance(b.region.id);
-                b.status.text = best > 0 ? $"BEST {best} m" : "NEW";
-            }
-            else b.status.text = "PLAY";
+            b.stage.color = b.name.color = text;
+            b.badge.Select(on, playSound);     // no splash as the screen opens, only when you move
         }
 
         backFace.color = selected == boxes.Count ? UIKit.Blue : Color.white;
@@ -335,12 +338,13 @@ public class EndlessMenu : MonoBehaviour
     }
 
 
-    // The status line: a big subtitle floating under the panel (outside it) saying CLEARED or NOT CLEARED, flanked by diamonds and rules; it pops in
+    // The status line: a big subtitle under the description (inside the panel) saying UNLOCKED or LOCKED (stage select: CLEARED or NOT CLEARED), flanked by diamonds and rules; it pops in
     // each time the selection changes and rocks gently while it stays.
     RectTransform tagRoot;
     Text tagline;
     Image tagDiamondL, tagDiamondR, tagRuleL, tagRuleR;
     int tagFor = -2;
+    const float TagY = -190f;       // from the panel's middle: between the description and the bottom edge
     float tagAt;
 
     void BuildTagline(RectTransform parent)
@@ -348,7 +352,7 @@ public class EndlessMenu : MonoBehaviour
         Color soft = new Color(0.62f, 0.8f, 1f, 1f);
         tagRoot = UIKit.Rect("Tagline", parent);
         tagRoot.anchorMin = tagRoot.anchorMax = new Vector2(0.5f, 0.5f);
-        tagRoot.anchoredPosition = new Vector2(0f, -250f - 78f);
+        tagRoot.anchoredPosition = new Vector2(0f, TagY);
         tagRoot.sizeDelta = Vector2.zero;
         tagline = UIKit.Text("Words", tagRoot, "", 44, Color.white);
         UIKit.Center(tagline.rectTransform, new Vector2(1100f, 70f), Vector2.zero);
@@ -377,7 +381,7 @@ public class EndlessMenu : MonoBehaviour
             if (selected >= 0 && selected < boxes.Count)
             {
                 Box b = boxes[selected];
-                words = !b.built ? "COMING SOON" : !b.unlocked ? (!storyMode && b.region.id == SceneFlow.Oceanus ? "STORY ONLY" : "LOCKED") : Progress.IsCompleted(b.region.id) ? "CLEARED" : "NOT CLEARED";
+                words = !b.built ? "COMING SOON" : !b.unlocked ? "LOCKED" : !storyMode ? "UNLOCKED" : Progress.IsCompleted(b.region.id) ? "CLEARED" : "NOT CLEARED";
             }
             tagline.text = words;
         }
@@ -385,7 +389,7 @@ public class EndlessMenu : MonoBehaviour
         float pop = Mathf.Clamp01(t / 0.18f);
         float overshoot = 1f + 0.22f * (1f - pop) * (1f - pop) + 0.04f * Mathf.Exp(-t * 6f) * Mathf.Sin(t * 22f);
         tagRoot.localScale = Vector3.one * overshoot;
-        tagRoot.anchoredPosition = new Vector2(0f, -250f - 78f + Mathf.Sin(Time.unscaledTime * 2f) * 3f);
+        tagRoot.anchoredPosition = new Vector2(0f, TagY + Mathf.Sin(Time.unscaledTime * 2f) * 3f);
         float a = Mathf.SmoothStep(0f, 1f, pop);
         bool on = !string.IsNullOrEmpty(tagline.text);
         float half = tagline.preferredWidth * 0.5f + 34f;

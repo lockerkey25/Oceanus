@@ -88,7 +88,8 @@ public class CatalogPage
     {
         CatalogEntry e = cur; bool known = curKnown; Sprite pic = curPic; Color tint = curTint;
         root.gameObject.SetActive(true);
-        bool living = Catalog.IsLiving(e);
+        bool textOnly = e != null && e.id == "endings";            // the Endings page is words only: no card, no picture
+        bool living = !textOnly && Catalog.IsLiving(e);
         url = known ? Catalog.UrlFor(e) : null;
         string shown = known ? e.title : "???";
         string text = !known ? "Not discovered yet. Keep exploring the ocean."
@@ -98,15 +99,18 @@ public class CatalogPage
         List<CatalogItem> items = known ? Catalog.GalleryOf(e) : null;
         bool gallery = items != null && items.Count > 0;
         string itemName = null;
+        // A page with real photographs gets a wider card, so they are big enough to look at.
+        bool album = gallery && items.Exists(i => !string.IsNullOrEmpty(i.credit));
+        float cardW = album ? w * 0.52f : Mathf.Min(w * 0.36f, h * 0.7f);
         if (gallery)
         {
             gi = Mathf.Clamp(gi, 0, items.Count - 1);
             CatalogItem item = items[gi];
             bool open = Catalog.ItemUnlocked(item);
-            pic = open ? Catalog.ItemIcon(item) : null; tint = Color.white;
-            itemName = open ? item.name : "???";
+            pic = open ? Catalog.ItemIcon(item) : null; tint = item.from != null ? Catalog.IconTint(item.from) : Color.white;
+            itemName = open || textOnly ? item.name : "???";
             string head = "<color=#9fd8ff>" + itemName.ToUpperInvariant() + "</color>";
-            if (open && !string.IsNullOrEmpty(item.subtitle)) head += "   <color=#7fa8c8>" + item.subtitle + "</color>";
+            if (open && !textOnly && !string.IsNullOrEmpty(item.subtitle)) head += "   <color=#7fa8c8>" + item.subtitle + "</color>";
             string general = "";     // a gallery page shows only its current picture's words (the page text would not fit beside them)
             text = head + "\n\n" + Catalog.ItemText(item) + (string.IsNullOrEmpty(general) ? "" : "\n\n<color=#7fa8c8>" + general + "</color>");
         }
@@ -118,7 +122,7 @@ public class CatalogPage
         if (living)
         {
             // card on the left
-            float cw = Mathf.Min(w * 0.36f, h * 0.7f), ch = h;
+            float cw = cardW, ch = h;
             Place(frame.rectTransform, new Vector2(cw, ch), new Vector2(-w * 0.5f + cw * 0.5f, 0f));
             frame.rectTransform.localRotation = Quaternion.identity;
             frame.color = new Color(0.1f, 0.2f, 0.35f, 1f);
@@ -128,7 +132,7 @@ public class CatalogPage
             string kind = known ? e.category : "UNDISCOVERED";
             tabText.text = kind.ToUpperInvariant();
             tabText.fontSize = kind.Length > 11 ? 14 : 20;
-            Place(picture.rectTransform, new Vector2(cw - 60f, ch - 220f), new Vector2(0f, 6f));
+            Place(picture.rectTransform, album ? new Vector2(cw - 32f, ch - 190f) : new Vector2(cw - 60f, ch - 220f), new Vector2(0f, 6f));
             Place(name.rectTransform, new Vector2(cw - 24f, 30f), new Vector2(0f, -ch * 0.5f + 76f));
             name.text = gallery ? itemName : shown;
             name.fontSize = gallery ? 17 : 20; name.color = Ink;
@@ -151,7 +155,16 @@ public class CatalogPage
             Place(picture.rectTransform, new Vector2(pw - 70f, ph - 70f), Vector2.zero);
             name.text = ""; category.text = "";
             // No picture (yet): hide the frame and give the words the whole page.
-            frame.gameObject.SetActive(pic != null);
+            frame.gameObject.SetActive(pic != null || textOnly);
+            if (textOnly)
+            {
+                // a see-through sheet over the page, only to carry the < > and the count, down at the bottom
+                Place(frame.rectTransform, new Vector2(w, h), Vector2.zero);
+                frame.rectTransform.localRotation = Quaternion.identity;
+                frame.color = Color.clear;
+                category.text = gallery && items.Count > 1 ? (gi + 1) + " / " + items.Count : "";
+                Place(category.rectTransform, new Vector2(300f, 24f), new Vector2(0f, -h * 0.5f + 44f));
+            }
 
             float tx = pic != null ? pw * 0.5f + 40f : 0f, tw = pic != null ? w - pw - 80f : w - 120f;
             title.alignment = TextAnchor.MiddleCenter;
@@ -165,16 +178,24 @@ public class CatalogPage
         arrowL.gameObject.SetActive(arrows); arrowR.gameObject.SetActive(arrows);
         if (arrows)
         {
-            float cw2 = Mathf.Min(w * 0.36f, h * 0.7f);
-            Place(arrowL.rectTransform, new Vector2(54f, 54f), new Vector2(-cw2 * 0.5f + 20f, -h * 0.5f + 76f));
-            Place(arrowR.rectTransform, new Vector2(54f, 54f), new Vector2(cw2 * 0.5f - 20f, -h * 0.5f + 76f));
+            float cw2 = cardW;
+            if (textOnly)
+            {
+                Place(arrowL.rectTransform, new Vector2(54f, 54f), new Vector2(-110f, -h * 0.5f + 44f));
+                Place(arrowR.rectTransform, new Vector2(54f, 54f), new Vector2(110f, -h * 0.5f + 44f));
+            }
+            else
+            {
+                Place(arrowL.rectTransform, new Vector2(54f, 54f), new Vector2(-cw2 * 0.5f + 20f, -h * 0.5f + 76f));
+                Place(arrowR.rectTransform, new Vector2(54f, 54f), new Vector2(cw2 * 0.5f - 20f, -h * 0.5f + 76f));
+            }
         }
         hoverArrow = 0;
 
         // divider under the title
         float ry = living ? h * 0.5f - 92f : h * 0.5f - 96f;
-        float rx = living ? Mathf.Min(w * 0.36f, h * 0.7f) * 0.5f + 20f : Mathf.Min(w * 0.4f, h * 0.84f) * 0.5f + 40f;
-        float rw = living ? w - Mathf.Min(w * 0.36f, h * 0.7f) - 40f : w - Mathf.Min(w * 0.4f, h * 0.84f) - 80f;
+        float rx = living ? cardW * 0.5f + 20f : Mathf.Min(w * 0.4f, h * 0.84f) * 0.5f + 40f;
+        float rw = living ? w - cardW - 40f : w - Mathf.Min(w * 0.4f, h * 0.84f) - 80f;
         if (!living && pic == null) { rx = 0f; rw = w - 120f; }       // no picture: the rule spans the page
         Place(rule.rectTransform, new Vector2(rw, 3f), new Vector2(rx, ry));
         Place(diamond, new Vector2(12f, 12f), new Vector2(rx, ry));

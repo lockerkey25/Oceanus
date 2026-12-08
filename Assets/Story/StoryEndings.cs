@@ -3,13 +3,14 @@ using UnityEngine;
 using UnityEngine.UI;
 
 // The two endings, chosen by the karma earned in the story run (dialogue choices plus fish freed from
-// nets). The good one is a film (GoodEnding); the other is still a placeholder. Played at the end of the Oceanus phase.
+// nets). The good one is a film (GoodEnding) and the credits; the other is the water spirit on black and the
+// ENDING B card (BadEnding). Played at the end of the Oceanus phase.
 public static class StoryEndings
 {
     public static int goodEndingKarma = 6;
     public static string karmaName = "KARMA";   // what karma is called on screen
-    public static string goodEndingText = "[ending placeholder A: enough karma]";
-    public static string otherEndingText = "[ending placeholder B: not enough karma]";
+    public static string goodEndingText = "You carried the canister out of the deep and gave something back to the sea. It has not forgiven you, but it is listening.";
+    public static string otherEndingText = "The spirit had hoped you would change. The sea will wait for you to try again.";
     public const string EndingKey = "Oceanus.Ending";   // 1 = good ending, 2 = the other (the last one reached)
 
     // The endings in the Catalog's "Endings" page (a gallery): 0 = the good ending, 1 = the other. Their words are
@@ -28,14 +29,14 @@ public static class StoryEndings
         PlayerPrefs.Save();
     }
 
-    // Fades to black, shows the ending and the credits, then returns to the main menu.
+    // Fades to black, shows the ending (the good one with the credits after it), then returns to the main menu.
     public static IEnumerator Play(Transform owner)
     {
         PauseMenu.Block(true);
         bool good = Karma.Value >= goodEndingKarma;
         Karma.Commit(SceneFlow.Oceanus);          // the stage was survived: its karma is kept
         foreach (string stage in SceneFlow.StoryStages) Progress.Complete(stage);              // either ending: all of them are CLEARED
-        foreach (string page in new[] { "bird", "oil", "whale", "deepsea" }) Catalog.Discover(page, null, true);   // the story's own pages
+        foreach (string page in new[] { "mcfish", "bird", "oil", "whale", "mcturtle", "deepsea" }) Catalog.Discover(page, null, true);   // the story's own pages
         PlayerPrefs.SetInt(EndingKey, good ? 1 : 2);
         PlayerPrefs.SetInt(ReachedPrefix + (good ? 0 : 1), 1);     // remembered for the Catalog's ENDINGS tab
         PlayerPrefs.SetInt(KarmaPrefix + (good ? 0 : 1), Karma.Value);
@@ -46,28 +47,33 @@ public static class StoryEndings
         Canvas canvas = UIKit.NewCanvas("Ending", 560, owner);
         Image black = UIKit.Image("Black", canvas.transform, new Color(0f, 0f, 0f, 0f));
         UIKit.Stretch(black.rectTransform);
-        for (float t = 0f; t < 1.8f; t += Time.unscaledDeltaTime)
+        float fade = good ? 1.8f : 0.6f;                          // the bad one: the finale has already cut to black
+        for (float t = 0f; t < fade; t += Time.unscaledDeltaTime)
         {
-            black.color = new Color(0f, 0f, 0f, t / 1.8f);
+            black.color = new Color(0f, 0f, 0f, t / fade);
             yield return null;
         }
         black.color = Color.black;
 
-        bool filmShown = false;
-        if (good) yield return GoodEnding.Play(owner, ok => filmShown = ok);
-        if (!filmShown) yield return Card(canvas, good);   // the other ending, or the film could not be played
-
-        yield return Credits.Play(owner);         // ends under the bubble wipe, which the main menu opens again
+        if (good)
+        {
+            Catalog.Achieve("endingA", "Atone.");                  // right before the film
+            bool filmShown = false;
+            yield return GoodEnding.Play(owner, ok => filmShown = ok);
+            if (!filmShown) yield return Card(canvas);        // the film could not be played
+            yield return Credits.Play(owner);                 // ends under the bubble wipe, which the main menu opens again
+        }
+        else yield return BadEnding.Play(owner);              // so does this
         PauseMenu.Block(false);
         SceneFlow.LoadMainMenu();
     }
 
-    // The placeholder card.
-    static IEnumerator Card(Canvas canvas, bool good)
+    // The good ending's card, if its film cannot be played.
+    static IEnumerator Card(Canvas canvas)
     {
-        Text title = UIKit.Text("Title", canvas.transform, good ? "ENDING A" : "ENDING B", 56, new Color(0.7f, 0.85f, 1f));
+        Text title = UIKit.Text("Title", canvas.transform, "ENDING A", 56, new Color(0.7f, 0.85f, 1f));
         UIKit.Center(title.rectTransform, new Vector2(1500f, 90f), new Vector2(0f, 110f));
-        Text word = UIKit.Text("Words", canvas.transform, good ? goodEndingText : otherEndingText, 28, Color.white, TextAnchor.MiddleCenter, true);
+        Text word = UIKit.Text("Words", canvas.transform, goodEndingText, 28, Color.white, TextAnchor.MiddleCenter, true);
         UIKit.Center(word.rectTransform, new Vector2(1500f, 90f), new Vector2(0f, 0f));
         Text score = UIKit.Text("Score", canvas.transform, karmaName + "  " + Karma.Value, 28, new Color(1f, 0.86f, 0.32f));
         UIKit.Center(score.rectTransform, new Vector2(1500f, 60f), new Vector2(0f, -90f));

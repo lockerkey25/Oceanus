@@ -10,6 +10,7 @@ These were asked for directly by the user, sometimes more than once after they w
 
 **Shark chase**
 - **Touching the shark = 100% damage.** Swimming into its body, snout or shut mouth (anything but the OPEN jaws; no "snout counts as a bite" rule) (`ChaseShark.Touched` → `ChaseDirector.OnTouchedShark`, `touchDamageFraction` 1). `touchCappedAtBite` must stay **off**.
+- **Exception (user, 2026-12-03): a touch within 1 s after the shark bites costs 50, not 100%** (the player dodged the bite and bumped the closing jaws; `ChaseDirector.touchAfterBiteWindow` 1, `ChaseShark.LastBiteTime` set when the jaws snap at the end of a lunge or on the fish). Outside that second, touch stays 100%.
 - **The open-jaw bite = 50 damage** (`ChaseDirector.biteDamage` 50, also saved in `SharkChase.unity`).
 - **The lunge reach never grows after the warning starts.** It is locked when the telegraph begins (`ChaseShark.lockedReach`, `StartLunge`), for every lunge including the tutorial warm-ups. Only the guided lunges with `trackDuringSurge` (dash lesson, coral ending) follow the fish. `aimTracksFish` must stay **off**: it made the X follow the fish during the warning, so a dash stretched the lunge.
 - **The lunge X marks where the jaws actually stop**, warm-up lunges included (they stop short of the fish, and so does their X). `MarkerShift()` returns 0; do not move the warm-up X onto the fish.
@@ -32,6 +33,9 @@ These were asked for directly by the user, sometimes more than once after they w
 **Distance counter (whole story)**
 - **Keep the journey counter** (`JourneyHud`): one countdown across the story, 12,000 m at the shark chase, 11,650 Reef, 11,400 bird (time skips drop it to 3,600), whale to 40 m, the dive to 0, at real scale (1 unit = 1 m). The user chose this over the older per-stage numbers (Reef ~6,000, bird ~5,000): do not bring those back. `CanisterGoal.reefGoal` / `reefMetresPerUnit` and `BirdStage.metresPerUnit` are only fallbacks / the Endless score.
 
+**Oceanus fight**
+- **Untangle words: 3 / 4 / 5 letters** (user decision 2026-12-03, replaces the earlier "any word of 4+"): outermost knot 3, middle 4, innermost 5, nothing longer; the last knot is always ATONE (`OceanusPhase1.PickWord`, `openLengthFrom` 99, `Resources/Oceanus/untangle_words.txt`). No near-duplicate words (plural / +y pairs) in the list.
+
 **Main menu**
 - **Continue + stage select:** a first-time player sees START GAME (intro, then the chase). Once they have been into the story, START GAME becomes CONTINUE (back to the last story stage loaded, saved by `SceneFlow` on every story scene load; the stage is shown beside it, e.g. "STAGE 2 - CORAL REEF", and under the title in the canister menu). Once stage 1 is completed a STAGE SELECT option is added under it (copied from the START button at runtime by `MainMenu.EnsureStoryOptions`), opening the SELECT STAGE map (`EndlessMenu.storyMode`): stage 1 always open, each later stage once the one before it is completed. `MainMenu.continueOption` off = the old START GAME that opened the stage select.
 
@@ -39,6 +43,12 @@ These were asked for directly by the user, sometimes more than once after they w
 - The highlight box is sized from the letters' measured on-screen position (`CanisterMenu`, `measA0`/`measA1`); it was too short on first entry. Keep the measurement.
 
 ---
+
+- **Small reef fish (user, 2026-12-06):** the four small fish from `Untitled15` (yellow, striped, red, orange) are 2-frame swim animations (`Resources/Prey/prey_<kind>_0/_1`, PPU 60, facing right) and appear as prey in BOTH the Reef (`SmallFish.AddReefTemplates`, called from `EcosystemKeeper.Awake`) and the bird stage (4 extra entries in `BirdStage.DefaultSpecies`, `facesRight = true`). Do not remove them from either stage. They are also in both menus (user): the canister menu's aquarium (`MenuAquarium.smallFishCount`, 6 extra) and the classic main menu (one of each spawned in `EcosystemKeeper.Awake`). All wag at 2.5 fps. Striped, red and orange are drawn 50% larger than their pixel size (user; `SmallFish.Scale`, bird widths 1.05/0.68/0.6).
+
+- **The bird is a gannet (user, 2026-12-06):** `Resources/Dialogue/bird_spirit.txt` calls it a Gannet (was Pelican), pun "Gannet do that (gonna do that)". Don't change it back to pelican.
+
+- **Shiny (pullable) knots stand out more (user, 2026-12-06):** open knots glint about once a second with a bigger rotating glint, a smaller second glint in between, and the piece swells 10% with each glint (`OceanusPhase1.PlaceKnots`, `Knot.glint2`). Still no halo or rings. Don't tone it back down.
 
 ## 1. The project in one paragraph
 
@@ -339,6 +349,22 @@ Kept by both assistants. One line per change: date, what changed, where. Anythin
 - 2026-11-25 Tutorial wall net 60% thinner (`ChaseLevel.lessonNetWidth` 0.4, width only; floats keep their shape).
 - 2026-11-25 Reef coral decay timers 30% shorter: grey after 17.5-28 s (was 25-40), break 10.5-17.5 s later (was 15-25) (`ShelterDecay` defaults, `EcosystemKeeper` templates, `Editor/ReefFixesSetup`, all 6 corals in `Reef.unity`).
 
+- 2026-12-06 Small reef fish: split from `Untitled15` into 4 two-frame swims (`Resources/Prey/`), new `SmallFish.cs` + `SpriteFlipbook.cs`; Reef prey templates gain them (`EcosystemKeeper.Awake`, not in main menus); bird stage gets 4 new species, sprite paths with a `/` load as-is and `<path>_0.._n` load as an animation, `Species.facesRight` flips them, `Fish.kind` drives the tail wag in `MoveFish`. Wag speed 2.5 fps (user).
+
+- 2026-12-06 Small reef fish added to the menus: `MenuAquarium` (6 extra swimmers, right-facing, 2-frame wag swaps the body normal too; tiny art uses 1 texture pixel per art pixel and 4x-size normals) and the classic `MainMenu` (templates plus one of each spawned in `EcosystemKeeper.Awake`).
+
+- 2026-12-06 Striped, red and orange small fish 50% larger in the Reef, bird stage and both menus (`SmallFish.Scale`).
+
+- 2026-12-06 Bird-stage spirit dialogue: Pelican -> Gannet, description and pun line rewritten (`bird_spirit.txt`).
+
+- 2026-12-06 Oceanus phase 1: pullable knots more noticeable (glint every ~1.1 s instead of ~1.7 s, up to 1.8x size instead of 1.1x, second glint, 10% swell; `OceanusPhase1`).
+
+- 2026-12-06 Water surface flashing lines (Reef + bird stage, user report): `WaterSurface.BuildBody` now measures each column's texture U from the tile edge it just placed instead of a separate `Floor`, so float rounding can't put a column on the wrong tile (that squeezed a whole tile into a sliver for a frame). Backup `~/WaterSurface.cs.bak_seam`. Awaiting the user's confirmation that the flashing is gone.
+
+- 2026-12-06 Floating painted corals (web build only, user screenshots): the map tiles (rock/decor/back) were not drawn in places while `PaintedCoralLife`'s over-the-fish copies were, so corals hung in open water. Stopgap: the copies (Coral Front, bleach overlay) now hide whenever their decor tile or the rock tile beside it is not visible (`Renderer.isVisible`). Root cause of the missing map in WebGL NOT found yet (suspects: browser texture memory for the 12 big ReefMaze tiles, a custom shader failing in WebGL, 2D-light limits); waiting for the browser console output from the user. Backup `~/PaintedCoralLife.cs.bak_hide`.
+
+- 2026-12-06 Catalog/achievement toast grows with its words (`CatalogUI.StartToast`: width = max(660, 140 + text + 36), picture/starfish and text re-placed from the left edge); "Did you really learn your lesson?" ran past the box (user screenshot).
+
 ## Whale scene (after the bird)
 - Scene `Whale` (camera + light only); `Assets/Story/WhaleStage.cs` builds it. Flow: bird story ending -> Whale -> Oceanus -> ending A/B by karma -> main menu.
 - Dialogue text, choices, karma (`++`) and branches live in `Assets/Resources/Dialogue/whale.txt` (format at the top of the file). Lines marked `[placeholder: ...]` still need writing.
@@ -349,7 +375,7 @@ Kept by both assistants. One line per change: date, what changed, where. Anythin
 ## Oceanus phase (after the whale)
 - Scene `Oceanus` (camera + light only); `Assets/Story/OceanusStage.cs` builds it: she emerges from the dark, two frames alternate, SPACE goes to the ending.
 - Art: `Resources/Oceanus/oceanus_0/1.png` (+ `_n` normal maps), exported from the user's `Untitled_Artwork.psd` (the two top groups; hidden background left out). The normal maps were generated per PSD layer from the drawn lines.
-- The teammate's `bossfightph1` scene and `Assets/boss` are untouched.
+- The teammate's `bossfightph1` scene and `Assets/boss` were left alone here (moved to the Trash on 2026-12-05, see the eighth round).
 - Test: `Oceanus > Play > Oceanus (goddess)`.
 - Puppet: `Assets/Story/OceanusRig.cs` deforms layers `rig_back/mid/face/front(_n)` (face_glare = narrowed eyes). `OceanusStage.liveRig` off = the two flat frames.
 - **Polish pass (Nov 2026).** All switchable; originals of recoloured/edited art are in `Tools/originals/`.
@@ -672,3 +698,394 @@ Kept by both assistants. One line per change: date, what changed, where. Anythin
 - Play jumps (menu, intro, stages, finale, last ATONE, good ending, credits), the six Test Shortcuts, and Save Data (resets, karma, show). While open the game is frozen and gets no keys or clicks.
 - Switches go through `DevFlags`: EditorPrefs in the editor (shared with the Oceanus menu), memory only in builds, so reloading the page clears them. A new dev switch should use it.
 - Compile-checked only (editor and web defines).
+- 2026-12-02 Performance (Reef stutter): `SeaweedKeeper` (Seaweed.cs) no longer re-checks every sprite in the scene every 3 s; renderers and food already looked at are skipped and "is it seaweed" is cached per sprite.
+- 2026-12-03 Reef: DepthFX `layeredTerrain` off in `Reef.unity`. Its generated parallax rock layers (blue-ink outline, bright top edge, pillars) showed as pale ghost rocks around and through the painted reef; the Reef already has its own painted backdrop (`ReefMaze_Back_*`). Also saves three full-width layers per frame.
+- 2026-12-03 DepthFX ray-shadow mask read upside down on Metal/Direct3D (`GodRays.shader` `MaskAt`, `_MaskFlip`; `DepthFX.maskFlip` Auto = flip when `SystemInfo.graphicsUVStartsAtTop`). It caused a mirrored pale copy of the rocks (shadows + floor glow) in the Reef, and likely the old "glow floats off the rock". If it ever looks mirrored again, set Mask Flip to the other value.
+- 2026-12-03 Shark chase: touching the shark within 1 s of its bite (lunge jaw snap) costs `biteDamage` 50 instead of 100% (`ChaseDirector.touchAfterBiteWindow`, `ChaseShark.LastBiteTime`).
+- 2026-12-03 Reef ending ship: the user's trawler drawing (background removed, rebuilt at its pixel size 143x110) is `Resources/Nets/ship.png` (Sprite, Point, no compression), so `FishingShip` now appears; the net's hauling ropes run to its crane hook (`FishingShip.ArtCraneHook` (49,65) px, `ArtWaterline` 0.2).
+- 2026-12-03 Reef ending: the net's ropes stay fast to the ship's crane when the seabird takes the fish (they used to let go and run up into the sky).
+- 2026-12-03 Dead corals (user request): every coral that dies in the Reef leaves a heap of bleached coral skeleton (`Resources/Corals/coral_dead.png`, from the user's reference, 74x50 art px at 6x, PPU 100, bottom-centre pivot; `DeadCoral.cs`). Scenery only: no collider, not a shelter, untagged, behind the fish (decor layer +2), fades in, randomly mirrored. `ShelterDecay.LeaveSkeleton` (hiding corals that burst: as wide as the coral's drawn part, on its base). (Painted corals: removed 2026-12-03.)
+- 2026-12-03 Catalog: the Industrial Fishing page shows the trawler (`Resources/Nets/ship.png`) as its picture (icon in `CatalogDatabase.asset`); its gallery is now the trawler, then Fishing Nets.
+- 2026-12-03 Catalog: Fishing Nets and Industrial Fishing are discovered as soon as any net is on screen (`CatalogWatcher`, `NetTrap.All`); before, only the net tutorial card added them, and the Reef skips that card once seen in the chase.
+
+- 2026-12-03 Untangle word list: kept 3/4/5 (user); removed near-duplicates eels, fins, birds, wings, tides, rusty (now 114 words: 30 / 47 / 37).
+- 2026-12-03 Reef performance (no visible change intended): god-ray shadow march 20 -> 15 steps (`GodRays.shader`); predators/prey use reused physics query lists (no per-search arrays) and prey share a shelter list refreshed twice a second (`pred.cs`, `prey.cs`); `Pred.All` registry used by `PredatorWarning` and `CatalogWatcher` instead of scene searches; floating seaweed starts its sway itself (`FloatingFood.Make`) so `SeaweedKeeper` only backstops every 2 s; `ItemOutlines` asks `FlashHighlight.IsFlashing` (a set) instead of TryGetComponent per item per frame.
+- 2026-12-03 Dead-coral heap only for corals that crumble (`ShelterDecay`); painted corals keep their own bleached look when they die (user).
+- 2026-12-04 Untangle words: added the user's list of his thoughts and marine-life words (not SONG, user's choice); now 144 words: 37 / 59 / 48. ATONE stays last.
+- 2026-12-04 Untangle words: removed knew, home, acid, sorry, heart, alive (user); now 138: 37 / 56 / 45.
+- 2026-12-04 Canister menu has three versions by story (`CanisterMenu/MenuLook.cs`, follows `SceneFlow.ContinueStage`): shark chase / new player = light saturated blue; reef and bird = the old look (untouched); whale and Oceanus = deep blue. Preview: `CanisterMenu.previewLook`, or dev tools > MAIN MENU COLOURS. `SurfaceLayers.shader` has `_Grade` (0 in stages) to tint the surface art. The can is rustier and redder (coverage 0.78, redder rust colours, rust takes little water tint); the HUD canister icon was not changed.
+- 2026-12-04 Stage select / Endless boxes (270x150): each shows its animal as drawn in the health gauge, **no heart behind it** (user), except locked stages, which keep the dim heart (user likes it). `StageBadge.cs`, art `TideGauge.PaintHeart` / `StageAnimal`. The chosen one thumps with a glow and a few drops. See "layered sky, underwater can, stage select" below for the latest.
+- 2026-12-04 Oceanus fight music (`oceanus_fight`) starts as soon as UNTANGLE HER HAIR pops up (tutorial card or banner), not after it closes (user).
+
+## 2026-12-04 (later): layered sky, underwater can, stage select
+- **Sky** is `CloudSky.cs`: five looping layers (`Resources/Sky`: base, far, back, main, front) with parallax, wind and a billow shader (`Sky/CloudDrift.shader`, unlit, so the chase's spot light no longer paints one cone on it). Layers are generated from the old picture by `Tools/cloud_layers.py`. The art LOOPS left to right: layers repeat, never mirror. The bird stage creates it; chase, reef and classic menu get it swapped in at scene load (no scene edits).
+- **Menu can**: second sprite over it with `Resources/Shaders/CanisterUnderwater.shader` (light from above, caustics fixed to the water, shaded underside, weak wet shine, water-coloured rim); sway and surge with the swell; bigger bubbles rise faster and zigzag; air beads under the ledges. Strengths: CanisterMenu > Underwater light.
+- **Stage select**: no CLEARED plate in the boxes; the original CLEARED / NOT CLEARED line sits under the description inside the panel. Particles are blue and fewer, the pulsing ring is gone, no splash when the screen opens.
+- **Dev tools** (csc194): "SEE THE 3 MAIN MENUS" row; the buttons stay in the menu's top corner while previewing.
+- **Eating seaweed** (reef and chase): `SeaweedBite.cs` tears the plant from the tip down into the mouth, then crumbs and bubbles (about 0.8 s, picture only).
+
+## Player name (PlayerName.cs, NameEntry.cs)
+- Asked once, on the first plain START GAME (no story progress); changed any time in OPTIONS > NAME (menu or pause).
+- Optional: empty stays "YOU". Up to 10 of A-Z 0-9 space - ' (capitals; the pixel font and the name plate set the limit).
+- Shows on the player's dialogue name plate; dialogue files may write {name} ("friend" if none).
+- While the panel is up the Input System's keyboard and mouse events are swallowed (so no hotkey, menu or dev code
+  fires); the panel reads the old Input class, so Player Settings must keep Active Input Handling = Both.
+- Saved in PlayerPrefs "Oceanus.Player.Name" / "...NameAsked" (the dev menu's reset to first run clears both).
+
+## Canister ends
+- Each end has a seam rim (CanisterMenu RimPx, RimOut): a band with a lit upper edge, a dark seam to the wall and a
+  sunken lid panel. RimPx = how tall, RimOut = how far it sticks out (wall 0.93).
+- Name panel (user): no small text but the n/10 count; a refused key shakes the field and reddens the count. Typing
+  uses the Oceanus word fight's sounds (ui_hover, eat_trash for a refused key).
+- Canister (user: part of the environment, less saturated): CanisterMenu canSaturation (0.72) and canVeil (0.13),
+  and a fainter halo.
+
+## 2026-12-04: Endless records, Oceanus Endless, small fixes
+- **After any Endless run** the Game Over menu shows RECORDS on the left in place of GAME OVER (`RecordsPanel.cs`):
+  this run beside the best, rows slide in and count up, a beaten one turns gold with NEW! and a chime. Counting and
+  saving is `EndlessRun.cs` (PlayerPrefs "Oceanus.Progress.Record.<stage>.<what>"; distance stays "Best.<stage>").
+  The bird stage's own end panel is gone; it uses GameOverMenu like the rest.
+- **Oceanus Endless** (unlocked by seeing an ending): `OceanusPhase1.endless`. Freed hair catches trash again
+  (14 s down to 7 s), words grow one letter every ten freed (3 to 10, long ones in `Resources/Oceanus/endless_words.txt`),
+  less time per letter, creatures thicken and keep thickening (OceanusHazards.Overtime). Jellyfish are rarer and give
+  +10. No boss bar, ATONE, dive, talk or finale.
+- **Story fight**: jellyfish give +15 shield.
+- **Fish dash**: DashTrail draws a short swimmer's streaks at turtle length (wakeMinLength).
+- **Microplastics** (user: invisible and mistaken for particles): `Microplastic.cs` repaints them as bright dots with a
+  dark rim, same hitbox; ask `Microplastic.Is()`, never the colour. Their tutorial card boxes each one.
+- **Menu fish**: `Resources/Shaders/MenuFish.shader` with rounded-body normals made at load (MenuAquarium). The
+  imported `npcfish*_n.png` only bevel the outline and are not what the menu uses.
+- **Name box**: clicking it (or typing) shows a blinking caret.
+
+## 2026-12-04: Opening shadow, the fish's first words, one eating animation
+
+- **Opening, the shot of her eyes**: `CanisterShadow.cs` draws the canister's shadow over the first clip: it splashes in
+  at `IntroCutscene.canisterSplashAt` (22 s of the video; her eyes open about 2.2 s later), sinks with bubbles, and her
+  eyes light its edges. Size = the canister at her heart in the finale (`canisterHeight`). Re-time it if the clip changes.
+- **Chase opening** (`ChaseDirector.Reveal`, first time only): the fish's lines (click for the first two), cut off by
+  `SFX/shark_growl_opening.mp3` with shake and red GRRRR, "grey reef shark?", a scream, then (user: not before this)
+  the shark first appears, very fast, with SWIM!. A retry in the same session goes straight to the charge. The lines are in the code, not Resources/Dialogue.
+- **Eating**: `EatBite.cs` (was SeaweedBite) is used for everything swallowed: fish (seaweed, trash), bird (fish, trash),
+  turtle (jellyfish, bags). Only the crumb colours differ.
+- **Outlines**: faint green (`ItemOutlines.foodOpacity` 0.4) on things to eat, now in the Oceanus stage too; trash and
+  predators stay red. The turtle's bags are red (user, replaces green).
+
+## 2026-12-04 (later): follow-up to the user's first look
+
+- **Canister shadow**: three times bigger (`IntroCutscene.canisterHeight` 0.5, starts at `canisterFallAt` 21.7 s). No
+  ripples, splash, splash sound or eye beams (user: deep under water; beams looked unnatural). Keep the lit edges.
+- **Water specks** (`DepthFX` marine snow) are now see-through rising bubbles (`SoftParticle` `_Bubble`), none above the surface.
+- **Microplastics**: back to the original pink speck and size, opacity 0.14 -> 0.8. This replaces the bright dots above.
+  The tutorial's highlight boxes stay.
+- **Catalog**: the generic "Shark" page in Predators and `Assets/shark.png` are removed (user: an error).
+- **Cutscenes do not replay on retry** (user): dying part way through the chase tutorial goes to `ChaseDirector.SetOff`
+  (no cutscene). Other cutscenes already skipped themselves on retry.
+- The "pre-rendered coral" complaint turned out to be the Reef's big net (see below). The title intro is unchanged.
+
+## 2026-12-04 (third round)
+
+- **SKIP >>** shows 3 s into the opening cutscene (`IntroCutscene.skipAfter`) and the credits. Other skips unchanged.
+- **Whale**: skipping the bird's farewell sets `WhaleHandoff.Skipped`: short fades, no "..." bubble, straight to the talk
+  (the one-time how-to card still shows if never seen). `@music whale` now plays `whale_journey`, so the bird ending's
+  quiet track carries on.
+- **Bird**: swoop slower (`BirdController.diveTime` 1.35 -> 1.55).
+- **Nets**: fish trapped in nets draw behind the mesh (the "!" stays in front). (The big trawl net was tried in blue; the user reverted it to tan.)
+- **Pointers**: the trapped-fish pointer says "Save" with a warning triangle; the coral pointer's find goals have a
+  magnifying glass (`ReefQuests.PointerIcon` / `Beside`).
+- **Stage icons** (`TideGauge`): new turtle (side view, shell pattern, head out); the story fish's eye is a flat line (closed).
+
+## 2026-12-04 (fourth round)
+
+- **Shark chase floor** (user: shade it like the Reef): `ChaseLevel.ShadedGround` makes a lit sand lip fading into deep
+  blue from the ground art at load; tiles and mounds are `DepthFX` occluders, so sun rays pool on the floor.
+- **Fish shadow**: `Chase/FishFloorShadow.cs`, the fish's own shape flat on the sand, darkest when it swims low.
+- **Trapped-fish pointer**: a plain white fish in the badge; the warning triangle goes once `Karma.Value` reaches
+  `StoryEndings.goodEndingKarma` ("Save" stays, and so does the "!" bubble over each netted fish).
+
+## 2026-12-04 (fifth round)
+
+- **Chase floor**: the lit band is about twice as deep (user: the majority was dark).
+- **No drifting bubbles** (user): `DepthFX.AmbientBubbles` is off, every scene. The fish's own breath/dash bubbles stay.
+- **Quest markers** (coral quest, trapped fish, chase shelter) all use `ReefQuests.Point`: the badge stays above its
+  object and the pulsing triangle points at the object's middle. No pointer lines.
+- Pointer icons (! triangle, magnifier) are one colour, white.
+- **Endless menu** status reads UNLOCKED / LOCKED (stage select keeps CLEARED). **Records**: no stage subtitle, no glow
+  round the animal, title centred.
+
+
+## 2026-12-04 (sixth round): the ships
+
+- **Reef ending ship** (`Nets/FishingShip.cs`) is now a factory-trawler stern so big only its foot shows
+  (`Resources/Boats/hull.png`, 30 px a unit, waterline 104 px up, modelled on the supertrawler Margiris). The user
+  wants it realistic: little rust, no name, no green growth, nothing cartoonish. No crane: the net's ropes run
+  straight up (`TrawlNet` no longer has `hoistAt`). Two outfalls pour (frames drawn in code; splashes through
+  `WaterSurface.RaiseCrossed`) and litter comes out and drifts off. It creeps away at 0.5 u/s.
+  The Catalog's Industrial Fishing picture is now the close-up hull (`Boats/hull.png`, user's pick); the user's old
+  trawler drawing `Nets/ship.png` is kept but unused.
+- **Boats on the surface**, four sizes (`BoatArt.cs`, `Resources/Boats/skiff|trawler|factory|super.png`):
+  `ReefBoats.cs` places them bigger and bigger along the Reef; `Bird/SeaSurfaceLife.cs` picks bigger ones as the
+  flight goes on.
+- **Ship sounds** from the user's three files: `ShipHorn.cs` and `ShipAmbience.cs` blend an in-air take with a
+  muffled `_under` take by how deep the fish/bird is. The takes are made beforehand (web builds can't filter sound):
+  `SFX/ship_horn`, `_horn_under`, `_horn_far`, `ship_engine(_under)`, `ship_sea(_under)` (22 s loops).
+  Horn: at the haul in the finale, now and then in the Reef, distantly in the bird stage.
+- Compile-checked only; not yet played.
+
+## 2026-12-04 (seventh round, after the user played it)
+
+- **Surface boats must read as far away** (user): no hulls showing through the water, small, hazed. Art is now
+  `Resources/Boats/far_*`. Reef boats move in perspective and draw behind the sea (`bg` -42). The bird stage has
+  at most two, with long gaps and none in the opening view.
+- **Hand-over fix**: the finale ship pulls away into the distance during the climb (`FishingShip.away`), so the view
+  passed to the bird stage is clear sea. Anything big left in that last frame ghosts over the next scene.
+- **Dead-coral heaps removed** (user: no oddly realistic corals): `DeadCoral.cs` and its picture are gone (copy in
+  `Tools/originals/coral_dead_heap.png`), as are the unused realistic pictures in `Assets/Corals` (in git history).
+
+## 2026-12-04 (eighth round): ship always there, opening dialogue, lighting (compile-checked only)
+- The trawler lies on the Reef's surface from the start (NetFinale.PlaceShip), at the right-hand end of the map where the
+  net hauls to. If the net comes while it is out of view elsewhere, it is moved to just past the view's right edge first.
+  It no longer recedes or fades: FishingShip.CarriedOver takes it into the bird stage (BirdStage.BringShip), which holds
+  its flight until StageHandover.Melting ends, then flies past it. `Resources/Boats/bow.png` is the front end added to
+  hull.png (the Catalog icon is still hull.png only).
+- Spirit talk in the intro: dialogue box at 145, the same as the fish's first words.
+- The fish's opening dialogue (ChaseDirector.Opening) plays whenever the story starts at the chase, tutorial learned or
+  not (not on TRY AGAIN, not Endless). It has its own SKIP: first SKIP (intro) goes to it, second skips into the chase.
+- DepthFX/CharacterLight.cs: key and rim lights plus a slightly dimmed lit material for the fish and shark in the chase.
+  Added Resources/Fish/fish_dash_n.png as the dash picture's normal map.
+
+## 2026-12-04 (ninth round) (compile-checked only)
+- Finale haul goes straight up (top.x = the fish's x). A ship out of view steams in beside it (or is simply there if
+  the fish is too deep to see the surface); WaterSurface.followCamera is switched on so the sea reaches past the map.
+- The net's flash at the bird's grab was `closed` dropping below 1 toward the old full-screen sheet (deep, where the fish
+  was caught). The grab and fall now call net.Cover round the bag itself, with `closed` continuous.
+- StageBadge's select drops: a third as many, small and faint; the "+" glints unchanged.
+- Bow redraw (matching the stern's recipe) is a draft only, waiting for the user's OK: session scratchpad bow/bow2.py.
+
+## 2026-12-04 (tenth round) (compile-checked only)
+- Approved bow redraw installed (Resources/Boats/bow.png).
+- YearsLaterCard.cs: the intro's "A few years later..." card. SFX/clock_ticking (user's file, 7 ticks from 0.7 s, one a
+  second) drives the clock's jumps (bigger each tick), ring pulses, faint rising bubbles with a last surge, and dim
+  litter sinking and piling up. The card is 7.7 s while the sound exists.
+- Water spirit's voice blips: Resources/Voice/spirit_0..2, cut from the end of spirit_curse.mp4's sound.
+- Chase/SoulDrop.cs: after the intro's wipe (and whenever the opening plays) the fish drops into the sea as a golden
+  soul (turtle's halo and orange outline plus a gold skin that fades). SFX/soul_drop (user's spell impact): water hit at
+  1.25 s, glow gone by 3.6 s. Skipping calls SoulDrop.End(). PlayerMovement_chase.Place() is new.
+
+## 2026-12-04 (eleventh round) (compile-checked only)
+- Chase opening: as he says "Is that a... grey reef shark?" the fish starts with a "!" (TrappedFish.HelpSprite), then
+  turns to look left (PlayerMovement_chase.lookBack); he whips back right as the shark snaps.
+- Shading: the 2D point lights of CharacterLight reached the sprites far too weakly to see. It now gives the fish and
+  shark their own material, Resources/Shaders/CharacterShade (shades from the normal map; follows the global light by half).
+- Spirit clip: user's new animation and sound (plain copy in Tools/video_sources). Tools/spirit_spell.swift adds the
+  spell (rune circle behind her, light gathering into the staff, shockwave at 2.4 s, a golden fish soul that dives away)
+  and writes StreamingAssets/Video/spirit_curse.mp4: H.264, 6.2 s. The spirit voice blips are still cut from the old sound.
+
+## 2026-12-04 (twelfth round) (compile-checked only)
+- Bird stage opens with three mc lines ("Oh wait, I'm a bird now?" ...), after the handover and its caption, before the
+  first-time cards. While they are on: no dive, hunger or trash, and the flight does not count toward the sea filling
+  (talkedX / Flown). Not repeated by TRY AGAIN; said again after any other scene has been loaded.
+- Bird finish: successCoverage 0.8 -> 0.72. The bar has a finish flag at two thirds (FinishAt), the track running on
+  past it; reaching it turns the flag gold with sparks, "THE SEA IS LOST" and card_show.
+- Reef nets (drifting, road and hand-placed) are kept out of the whole water column under the trawler, from 3 units
+  short of its stern (NetFinale.ShipFromX, ReefNets.shipMargin).
+
+## 2026-12-04 (thirteenth round)
+- Tried the spirit clip's effects as outlined pixel art; the user preferred the smooth version, which is restored
+  (Tools/spirit_spell.swift and StreamingAssets/Video/spirit_curse.mp4 are as in the eleventh round).
+
+## 2026-12-04 (fourteenth round) (compile-checked only)
+- Bird finish: the flag, sparks, "THE SEA IS LOST" and its sound are gone (no explicit indicator). The threshold
+  (0.72) and the bar's mapping stay: it is two thirds along, with track running on past it.
+- Reef ship horns (ReefBoats): louder and more frequent the nearer the fish is to the trawler (0.15x where it set
+  out to full alongside, swelling live; the near take from about two thirds of the way). ShipHorn.Blow takes a gain.
+- Bird death -> whale: the perspective sea is no longer switched off at once (it left a bare gap under the sky).
+  Oil melts off it, boats and litter fade as the camera nears the surface, the layered sea fades only once the
+  camera is under (MeltSea; SurfaceLayers _Alpha, OilSurface.opacity, SeaSurfaceLife.fade).
+- Depth blur, Reef and bird stage: SurfaceLayers softens toward the horizon (DepthFX.StageBlur = 0.05); the far
+  boats get out-of-focus sprites by distance (BoatArt.Get(boat, blur); far_*.png made readable).
+
+## 2026-12-04 (fifteenth round) (compile-checked only)
+- The dead bird comes to rest in the sea, just under the waves (BirdController.deadFloatOffset 0.12 -> -0.6), and
+  takes a little of the water's blue there.
+
+## 2026-12-04 (sixteenth round) (compile-checked only)
+- Shark chase: when the shelter coral appeared, every net within 5 units of it was destroyed, including one already
+  showing at the right edge. Now only unseen nets are removed, and the coral is set 5 past any net in view
+  (ChaseLevel.PastSeenNets / ClearNetsNear).
+## 2026-12-04: prey.cs skips corals that crumbled since the shelter list was cached (MissingReferenceException in the Editor log).
+
+## 2026-12-04 (seventeenth round) (compile-checked only)
+- Depth blur was too much (user: only the far layers). Sea: sharp until 72% of the way to the horizon, max radius
+  0.032 (was 0.05 from 12%). Boats: only the far ones (Reef far > 3.5, bird far > 5.5), about half as soft.
+
+## 2026-12-04 (eighteenth round) (compile-checked only)
+- Bird opening lines: the flight is held (flapping in place by the ship) until the last line, then it speeds up and
+  flies off past the ship. (runTime does not advance while `talking`.)
+
+## 2026-12-04 (nineteenth round) (compile-checked only)
+- Story chase: mc could come out tiny for the whole level when the opening played with no bubble wipe to wait for:
+  SoulDrop scaled him before PlayerMovement_chase.Start had read his size. Size is now read in Awake, and
+  SoulDrop.Play waits a frame first.
+
+## 2026-12-04 (twentieth round) (compile-checked only; shader not yet compiled by Unity)
+- God rays reshuffled on every eaten fish: the parallel rays' pattern was measured against the quad width, which
+  follows the eating zoom punch, and xs is a large world x. Now measured at the scene's own zoom (_PatternWidth).
+- Bird-stage boats were hard to see: about 1.5x longer on screen, shorter gaps, slower steaming.
+
+## 2026-12-04 (twenty-first round) (compile-checked only)
+- whale_journey now plays straight from the bird ending into the whale talk: WhaleStage.Awake started the underwater
+  ambience, cutting it off until `@music whale` restarted it from the top. Awake now keeps/starts the journey track.
+
+## 2026-12-05 (compile-checked only)
+- The Hunger catalog page is gone (CatalogDatabase.asset), and with it its "added to catalog" popup: hunger is only a
+  tutorial mechanic (user). The one-time HUNGER how-to card in HungerIndicator is kept.
+
+## 2026-12-05 (second round) (compile-checked only; new art not seen in Unity yet)
+- Hair sweeps showed a line mismatch: where each lock left the layer, its off-screen continuation (the last stretch
+  repeated) stepped, broke the inner lines and changed the dither. `Tools/oceanus_cut_strands.py` now runs the
+  cross-section at the edge straight out; all 19 pieces and strands.json recut (needs /usr/local/bin/python3).
+- Stage 3 is shown as OIL SPILL in menus (scene name and save id stay "Overfishing"). Credits and catalog text about
+  overfishing as a threat are unchanged.
+
+## 2026-12-05 (third round) (compile-checked only)
+- The first-story name box says ENTER YOUR CHARACTER'S NAME (OPTIONS keeps CHANGE YOUR NAME). The credits' BIRD
+  "Overfishing" card stays (user).
+
+## 2026-12-05 (fourth round): title card wipe, coral overlap, floor light
+Not played, nothing committed.
+- Second bubble wipe (chase -> Reef): the title card switched off every canvas, the carried-over wipe included. TitleCardSequence now skips the wipe's canvas; BubbleWipe steps are capped at 0.05 s so a long load frame can't skip it.
+- Coral overlap: hiding corals are now kept off the painted corals (ReefCoralGuide.PaintedAreas) and off each other (EcosystemKeeper.CoralFootprint), never relaxed.
+- God-ray floor light: in the Reef and chase it is its own quad on sorting layer "terrain" order 1, behind corals, plants and fish (DepthFX + GodRays.shader). Caustics unchanged.
+- Dead white coral: mockups only (A bone skeleton, B snapped tips, C rubble heap, D silted ruin); waiting for the user's pick. Today painted corals stay dark grey and hiding corals shatter and vanish.
+
+## 2026-12-05 (fifth round): coral rubble, following fish, dash tip
+Not played, nothing committed.
+- Dead coral is a white rubble heap (user picked option C). Art baked by Tools/make_coral_rubble.py into Resources/CoralRubble/*.bytes (rerun it if ReefCorals.json changes). CoralRubble.cs places it; ShelterDecay leaves it when it shatters; PaintedCoralLife cuts the standing coral out of the decor tile with a SpriteMask (tile gets VisibleOutsideMask).
+- The Reef's real corals: shelter.png plus painted staghorn, red, tube, pillar, brain. shelter_brain/branch/tubes.png are unused (they were wrongly used in the first mockup).
+- Freed fish following the player now obey the water: held under the surface, jump only with a fast rush, fall with gravity (TrappedFish.Follow).
+- ReefTutorial dash tip: "TIP: Dash through the net to free the fish." with a SPACE key by the first fish net, no pause, until the player has dashed through a net ("reef.dashfree").
+- Proposed, not built: same style of in-the-moment tips for hiding from predators, eating when low, reading corals, dying coral.
+
+## 2026-12-05 (sixth round): first-time credits
+- Ending credits can't be skipped the first time: no SKIP button, a click advances only after the part has stayed 2.5 s. Once watched to the end ("Oceanus.CreditsSeen"), SKIP and instant clicks work. A full save reset locks them again. Compile-checked, not played.
+
+## 2026-12-05 (seventh round): new whale script, first visual tutorial
+Compile-checked only (editor and web); not played, ScreenBlur shader not seen in Unity. Nothing committed.
+- Whale talk rewritten from the user's PDF "Video game dialogue (1)" (whale.txt; no placeholders left). Whale noises are played, not written.
+- Marked words in dialogue lines: <red> <green> <b> <i> <big> (StyledText.cs). Choices are all plain (user: colour would give the answer away; in the doc it only shows which answer goes to which reply). The doc's red/green highlights are NOT shown in game; they are the markers ++ (green, karma), + (green only, used for "..."), -- (red).
+- Goodbye depends on this talk's answers (@ifgreen: more green than red; a tie gets the plain "Good luck"). Karma's good/bad ending threshold is unchanged; the whale can now give up to 4.
+- @drop lets the spirit down into the water, then the good goodbye's "I know what I have to do." is said there. @wait, @blur (Resources/Shaders/ScreenBlur) on the dive memory.
+- "Actually nevermind..." has no reply in the doc: it goes straight to "Do you hate us?".
+- Visual tutorial (user chose: looping clip + gold line + SPACE key under it): ClipCard.cs, clip baked by Tools/make_tutorial_clips.py into Resources/Tutorials/dash_net.bytes. In the Reef it pauses when the first fish net comes on screen ("reef.dashcard"; it was within 4.5 units, and the user never saw it); the small TIP stays until the player has dashed through one.
+- Marked-word colours (user found plain red/green ugly): user picked option C: <red> = #9C2D28 (rust coral), <green> = #2022BD (UI ink blue).
+
+## 2026-12-05 (eighth round): tutorial cards, old assets, hair sweep
+Compile-checked only (editor and web); not played. Nothing committed.
+- Tutorial cards: words and which clips each card shows are in Resources/Tutorials/cards.json; clips are baked by Tools/make_tutorial_clips.py (from the project root; `--preview DIR` writes GIFs). Look shared by all cards: CardStyle.cs (the hunger card's blue, opacity 0.8).
+- Where: chase = food_trash (food and trash on one card), double_dash, shark_x, nets (two clips); Reef = dash_net, hide_coral, coral_wear, karma, nets (only if not seen in the chase); boss = untangle, snacks, dangers as a gallery before the fight (A/D, ENTER). Near-miss combo is Endless only. No whale card. Bird stage cards: the user will come back to them.
+- Boss clips draw her with Tools/oceanus_rig_draw.py (a port of HairRopes' drawing); knots at OceanusPhase1.BuildStrands' spots. Rebake dangers/untangle/snacks if her art or strands change.
+- Hair sweep line mismatch, second cause (the edge join of the third round was not it): a lock's branch (wave_low) stayed behind when the lock swung, leaving a stub and a bare edge. HairRopes.Lock now takes the branch along; Grab on a branch takes its parent. The cutter no longer adds hidden overlaps within SCALP of the roots (they showed as slivers on a swept lock); wave/upper pieces and strands.json recut.
+- Removed 44 replaced assets, then (user agreed) the old boss prototype Assets/boss (with its PSDs) and Scenes/bossfightph1.unity; all in ~/.Trash/Oceanus-old-assets-2026-12-05.
+- Opening cutscene SKIP shows after 5 s the first time (IntroCutscene.skipAfterFirstTime), 3 s after that.
+
+## 2026-12-05 (ninth round): water spirit talks between stages
+Compile-checked only; not played. Nothing committed.
+- Character note from the user: the main character's defining trait is nonchalant.
+- Reef start (after the OCEANUS title card, story only; not on a retry): Resources/Dialogue/reef_spirit.txt. Bird stage opening: bird_spirit.txt (replaces the three "I'm a bird now?" lines). Opening cutscene: spirit.txt now also says "ATONE for your mistake."
+- Story/WaterSpirit.cs: WaterSpirit (gathers, floats, disintegrates; "@disintegrate" in the script) and StoryTalk.Run (SKIP ends the talk). Art: Resources/WaterSpirit/spirit.bytes, flattened from the user's Procreate file (~/Downloads/Untitled_Artwork 2.procreate, 89x89).
+- Opening spirit clip (replaces "plays at once"): it holds its first picture while the spirit talks, and plays (wand wave, spell, sound) from "@wave" in spirit.txt, as "ATONE for your mistake." is said. The wand comes down 2.4 s in. The clip file is unchanged.
+
+## 2026-12-05 (tenth round): tutorials are one-time and can be reread
+Compile-checked only; not played. Nothing committed.
+- Resources/Tutorials/cards.json now holds every card, word cards too (stage, seen flags, title, text/keys/picture/art or clips). In-game cards read their words from it (TutorialBook.cs); the inspector fields are only fallbacks.
+- OPTIONS > TUTORIALS (main menu and pause): a row per stage, opening the cards met so far (ClipCard.Review). Unlock Everything shows them all.
+- Chase swim, dash and shelter lessons now have their own flags (chase.swim/dash/shelter), and the practice net is skipped once the nets card was seen, so dying mid-tutorial replays nothing.
+- Hunger card: darker dim and a beating gold frame round the real bar (CardStyle.Highlight, CardHighlight.cs).
+
+## 2026-12-05 (eleventh round): spirit visit moved to the end of the chase
+Compile-checked only; not played. Nothing committed.
+- The Shark -> Coral talk is no longer in the Reef (there, predators and coral timers ran on behind it). It plays in the chase after ESCAPED!: ChaseDirector.SpiritVisit turns the shelter coral see-through, pans right (coral at 28% of the screen), runs Resources/Dialogue/escape_spirit.txt (was reef_spirit.txt), restores both, then the usual swim out and bubble wipe.
+- StoryTalk.Run(..., sceneSides: true): spirit on the right, YOU plate left (DialogueUI.mainOnLeft). The bird talk is unchanged.
+- The user wants the box at the bottom (usual place, over the cinematic bar). To keep the fish above it the camera comes closer during the visit (visitFishAt).
+
+## 2026-12-05 (twelfth round): ENDING B
+Compile-checked only; not played. Nothing committed.
+- Too little karma: the finale cuts to black right after the canister is hit (no burst, no Culmination), then Story/BadEnding.cs: the water spirit on black says Resources/Dialogue/bad_ending.txt (user's first line, typo fixed; the tip line is mine), raises the wand (WaterSpirit.RaiseWand, the art's columns from 49 on), bubble wipe to an ENDING B card (4 s), bubble wipe to the main menu. SKIP goes to the card. No credits on this ending any more.
+- The Catalog's Endings page still shows the "[ending placeholder B...]" words.
+- 2026-12-06 Bird tutorial hold lesson: the slow motion also ends when SPACE is let go after being held during it (`BirdStage.Tutorial`); holding through the card and releasing left the game slow until SPACE was pressed again.
+
+## 2026-12-06: OCEANUS name card before her talk
+Compile-checked only (all 185 .cs files, 0 errors); not played. Nothing committed. Pulled Unity VCS to cs:179 first.
+- The "UNTANGLE HER HAIR" banner (OceanusPhase1.Banner) is gone; the fight just starts (first-time tutorial cards unchanged).
+- NEW `OceanusDescent.Title("OCEANUS")`, called from `OceanusStage.Arrive` after the darkness has lifted and right before `Talk`: big white Jersey 10 name (240 px) centred with a soft shadow, fades in 0.12 s landing 7% big, holds 2.4 s, fades out 0.9 s. Plays `Resources/SFX/oceanus_title.wav` (the user's kalsstockmedia "sudden shock reveal bass" mp3, first 2.4 s of silence cropped so the hit is 0.02 s in, tail cut to 5 s with a fade).
+- Harness note: glob `Assets/**/*.cs` (recursive), the section-11 snippet only globs three folders.
+
+## 2026-12-06 (second round): shark snout, spirit bubbles, cutscene SKIP once seen
+Compile-checked only (0 errors, all .cs files); not played. Nothing committed or checked in.
+- Shark: `Assets/Chase/shark_idle_1.png` and `_n.png` had a snout 9 px longer than `shark_idle_2` (and the bite frame), so it jumped back and forth with the tail beat. The head from x=170 on (and from x=168 above the lower fin) is now taken from frame 2 in both the colour and normal maps; the tail and every fin are untouched. Same size, mode and import settings. The tutorial clips (Resources/Tutorials/*.bytes) were recorded with the old frame and still show the long snout until they are re-recorded.
+- OCEANUS name card (`OceanusDescent.Title`): ink-blue outline like the old banner (UIKit.Ink, 6 px at 240).
+- Finale: the canister's glow (halo, edge, wash) is lit from the start of the reveal (`lit` floor 0.75..0.85), and its rings and ticks sit at 45% before the QTE.
+- WaterSpirit.Disintegrate is new: rows sway like water (0.5 s), then she turns into bubbles from the bottom up (1.5 s). The bubbles are UIKit.BubbleRing, they rise with a sway and pop into four tiny ones (`SpiritBubble`, end of WaterSpirit.cs), with the game's own `fish_bump_bubble` at low volume.
+- NEW `Assets/Cutscenes.cs`: `Cutscenes.Seen/Mark/Begin(id, owner, delay, order)` and `CutsceneRun`. A cutscene is skippable once it has been seen to its end (`Oceanus.Cutscene.<id>` in PlayerPrefs; "Reset To First Run" wipes it; dev Unlock Everything always allows it). SKIP fast-forwards at 8x with the sound off (LateUpdate sets the time scale, so cutscenes that set it themselves do not win); dialogue boxes do not wait (`CutsceneRun.Fast` in DialogueUI.Say/SayOne) and a choice menu stops it at normal speed (`Hold` in Choose). Ids: chase.escape (ChaseDirector.Cutscene, its spirit talk included), reef.net (NetFinale.InTheSea, begun after Quiet()), whale.talk (WhaleStage.Run to Ending), oceanus.arrive (OceanusDescent.Dive's cutscene part to MoveOff, ended in OceanusStage.Arrive), oceanus.reveal and oceanus.culmination (OceanusFinale, button at order 700 over its fade), ending.good (GoodEnding: a video cannot be sped up, so SKIP goes straight to the fade).
+- Cutscenes that already had a SKIP keep it as it was (intro: 5 s the first time; chase opening, reef title card, spirit talks, bird farewell, bad ending, credits). StoryTalk has no button of its own while a CutsceneRun is playing.
+
+## 2026-12-06 (third round)
+- Shark `shark_idle_1` head seam smoothed (column morph) after the snout-fix left a step in the top outline; idle_2's blunt tip is its own art.
+- Reef title card -> gameplay handover (`TitleCardSequence.Finish`): camera target is now the fish's live position (`LandingSpot()`) instead of the stale start-of-card `endPos`; Cinemachine gets the shot back the moment the card lands (`ReleaseCamera`, `ApplyCamera` no-ops after); hidden HUD canvases fade in with temporary CanvasGroups while the bars open; fish control/colliders/health decay come back ~55% into the bar opening (`GiveControl`), tutorial at the end. `Restore()` (skip path / OnDestroy) is idempotent and gives everything back.
+
+## 2026-12-06 (fourth round)
+- `ReefQuests`: the "Swim to the open sea" (reach) goal has no DONE! and no sound: it just disappears when reached (it is a lure into the death trap).
+- Bird pick-up (`NetFinale.InTheSea` -> `Transmute`): the grab is slowed to ~1.7 s: hit-stop + white flash + view punch + shake, `SFX/soul_transmute` (cropped from humordome-magic-burst, 2.1 s) at the very moment, the fish goes white-gold, the soul (`Spirit.Create`) slips out, hangs, streaks into the bird with a mote trail, ring + flash; then the bird wears the fish's start-of-game look (`SoulGlow`: gold skin, orange outline, halo, as in `SoulDrop`) which the climb lets go of (gold by ~1.9 s, glow by ~3.5 s). The old UI `Swoop` fallback is unchanged.
+- `WaterSpirit.SinkInto`: when her listener is below the water line she is moved into the world's sorting just under `WaterSurface`'s tint (Screen Space - Camera canvas), so the blue tint/depth tint/distortion lie on her. In the air (bird talk) she stays on top.
+- `ReefNets.webs`: hand-placed web (a road net, dash to rip) across the passage between the hanging rock (x 16-20, y -9..-16) and the sea floor, at (18.4, -14.3), on the way to the pillar coral at (19.7, -13.7). Measured to the rock above and below at run time; random road nets keep 14 units away from it.
+- Compile-checked only (editor and web); not played.
+
+## 2026-12-06 (fifth round)
+- Bird stage opens beside the trawler also when begun directly (CONTINUE / stage pick): `BirdStage.BringShip` puts it at `ShipStartsAt` (1.15 from the middle of the view, the same spot the Reef ending leaves it) in the story; the handover still carries its exact place. While the talk runs its engines are louder (`FishingShip.Loud` -> `ShipAmbience.gain`).
+- `bird_spirit.txt` rewritten around the loud ship (the spirit mutters in lower case about ship noise pollution, MC: WHAT? I CANNOT HEAR YOU?, the spirit shouts YOU REINCARNATED!, then "Oh Cod, this is awful..."); the Gannet line is split into two boxes.
+- New dialogue mark `<tip=words>word</tip>` (`StyledText`, `DialogueUI.BuildTips/TickTips`): the word is underlined and a small box with the words shows while the mouse is on it. Used on "Gannet" ("seabirds in the family Sulidae"). The underline/box places come from the text generator's vertices (assumes one quad per letter): if it ever shows in the wrong place, check there first.
+- `<i>` words in dialogue are said with weight (a 0.14 s beat before, typed at half speed through them). whale.txt now matches the doc's italics/bold (added "Alright <i>....</i>" and bold "shut up" in that choice).
+- `StoryTalk.Run(..., mirror: true)` (bird talk): the spirit takes the mirrored spot opposite the bird (`WaterSpirit.Opposite`), facing it; plates as for sceneSides.
+- Catalog: the "Diving Birds" page is replaced by a **Gannet** page (same id `bird`); new pages `mcfish` (Butterflyfish, "Just keep swimming") and `mcturtle` (Sea Turtle, "Shell yeah") (the two achievement names are placeholders; only "I believe I can fly" was the user's). `CatalogEntry.achievement`: the toast then reads ACHIEVEMENT + those words. Discovered non-silently: gannet in `BirdStage.Tutorial`, fish when the Reef first lets the fish swim (`ReefQuests`), turtle when the Oceanus fight starts; all three are also granted quietly by `StoryEndings`. Already-saved discoveries do not pop again: clear the catalog saves to see the toasts. The new page texts are from general knowledge, not checked against a source.
+- Compile-checked only.
+- (later) `<tip>` underline fix: the text generator has no quad for spaces/line breaks, so the letter index skips whitespace (`DialogueUI.TickTips`). Achievements' toast: HP-bar starfish instead of the picture box, no "[F] READ MORE", F does nothing for them; `CatalogUI.OnDiscovered` ignores an entry already showing or waiting (they only ever fire once: `Catalog.Discover` saves at once). Direct start of the bird stage puts the trawler's stern 5.45 left of the view's middle (`ShipStartsAt = -5.45`), as the Reef handover leaves it.
+- Ship ambience layers (`ShipAmbience`): engine (`ship_engine`), a second engine (`ship_engine2`, freesound ship-engine-32705, vol 0.55), the sea (`ship_sea`) and the big stationary ship (`ship_big`, freesound big-ship-stationary-1-26891, vol 0.8, the loudest). Each is a 24 s seamless mono loop with a `_under` (low-passed at ~420 Hz) take for under the water. The talk's boost is 1.5x (all four together clipped at 2.2x).
+- `ShipStartsAt` corrected to -8.7 (the user's screenshot of the STORY talk: stern ladder at the left screen edge, bird over the hull near that end); CONTINUE now matches it.
+
+- Gannet achievement now pops during the bird_spirit talk: new script command `@achievement <catalogId>` (handled in StoryTalk.Play next to `@sound`) placed just before the spirit's "Gannet" line. BirdStage.Tutorial's own discover is now silent (fallback only). Catalog discoveries save once, so it won't re-pop until catalog saves are cleared. Achievements: bird "I believe I can fly", mcfish "Just keep swimming", mcturtle "Shell yeah".
+
+- Fish achievement renamed "{name}: Become Fish" ({name} = PlayerName.Plate, substituted in CatalogUI.StartToast). It now fires at the end of escape_spirit.txt (after "HEY COME BACK! What do I do now...?", via `@achievement mcfish` then `@wait 2.5`), before the swim-out transition. StoryTalk now handles `@wait <seconds>`. ReefQuests' discover is a silent fallback.
+
+- Turtle achievement renamed "Shell of Yourself". The MC-joke cue in bird_spirit.txt is now `@sound ba_dum_tss` (Resources/SFX/ba_dum_tss.wav, from the user's ba-dum-tss mp3); the old ship_engine_joke.wav was removed.
+
+- Turtle achievement ("Shell of Yourself") now fires at `= done` in whale.txt (right after "MC: I know what I have to do." on the kind path, and after "Good luck." otherwise), then `@wait 2.5`, then `@ending`. WhaleStage handles `@achievement`; OceanusStage's discover is a silent fallback.
+
+- New script command `@soundend <sfx>` (StoryTalk): placed right after a line, plays the sound the moment that line has finished typing (DialogueUI.Typed), not when the player presses on. Used for the ba-dum-tss rimshot in bird_spirit.txt.
+
+- Ending achievements: `Catalog.Achieve(id, words)` (toast with no catalog page, once ever, reset by Catalog.ResetAll). Ending A "Atone." fires in StoryEndings.Play just before the film; Ending B "Did you really learn your lesson?" fires in BadEnding.Talk right after the spirit's lines (before the wand). The toast now has its own canvas (order 620) so it shows over the endings' black. ba_dum_tss.wav was boosted (soft-clipped, ~+5 dB RMS) and plays at volume 1.
+
+- Oceanus finale: the canister's rings/ticks (floor alpha 0.45 via `sigilFloor`) stayed on screen after the QTE; sigilFloor now fades to 0 with the light column after the canister breaks.
+
+- Catalog Endings page is now words only (CatalogPage `textOnly`: no card/picture, see-through sheet carries the < > and count); locked ending text is "???"; subtitles blanked; ending texts rewritten (no [placeholder]); karma of the last run shows under a reached ending (overwritten each time it is reached). Options: removed "ESC / X BACK" hints and the tutorials note; panel height 820 -> 790.
+
+- Finale rings/ticks: no minimum brightness any more (alpha = clamp01(sigil)): they appear only when the QTE starts (the sigil wakes) and fade out after the canister breaks. Placeholder sweep: only dead/unused leftovers remain (BirdStage.endTitle, NetFinale "World off" card, SharkChase scene `placeholderHint`, Trash_Placeholder1 prefab name, AudioLoops comment).
+
+- Tutorial cards reworded (Resources/Tutorials/cards.json; untracked in git); karma card's second line is bold, gold and bigger. Removed dead BirdStage.endTitle/endText and the SharkChase scene's placeholderHint. escape_spirit: "atone for your mistake." is bold + italic (stress).
+
+- spirit_curse.mp4 (the water spirit's wand curse, intro) now carries the user's extended wand sound (from 1204.mp4; the old audio stopped at 3.6 s of a 6.2 s clip). The new audio is the old sound continued, aligned to the old one to 0 ms (encoder delay trimmed, 0.15 s fade at the end); video untouched (6.2 s, 1280x720). Original kept at ~/Oceanus-backup-2026-12-06/spirit_curse_original.mp4.
+
+- Opening cutscene audio: `Resources/Music/intro_theme.wav` = first 15 s of the Kamex "Aquatic Ambiance" remix (quiet intro; the full track's beat drops at 17 s, so the cut ends in its near-silent gap, 1.2 s fade). IntroCutscene plays it once, 0.6 s after the "years later" clock appears so its first chord lands on tick 1; it spans the clock and the sleeping boy. A water-ambience LoopingSource (AudioManager.underwaterAmbience, `waterVolume` 0.5) runs under the whole opening and both fade out (OpeningFade, 1.2 s) in Finish. Ending B: `Resources/Music/ending_b_talk.mp3` (Nawa, Omori) fades in as the spirit appears and out under the bubble wipe (BadEnding). New .meta files need checking in with the music.
+
+- Whale stage music now runs the whole stage: WhaleStage.Run starts `Music("whale")` (whale_journey) at the very beginning (no-op if the bird's ending already brought it); Drop no longer fades it out, Ending() fades it (1.5 s) just before the Oceanus load. whale.txt's `@music ending` still swaps in the karma track at "Do you hate us?".
+
+- Opening music is now played in bar-aligned pieces (IntroCutscene.PlayBars): `intro_theme.wav` is now the first 30 s of the Kamex remix (2 s end fade). Bar grid measured: first note 0.115 s, 4/4 at ~70 BPM, bar = 3.436 s, the beat drops on bar 5 (17.29 s). Piece 1: starts when the first clip reaches `themeStartAt` (13 s, canister floating) and plays `barsInStory` (2) bars, pausing on the bar line as the shot of her eyes begins (~20 s); silent through the eyes. Piece 2: `barsInClock` (2) bars with the clock (first bar line on tick 1), pauses on the bar line, silent through the sleeping boy. Piece 3: resumes in the spirit scene (after PutUp) from that bar line (bar 5 is the quiet bar before the drop, so the beat lands a few seconds into the spirit's lines) and plays on; `spiritPlaysBeat` = false plays only that one quiet bar. Pauses fade out over the last 60 ms. The water ambience stays under everything; Finish fades both. Compile-checked only.
+
+- Opening music `playThrough` (default on): the remix starts at the drift (13 s of the first clip) and plays straight through, no pauses; the beat (bar 5, 17.3 s into the track) lands about 1.5 s into the clock scene. `intro_theme.wav` extended to 45 s. Set `playThrough` off for the bar-aligned pause/resume pieces. Compile-checked only.
+
+- Level pass (measured file loudness x code volume; not heard): SoulDrop (fish dropping in at the chase opening) soul_drop 0.65 -> 0.32 and its splash_in 0.8 -> 0.4. Dialogue voices evened: whale left at 1.0 (user: it was fine), mc left at 0.7, Oceanus 0.6 -> 0.95, spirit unchanged. ALL CAPS lines no longer layer a second, lower blip (just one blip, x1.15). `intro_theme.wav`: quiet intro +1.7 dB, beat -6 dB, so both sit at about -18 dB. splash_out and shark_snap are very quiet by average but already peak at full scale, so left as they are.
+
+- Double voice blip is back for the trawler shouting only (bird_spirit.txt `@yell` before "WHAT? I CANNOT HEAR YOU!", "HUUHH?", "YOU REINCARNATED!"; DialogueUI.Doubled, handled by StoryTalk only). Every other ALL CAPS line stays single.
+
+- Catalog real photographs (12): `CatalogEntry.photos` (name, text, pictureFile, credit) in CatalogDatabase.asset for seaweed, trash, microplastics, net, fishing, oil, coral, deepsea. Files are `Resources/Catalog/photo_*.bytes` (800 px JPEG, ~1.3 MB in all); sources and licences in `Resources/Catalog/PHOTO_CREDITS.txt`, and each photo shows its credit on the page (CC BY / BY-SA need it: don't remove). Order: the game's drawing, the page's photos, then child pages with theirs (only once the child is discovered). A page with photos gets a wider card (CatalogPage `album`). Compile-checked only, layout not seen in game.
+
+- Bird stage music sours at the end (story only): `BirdStage.SourMusic` asks `AudioManager.OilMusic(amount)` every frame, 0 at `musicSoursAt` (0.6 sea oiled) to 1 at `musicSouredAt` (0.85). AudioManager blends `Resources/Music/bird_theme_oiled.wav` (overdriven, bit-crushed copy, same length and loop line) over the clean track, with a pitch sag and waver. Clears itself on track change / scene change; works on web (no filters). If bird_theme is ever swapped, re-render the oiled copy and keep both AudioLoops lines equal. Compile-checked only.

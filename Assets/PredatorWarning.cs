@@ -45,7 +45,7 @@ public class PredatorWarning : MonoBehaviour
     private Image vignette;
     private float refreshTimer;
     private bool wasHunted;
-    private Pred[] predators = new Pred[0];
+    private List<Pred> predators = Pred.All;   // the live list kept by Pred itself
 
     void Awake()
     {
@@ -60,7 +60,7 @@ public class PredatorWarning : MonoBehaviour
         if (refreshTimer <= 0f)
         {
             refreshTimer = 0.5f;
-            predators = FindObjectsByType<Pred>();
+            predators = Pred.All;
         }
 
         bool alive = player != null && !player.IsDead && player.isActiveAndEnabled;

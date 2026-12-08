@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Imports a few one-shots from the ESM Ocean Game pack (macOS: afconvert + numpy).
     python3 Tools/import_ocean_sfx.py "<.../ESM - Ocean Game/One_Shots>"
-Writes Assets/Resources/SFX/: fish_dash_1..3 (underwater whooshes), smash_1..3 (the shark breaking trash)."""
+Writes Assets/Resources/SFX/: fish_dash_2..3 (underwater whooshes), smash_1..3 (the shark breaking trash)."""
 import os, subprocess, sys, tempfile, wave
 import numpy as np
 
@@ -28,7 +28,6 @@ def make(name, rel, start, length, fade_in=0.004, fade_out=0.12, peak_db=-3.0, g
     print(name, round(len(m) / r, 2), 's')
 
 C = 'ESM_Ocean_Game_One_Shot_'
-make('fish_dash_1', f'Creatures/{C}Creature_Small_Move_08.wav', 0.04, 0.62)
 make('fish_dash_2', f'Creatures/{C}Creature_Small_Move_02.wav', 0.06, 0.7)
 make('fish_dash_3', f'Movement/{C}Movement_Water_Small_Dive.wav', 0.55, 0.75)
 make('smash_1', f'Breaks/{C}Break_Metal_Tech_Box_01.wav', 0.0, 0.7, fade_out=0.25)

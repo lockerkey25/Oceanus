@@ -34,6 +34,14 @@ rig
 bin
 cog
 pod
+# what he is thinking, and what the sea would teach him
+see
+why
+our
+own
+owe
+end
+air
 
 # 4 letters
 foam
@@ -71,9 +79,7 @@ pipe
 wind
 rain
 bone
-eels
 seal
-fins
 rust
 wake
 lure
@@ -85,6 +91,16 @@ lost
 fuel
 junk
 leak
+# what he is thinking, and what the sea would teach him
+harm
+life
+care
+hope
+save
+free
+heal
+mend
+heat
 
 # 5 letters
 coral
@@ -114,8 +130,6 @@ shore
 swell
 spray
 float
-birds
-wings
 sonar
 surge
 brine
@@ -123,8 +137,15 @@ plume
 ghost
 waste
 straw
-rusty
-tides
 abyss
 canal
 flood
+# what he is thinking, and what the sea would teach him
+guilt
+shame
+greed
+mercy
+learn
+amend
+polyp
+spawn

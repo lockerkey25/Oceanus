@@ -50,6 +50,7 @@ public static class FloatingFood
             fresh.isTrigger = trigger;
         }
         if (go.GetComponent<FloatBob>() == null) go.AddComponent<FloatBob>();
+        if (go.GetComponent<SeaweedSway>() == null) SeaweedSway.Add(go, SeaweedSway.FloatingBend);   // sways at once (the seaweed keeper no longer has to find it)
     }
 }
 

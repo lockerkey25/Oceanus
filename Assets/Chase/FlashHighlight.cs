@@ -62,8 +62,15 @@ public class FlashHighlight : MonoBehaviour
         return f;
     }
 
+    // Objects being flashed right now (ItemOutlines asks every frame; a set is cheaper than TryGetComponent).
+    static readonly System.Collections.Generic.HashSet<GameObject> flashing = new System.Collections.Generic.HashSet<GameObject>();
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetFlashing() => flashing.Clear();
+    public static bool IsFlashing(GameObject go) => go != null && flashing.Contains(go);
+
     void Awake()
     {
+        flashing.Add(gameObject);
         // Every sprite on this object and its children, except the coloured outline copies
         // (ItemOutlines), which would otherwise blink and jump to the front with the item.
         var all = new System.Collections.Generic.List<SpriteRenderer>();
@@ -98,7 +105,7 @@ public class FlashHighlight : MonoBehaviour
         transform.localScale = new Vector3(Mathf.Sign(current.x) * Mathf.Abs(baseScale.x) * s, baseScale.y * s, baseScale.z);
     }
 
-    void OnDestroy() => Restore();
+    void OnDestroy() { flashing.Remove(gameObject); Restore(); }
 
     void Restore()
     {

@@ -6,7 +6,7 @@ using UnityEngine.U2D;
 // The big industrial fishing net of the Reef's ending, standing in the water like everything else. It
 // starts as a heavy sheet that covers the whole screen (floats along its top, a chain of weights along its
 // bottom), then is gathered up, rolled in from the sides and the foot, into a bag round the fish, and hauled
-// up by two ropes (to a ship's crane, if there is one: `hoistAt`). Drawn in code. NetFinale makes it, tells it
+// up by two ropes that run straight up out of sight. Drawn in code. NetFinale makes it, tells it
 // what the screen covers (Cover) and moves it with Shape(), once a frame.
 public class TrawlNet : MonoBehaviour
 {
@@ -34,8 +34,6 @@ public class TrawlNet : MonoBehaviour
     Vector2 coverCentre;
     Vector2 coverHalf = new Vector2(OpenHalf, OpenTall * 0.5f);
 
-    // Where the hauling ropes end (a ship's crane). Null: they run up out of sight.
-    [System.NonSerialized] public System.Func<Vector2> hoistAt;
 
     public static TrawlNet Create()
     {
@@ -208,8 +206,7 @@ public class TrawlNet : MonoBehaviour
         for (int side = 0; side < 2; side++)
         {
             Vector3 from = At(side == 0 ? 0 : Cols, Rows);
-            Vector3 to = hoistAt != null ? (Vector3)hoistAt()
-                                         : new Vector3(fish.x + (side == 0 ? -0.7f : 0.7f), Mathf.Max(ropesTo, from.y + 2f), 0f);
+            Vector3 to = new Vector3(from.x, Mathf.Max(ropesTo, from.y + 2f), 0f);      // straight up, out of sight
             Vector3[] path = paths[4 + side];
             for (int i = 0; i < path.Length; i++)
             {

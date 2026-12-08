@@ -334,7 +334,7 @@ public static class PrototypeSetup
             can.tilt = 15f;                                      // top leans left
             can.screenPosition = new Vector2(0.27f, 0.46f);      // left third, nudged left
             can.metalColor = new Color(0.60f, 0.62f, 0.64f);
-            can.rustCoverage = 0.35f; can.barnacles = 30; can.waterBlend = 0.18f;
+            can.rustCoverage = 0.78f; can.barnacles = 30; can.waterBlend = 0.18f;
             can.outlineColor = new Color(32f / 255f, 34f / 255f, 189f / 255f);
             can.paintColor = new Color(0.62f, 0.90f, 0.90f); can.paintSelectedColor = Color.white;
             can.dividerLines = true; can.dividerColor = new Color(0.62f, 0.90f, 0.90f, 0.75f);

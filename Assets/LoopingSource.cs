@@ -65,6 +65,9 @@ public class LoopingSource : MonoBehaviour
 
     public bool isPlaying => playing && !paused;
 
+    // Going round right now (or about to): a copy started in step with it at this moment would not stay in step.
+    public bool atSeam => playing && looped && (seam >= 0 || (loop.end - loop.fade - position) / speed < Ahead + 0.1);
+
     // Where the next Play starts, in seconds.
     public float time { get => (float)position; set => startAt = value; }
 

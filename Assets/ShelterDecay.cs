@@ -113,8 +113,20 @@ public class ShelterDecay : MonoBehaviour
         if (sr != null) { Color c = sr.color; c.a = baseColor.a; sr.color = c; }
         transform.localScale = baseScale;
         HideBar();
+        LeaveRubble();
         yield return BreakApart();
         Destroy(gameObject);
+    }
+
+    // The dead coral stays on the reef as a low white heap, behind the fish. It hides nobody.
+    void LeaveRubble()
+    {
+        if (sr == null || sr.sprite == null) return;
+        Sprite heap = CoralRubble.Picture("shelter", sr.sprite.bounds.size.x);
+        if (heap == null) return;
+        CoralRubble rubble = CoralRubble.Place(heap, transform.TransformPoint(sr.sprite.bounds.center), transform.lossyScale,
+                                               SortingLayer.NameToID("terrain"), 2);
+        rubble.transform.rotation = transform.rotation;
     }
 
     // Scale punch and a burst of crumbs when the coral turns sick.

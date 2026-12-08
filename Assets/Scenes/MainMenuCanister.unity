@@ -6172,11 +6172,11 @@ MonoBehaviour:
   selectedScale: 1.18
   handPainted: 0.6
   rusty: 1
-  rustCoverage: 0.35
+  rustCoverage: 0.78
   barnacles: 30
-  rustDark: {r: 0.478, g: 0.204, b: 0.094, a: 1}
-  rustMid: {r: 0.753, g: 0.314, b: 0.165, a: 1}
-  rustLight: {r: 0.878, g: 0.478, b: 0.235, a: 1}
+  rustDark: {r: 0.478, g: 0.141, b: 0.071, a: 1}
+  rustMid: {r: 0.741, g: 0.227, b: 0.106, a: 1}
+  rustLight: {r: 0.886, g: 0.369, b: 0.165, a: 1}
   algaeColor: {r: 0.353, g: 0.659, b: 0.227, a: 1}
   optionFontSize: 30
   titleFontSize: 110

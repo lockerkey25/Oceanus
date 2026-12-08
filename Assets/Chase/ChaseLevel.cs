@@ -269,11 +269,64 @@ public class ChaseLevel : MonoBehaviour
         GameObject go = new GameObject("Ground Tile");
         go.transform.SetParent(tileRoot, false);
         SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
-        sr.sprite = groundSprite;  // pivot is at the bottom center
+        sr.sprite = ShadedGround();  // pivot is at the bottom center
+        DepthFX.AddOccluder(sr);     // as in the Reef: the sun rays light the floor where they land
         if (spriteMaterial != null) sr.sharedMaterial = spriteMaterial;
         sr.sortingLayerName = groundSortingLayer;
         sr.sortingOrder = groundSortingOrder;
         return go.transform;
+    }
+
+    // The floor shaded like the Reef's (the second stage): a broad lit band of sand under the blue top line (the user:
+    // more ground, not mostly dark), then stepping down into deep blue. Made once from the ground art.
+    static readonly Color FloorLip = new Color(0.80f, 0.84f, 0.95f, 1f);     // the sand seen through the water
+    static readonly Color FloorDeep = new Color32(34, 60, 106, 255);
+    Sprite shadedGround;
+
+    Sprite ShadedGround()
+    {
+        if (shadedGround != null) return shadedGround;
+        Texture2D source = groundSprite.texture;
+        RenderTexture rt = RenderTexture.GetTemporary(source.width, source.height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+        RenderTexture was = RenderTexture.active;
+        Graphics.Blit(source, rt);
+        RenderTexture.active = rt;
+        Rect r = groundSprite.rect;
+        int w = (int)r.width, h = (int)r.height;
+        Texture2D t = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = source.filterMode, wrapMode = TextureWrapMode.Clamp };
+        // (a sprite's rect counts from the bottom; the part of a render texture read does too)
+        t.ReadPixels(new Rect(r.x, r.y, w, h), 0, 0);
+        RenderTexture.active = was;
+        RenderTexture.ReleaseTemporary(rt);
+        Color32[] px = t.GetPixels32();
+        for (int x = 0; x < w; x++)
+        {
+            int top = h - 1;
+            while (top >= 0 && px[top * w + x].a <= 127) top--;
+            int lip = 66 + (x / 18 * 7919 % 13) % 3 * 5;                     // the lip's lower edge is stepped, like the Reef's
+            for (int y = top; y >= 0; y--)
+            {
+                Color32 c = px[y * w + x];
+                if (c.a <= 127) continue;
+                int down = top - y;
+                float deep = down >= lip + 56 ? 0.9f : down >= lip + 30 ? 0.74f : down >= lip + 10 ? 0.52f : down >= lip - 8 ? 0.24f : 0f;
+                Color shaded = Color.Lerp((Color)c * FloorLip, FloorDeep, deep);
+                shaded.a = c.a / 255f;
+                px[y * w + x] = shaded;
+            }
+        }
+        t.SetPixels32(px);
+        t.Apply();
+        Vector2 pivot = new Vector2(groundSprite.pivot.x / r.width, groundSprite.pivot.y / r.height);
+        shadedGround = Sprite.Create(t, new Rect(0, 0, w, h), pivot, groundSprite.pixelsPerUnit, 0, SpriteMeshType.FullRect);
+        return shadedGround;
+    }
+
+    void OnDestroy()
+    {
+        if (shadedGround == null) return;
+        Destroy(shadedGround.texture);
+        Destroy(shadedGround);
     }
 
     // ------------------------------------------------------------------ patterns
@@ -593,8 +646,24 @@ public class ChaseLevel : MonoBehaviour
         return net;
     }
 
-    // Removes nets already built near x (the shelter coral spawns where a net may already be waiting).
-    // Leaves a net that is holding the fish.
+    // A net the player has already seen: any of it left of the view's right edge.
+    bool Seen(Transform net)
+    {
+        foreach (SpriteRenderer r in net.GetComponentsInChildren<SpriteRenderer>())
+            if (r.enabled && r.bounds.min.x < chaseCamera.Right) return true;
+        return false;
+    }
+
+    // Where the shelter coral can go: x, or farther on, so that it stands `room` past every net already in view.
+    public float PastSeenNets(float x, float room)
+    {
+        foreach (Transform t in spawned)
+            if (t != null && t.GetComponent<NetTrap>() != null && Seen(t)) x = Mathf.Max(x, t.position.x + room);
+        return x;
+    }
+
+    // Removes nets built near x but not yet on screen (the shelter coral spawns where a net may be waiting).
+    // One in view is never taken away (it vanished in front of the player), nor one that is holding the fish.
     public void ClearNetsNear(float x, float radius)
     {
         for (int i = spawned.Count - 1; i >= 0; i--)
@@ -603,7 +672,7 @@ public class ChaseLevel : MonoBehaviour
             if (t == null) continue;
             NetTrap net = t.GetComponent<NetTrap>();
             if (net == null || net.IsHolding) continue;
-            if (Mathf.Abs(t.position.x - x) > radius) continue;
+            if (Mathf.Abs(t.position.x - x) > radius || Seen(t)) continue;
             spawned.RemoveAt(i);
             Destroy(t.gameObject);
         }
@@ -753,6 +822,8 @@ public class ChaseLevel : MonoBehaviour
         if (spriteMaterial != null) sr.sharedMaterial = spriteMaterial;
         sr.sortingLayerName = groundSortingLayer;
         sr.sortingOrder = groundSortingOrder + 1;
+        sr.color = FloorLip;                       // the same water over it as the floor's top
+        DepthFX.AddOccluder(sr);
         // Solid, on the same "terrain" tag as the floor and rock: the fish slides round it.
         go.tag = "terrain";
         PolygonCollider2D col = go.AddComponent<PolygonCollider2D>();

@@ -133,6 +133,9 @@ public static class GoodEnding
         float stuck = 0f;
         bool clicked = false, wasOver = false;
         float lift = 0f, swing = 0f;
+        // Seen right through before: SKIP >> goes to the fade at any time (a film cannot be fast-forwarded like the rest).
+        bool skipPressed = false;
+        SkipButton skip = Cutscenes.Seen("ending.good") ? SkipButton.Create(owner, () => skipPressed = true, 1f, 570) : null;
         while (!done && !failed && !clicked && stuck < 5f)
         {
             float time = (float)film.time;
@@ -156,13 +159,14 @@ public static class GoodEnding
             next.rectTransform.anchoredPosition = arrowRest + new Vector2(Mathf.Sin(swing) * Mathf.Lerp(7f, 12f, lift), 0f);
             next.rectTransform.localScale = Vector3.one * Mathf.Lerp(1f, 1.45f, lift);
             next.color = Color.Lerp(ArrowColor, ArrowOver, lift);
-            clicked = time >= Centred && mouse != null && mouse.leftButton.wasPressedThisFrame;
+            clicked = skipPressed || (time >= Centred && mouse != null && mouse.leftButton.wasPressedThisFrame);
             // never wait for ever on a film that has stopped moving
             stuck = film.time == last ? stuck + Mathf.Min(Time.unscaledDeltaTime, 0.1f) : 0f;
             last = film.time;
             yield return null;
         }
 
+        if (skip != null) skip.Remove();
         // to black: after a click the film runs on under it and its music goes down with it; at the end it is the
         // last picture that fades (the film has faded its own music)
         for (float t = 0f; t < FadeSeconds; t += Time.unscaledDeltaTime)
@@ -183,6 +187,7 @@ public static class GoodEnding
         Object.Destroy(canvas.gameObject);
         target.Release();
         Object.Destroy(target);
+        Cutscenes.Mark("ending.good");                    // watched to its end (or to the click that closes it): SKIP is offered next time
         shown(true);
     }
 }

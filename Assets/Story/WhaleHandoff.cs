@@ -5,6 +5,7 @@ using UnityEngine;
 public static class WhaleHandoff
 {
     public static bool Active;
+    public static bool Skipped;                // SKIP >> was clicked on the way here: straight to the talk
     public const float PoseOffX = -1.0f;       // and a little to the left, so its nose clears the spirit's place on the right
     public const float PoseOffY = -1.3f;       // the whale sits low in the talk: room above its back for the spirit, the box below
 
@@ -18,7 +19,7 @@ public static class WhaleHandoff
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() { Active = false; }
+    static void ResetStatics() { Active = false; Skipped = false; }
 
     // The water of the dialogue scene, top and bottom: the old scene's gradient in the dark of the turtle's dive.
     public static readonly Color Top = new Color(0.27f, 0.47f, 0.77f, 1f);       // the colour the turtle's dive starts in (OceanusDescent.surfaceWater),

@@ -234,6 +234,7 @@ public class MainMenu : MonoBehaviour
                 // A first-time player goes straight in. (With Continue Option off, the old behaviour: once
                 // stage 1 is completed, START GAME opens the stage select.)
                 if (!continueOption && stageMenu != null && Progress.IsCompleted(SceneFlow.Chase)) OpenPanel(() => stageMenu.Open());
+                else if (!PlayerName.Asked) AskName();
                 else StartCoroutine(FadeAndGo(SceneFlow.StartGame));
                 break;
             case ContinueLabel: StartCoroutine(FadeAndGo(SceneFlow.ContinueStory)); break;
@@ -242,6 +243,18 @@ public class MainMenu : MonoBehaviour
             case CatalogLabel: OpenPanel(() => catalogMenu.Open()); break;
             case OptionsLabel: OpenOptions(); break;
         }
+    }
+
+    // Before the very first story: what are you called? Done (with or without a name) starts it; backing out
+    // returns to the menu, and the question comes again next time. OPTIONS > NAME changes it later.
+    void AskName()
+    {
+        if (selector != null) selector.interactable = false;
+        NameEntry.Show("ENTER YOUR CHARACTER'S NAME", done =>
+        {
+            if (done) StartCoroutine(FadeAndGo(SceneFlow.StartGame));
+            else OnPanelClosed();
+        });
     }
 
     // The button's label text, upper-case. Falls back to the original two-button order

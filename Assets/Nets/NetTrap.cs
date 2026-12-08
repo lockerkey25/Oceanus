@@ -205,7 +205,7 @@ public class NetTrap : MonoBehaviour
         {
             sr.sharedMaterial = artRenderer.sharedMaterial;
             sr.sortingLayerID = artRenderer.sortingLayerID;
-            sr.sortingOrder = artRenderer.sortingOrder + 2;   // in front of the net and its floats: seen plainly (behind the mesh it was lost in the cords)
+            sr.sortingOrder = artRenderer.sortingOrder - 1;   // behind the mesh: it is in the net, seen through the cords (the "!" stays on top)
         }
         float worldScale = height / Mathf.Max(0.01f, sprite.bounds.size.y);
         float s = worldScale / Mathf.Max(0.01f, transform.lossyScale.y);

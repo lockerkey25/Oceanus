@@ -1,35 +1,38 @@
 # THE WHALE (after the bird dies). Edit this file to change the dialogue; no code needed.
 #
-#   MC: text            a line (MC shows as YOU). Long lines are split into several boxes.
+#   MC: text            a line (MC shows as the player's name, or YOU if they gave none). Long lines are split into boxes.
+#   {name}              anywhere in a line or choice: the player's name ("friend" if they gave none)
 #   Narrator: text      a line with no name plate
+#   <red>..</red>  <green>..</green>  <b>..</b>  <i>..</i>  <big>..</big>     marked words in lines (leave choices plain: a colour gives the answer away)
 #   * choice            a choice. Consecutive * lines are shown together.
-#   * choice ++         picking it adds karma
-#   * choice -> label   picking it jumps to "= label"
+#   * choice ++         a green answer that also adds karma
+#   * choice +          a green answer, no karma
+#   * choice --         a red answer
+#   * choice -> label   picking it jumps to "= label" (goes after ++ + --)
 #   = label             a place to jump to
 #   -> label            jump
 #   @name Whale = Tubby     the name on the plate from now on
 #   @shake 1.2              shake the screen (seconds)
 #   @sound whale_high       play Resources/SFX/<name> (whale_ calls never sound on top of each other)
 #   @music whale            music: whale, ending (good or bad, by karma so far), good, bad, ambience
+#   @wait 1.5               put the box away for a moment
+#   @blur 1                 sight swims out of focus (@blur 0 brings it back)
+#   @ifgreen label          jump if there have been more green answers than red
+#   @drop                   Tubby lets you down into the water; lines after it are said down there
+#   @achievement mcturtle   pop the catalog achievement toast for that page (once)
 #   @ending                 decide the ending from karma and finish
 #   # comment
-#
-# Lines in [placeholder: ...] still need to be written.
 
 @name Whale = ???
 
-MC: What... Why haven't I reincarnated yet?... Spirit? Hello?
-@shake 1.0
-@sound whale_rumble
-Narrator: *The ground shakes.*
-MC: WOAH. Why is the ground shaking?
+MC: <i>*cough cough*</i> wha- what happened. Hello...? Spirit?
 @sound whale_high
 @shake 1.4
-Whale: *whale noises* *the ground shakes*
-MC: WOAHHH
+@wait 1.8
+MC: WOAHHH... did I reincarnate as a whale?
 @music whale
-Whale: Oh sorry, I'll try to be more careful.
-MC: Who are you?
+Whale: Nooooo I'm me, you're you!
+MC: WHO ARE YOU?!??!!
 @name Whale = Tubby
 Whale: I'm Tubby, nice to meet you!
 
@@ -39,23 +42,27 @@ Whale: I'm Tubby, nice to meet you!
 
 Whale: I'm your ride, I'm taking you to Oceanus.
 MC: Who?
-Whale: The ocean's goddess and guardian. You wronged her.
+Whale: The ocean's goddess and guardian. You <red><i>wronged</i></red> her.
 MC: What did I do?
-Whale: A lot of things. You destroyed our homes with your waste. You exploited marine life with your excessive fishing. You spilled poison into our waters. Many died because of you.
+Whale: A lot of things. You <i>destroyed</i> our homes with your waste. You <i>exploited</i> marine life with your excessive fishing.
+Whale: You spilled <i>poison</i> into our waters. Many <red><b><i>died</i></b></red> because of you.
 
-* That wasn't me! -> blame
+* That wasn't me! -- -> blame
 * I'm sorry. ++ -> sorry
-* Woah hold on... the only thing I did was kick a canister as a kid. -> blame
+* Woah hold on... the only thing I did was kick a canister as a kid. -- -> blame
 
 = blame
 MC: Those were caused by the big corporations.
-Whale: ... You weren't the only one responsible for this of course. But it's a funny thing, humans love assigning blame on someone so they can bear full responsibility.
-Whale: They think that is productive. They think that is helpful. But as more fingers are pointed and less habits are changed, the issue just keeps growing and growing.
-Whale: Eventually, everyone will get punished for each other's wrongdoing. So I ask you... who is to blame then?
+Whale: ... You weren't the only one responsible for this of course.
+Whale: But it's a funny thing, humans love assigning <red><b>blame</b></red> on someone so they can bear <i>full responsibility</i>.
+Whale: They think that is <i>productive</i>. They think that is <i>helpful</i>.
+Whale: But as more fingers are pointed and less habits are <b>changed</b>, the issue just keeps growing and growing.
+Whale: Eventually, everyone will get punished for each other's wrongdoing.
+Whale: So I ask you... <big><red><b>who is to blame then?</b></red></big>
 
-* ... -> silent
-* Myself -> rhetorical
-* The big corporations -> rhetorical
+* ... + -> silent
+* Myself -- -> rhetorical
+* The big corporations -- -> rhetorical
 
 = rhetorical
 Whale: That was a rhetorical question...
@@ -63,18 +70,21 @@ MC: Oh sorry.
 -> scar
 
 = silent
-Whale: [placeholder: Tubby's reply to "..."]
+@sound whale_low
+@wait 1.6
+Whale: It seems like you understand.
 -> scar
 
 = sorry
-Whale: [placeholder: Tubby's reply to "I'm sorry."]
--> scar
+Whale: ... Thank you.
+Whale: You weren't the only one responsible for this of course. There are many humans.
+Whale: I'm just <green><b>glad</b></green> I met one that understands the difference between assigning blame and taking action. :)
 
 = scar
 @sound whale_low
 Narrator: *You notice the scar on the whale's back.*
 
-* Ignore it -> ignore
+* Ignore it -- -> ignore
 * Ask about it ++ -> ask
 
 = ask
@@ -82,41 +92,68 @@ MC: Your scar... may I ask what happened?
 Whale: Oh that. Do you really want to know?
 
 * Yes ++ -> story
-* Actually nevermind... -> nevermind
+* Actually nevermind... -- -> hate
 
 = ignore
-Whale: You're a silent one, it's okay you don't have to be coy with me. You're thinking about my scar aren't you. I can tell you what happened.
+Whale: You're a silent one, it's okay you don't have to be coy with me.
+Whale: You're thinking about my scar aren't you. I can tell you what happened.
 
 * Go on ++ -> story
-* No I'm not, please shut up. -> shutup
-
-= nevermind
-Whale: [placeholder: Tubby's reply to "Actually nevermind..."]
--> hate
+* No I'm not please <b>shut up</b>. -- -> shutup
 
 = shutup
-Whale: [placeholder: Tubby's reply to "please shut up"]
+Whale: <i>Oh.</i> Alright <i>....</i>
 -> hate
 
 = story
-Whale: It was from a weapon the humans used to strike me when I was a calf. I was with my mother, you see, in the middle of our migration.
-Whale: I was never one to be scared of predators as I knew my mother would shield me. Heh... It was hard to get past all 100 tons of her! But somehow they did.
+Whale: It was from a weapon the humans used to <red><i>strike</i></red> me when I was a calf.
+Whale: I was with my mother, you see, in the middle of our migration.
+Whale: I was never one to be scared of predators as I knew my mother would shield me.
+Whale: Heh... It was hard to get past all 100 tons of her! <red><b>But somehow they did.</b></red>
 @sound whale_high
-Whale: Right before the net closed in around us she sang to me.
+Whale: Right before the net closed in around us <i>she sang to me</i>.
 @sound whale_dive
 @shake 0.8
-Whale: DIVE.
-Whale: So I dove, as fast as I could, my lungs were burning, my vision was blurring, I felt my whole body crumble under the ocean's pressure, struggling to adapt.
-Whale: And then I reached her... Oceanus.
-@music ending
-MC: So she wants to get revenge?
-Whale: [placeholder: something nice - I'm helping you get through this so you can redeem yourself]
+Whale: <b><i>DIVE.</i></b>
+@blur 1
+Whale: So I dove, as fast as I could, my lungs were burning, my vision was blurring,
+Whale: I felt my whole body <i>crumble</i> under the ocean's pressure, struggling to adapt.
+@blur 0
+Whale: And then I reached her... <b><i>Oceanus.</i></b>
 
 = hate
 @music ending
-MC: Don't you hate us?
-Whale: [placeholder: no... Tubby explains why]
-Whale: We're here. Do you know what to do now?
-MC: I know what I have to do...
+MC: Do you hate us?
+Whale: No, I wouldn't say I hate you. What I do have, it more closely resembles <green><b><i>hope</i></b></green>.
+
+* Hope? ++ -> hope
+* That's stupid lol -- -> stupid
+
+= hope
+Whale: Yes, hope. Although I've seen the devastation of human greed first hand,
+Whale: I've also seen how their <big><green><b>kindness can make a difference</b></green></big>.
+Whale: Some of my friends were rescued by them. The humans <green>helped</green> clean up the ocean.
+Whale: <green>Freed</green> the tangled fishies. <green>Nursed</green> the drowning birds.
+Whale: I hope all humans can be like them. I hope that some day, me and you can live together in peace.
+-> farewell
+
+= stupid
+Whale: Uh, wow.
+
+= farewell
 @sound whale_low
+@wait 2.2
+@ifgreen kind
+Whale: We're here. Good luck.
+@drop
+-> done
+
+= kind
+Whale: We're here. I would say good luck, but something tells me you already succeeded.
+@drop
+MC: ...I know what I have to do.
+
+= done
+@achievement mcturtle
+@wait 2.5
 @ending

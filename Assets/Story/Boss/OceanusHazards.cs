@@ -35,6 +35,7 @@ public class OceanusHazards : MonoBehaviour
     TurtleController turtle;
     public bool Running { get; private set; }
     public float Progress { get; set; }          // share of knots freed: how angry she is
+    public float Overtime { get; set; }          // Endless, past full anger: attacks come that much oftener
 
     class Bubble { public Transform t; public SpriteRenderer r; public Vector2 velocity; public float age; }
     class Animal { public Transform t; public SpriteRenderer r; public Sprite[] frames; public Vector2 velocity; public float damage, radius, wave, age; }
@@ -123,17 +124,17 @@ public class OceanusHazards : MonoBehaviour
         {
             if (t >= nextBubble)
             {
-                nextBubble = t + Random.Range(bubbleEvery.x, bubbleEvery.y) * Mathf.Lerp(1f, 0.7f, Progress) * BossAssist.Ease(BossAssist.spacing);
+                nextBubble = t + Random.Range(bubbleEvery.x, bubbleEvery.y) * Mathf.Lerp(1f, 0.7f, Progress) * BossAssist.Ease(BossAssist.spacing) / (1f + Overtime);
                 SpawnBubble();
             }
             if (t >= nextFish)
             {
-                nextFish = t + Mathf.Lerp(fishEvery.x, fishEvery.y, Progress) * Random.Range(0.8f, 1.25f) * BossAssist.Ease(BossAssist.spacing);
+                nextFish = t + Mathf.Lerp(fishEvery.x, fishEvery.y, Progress) * Random.Range(0.8f, 1.25f) * BossAssist.Ease(BossAssist.spacing) / (1f + Overtime);
                 SpawnFish();
             }
             if (Progress >= sharkFrom && t >= nextShark)
             {
-                nextShark = t + sharkEvery * Random.Range(0.85f, 1.2f) * BossAssist.Ease(BossAssist.spacing);
+                nextShark = t + sharkEvery * Random.Range(0.85f, 1.2f) * BossAssist.Ease(BossAssist.spacing) / (1f + Overtime);
                 StartCoroutine(SharkCharge());
             }
         }
@@ -236,7 +237,7 @@ public class OceanusHazards : MonoBehaviour
         aim.y = Mathf.Clamp(aim.y, -Mathf.Abs(aim.x) * 0.5f, Mathf.Abs(aim.x) * 0.5f);   // mostly sideways
         // a random predator each time, not always the lionfish (the tuna is the bigger, plainer swimmer)
         bool tunaNow = tuna.Length > 0 && Random.value < 0.4f;
-        Add(tunaNow ? "Tuna" : "Lionfish", tunaNow ? tuna : lionfish, at, aim.normalized * fishSpeed * (tunaNow ? 1.15f : 1f) * Mathf.Lerp(1f, 1.3f, Progress) * BossAssist.Ease(BossAssist.pace), fishDamage, tunaNow ? 0.55f : 0.45f, tunaNow ? 0.35f : 0.7f);
+        Add(tunaNow ? "Tuna" : "Lionfish", tunaNow ? tuna : lionfish, at, aim.normalized * fishSpeed * (tunaNow ? 1.15f : 1f) * Mathf.Lerp(1f, 1.3f, Progress) * (1f + 0.25f * Overtime) * BossAssist.Ease(BossAssist.pace), fishDamage, tunaNow ? 0.55f : 0.45f, tunaNow ? 0.35f : 0.7f);
         AudioManager.Sfx("predator_alert", 0.35f, 0.05f, 1f);
     }
 

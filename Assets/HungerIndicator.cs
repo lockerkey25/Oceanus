@@ -65,6 +65,7 @@ public class HungerIndicator : MonoBehaviour
     public RectTransform Panel => root;
     private static bool taught => Tutorials.Seen("hunger");     // once, ever
     private GameObject cardRoot;
+    private RectTransform mark;           // the gold frame round the bar while the card is up
     private float cardOpenedAt, savedScale = 1f;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -270,7 +271,6 @@ public class HungerIndicator : MonoBehaviour
     void OpenCard()
     {
         Tutorials.Mark("hunger");
-        Catalog.Discover("hunger");                              // its Catalog page (toast waits for this card)
         savedScale = Time.timeScale;
         Time.timeScale = 0f;
         cardOpenedAt = Time.unscaledTime;
@@ -282,18 +282,21 @@ public class HungerIndicator : MonoBehaviour
         go.transform.SetParent(transform, false);
         cardRoot = go;
         Canvas dimCanvas = UIKit.NewCanvas("Dim", 104, go.transform);
-        UIKit.Stretch(UIKit.Image("Dim", dimCanvas.transform, new Color(0f, 0.03f, 0.08f, 0.55f)).rectTransform);
+        // Darker than the other cards' dim, so the lit bar stands out, with a gold frame beating round it.
+        UIKit.Stretch(UIKit.Image("Dim", dimCanvas.transform, new Color(0.01f, 0.04f, 0.1f, 0.62f)).rectTransform);
+        mark = CardStyle.Highlight(root, new Vector2(-(boneRect.sizeDelta.x + 18f), -13f), new Vector2(14f, 15f));
         Canvas cardCanvas = UIKit.NewCanvas("Card", 110, go.transform);
         cardCanvas.pixelPerfect = false;
 
         Vector2 bar = root.anchoredPosition;                    // top-left of the bar, canvas coordinates
         Vector2 size = new Vector2(800f, 230f);
         Vector2 centre = new Vector2(bar.x + size.x * 0.5f - 20f, bar.y - 60f - size.y * 0.5f);
-        Image border;
-        Image face = UIKit.Box("Panel", cardCanvas.transform, size, centre, UIKit.Navy, 6f, out border);
-        Text title = UIKit.Text("Title", face.rectTransform, cardTitle, 34, UIKit.LightBlue);
+        Image face = CardStyle.Panel(cardCanvas.transform, size, centre);
+        string heading = cardTitle, words = cardBody;
+        TutorialBook.Words("hunger", ref heading, ref words);
+        Text title = UIKit.Text("Title", face.rectTransform, heading, CardStyle.TitleSize, CardStyle.TitleColor);
         UIKit.Center(title.rectTransform, new Vector2(size.x - 60f, 44f), new Vector2(0f, 68f));
-        Text body = UIKit.Text("Body", face.rectTransform, cardBody.Replace("\\n", "\n"), 20, Color.white, TextAnchor.MiddleCenter, true);
+        Text body = UIKit.Text("Body", face.rectTransform, words.Replace("\\n", "\n"), CardStyle.BodySize, CardStyle.BodyColor, TextAnchor.MiddleCenter, true);
         body.lineSpacing = 1.3f;
         UIKit.Center(body.rectTransform, new Vector2(size.x - 80f, 100f), new Vector2(0f, -22f));
         ContinueIndicator.AddTo(face.rectTransform, UIKit.PixelFont());
@@ -311,9 +314,31 @@ public class HungerIndicator : MonoBehaviour
     {
         if (cardRoot != null) Destroy(cardRoot);
         cardRoot = null;
+        if (mark != null) Destroy(mark.gameObject);
         Time.timeScale = savedScale > 0f ? savedScale : 1f;
         CatalogUI.CardClosed();
         AudioManager.Sfx("ui_select", 0.7f, 0.03f);
+    }
+
+    // The bar as drawn on its card in OPTIONS > TUTORIALS: the leaf and its bubbles, nearly full, in the gold frame.
+    public static void Picture(Transform parent, Vector2 centre)
+    {
+        const int n = 12, lit = 9;
+        const float width = 320f, height = 17f;
+        RectTransform bar = UIKit.Rect("Hunger Picture", parent);
+        UIKit.Center(bar, new Vector2(width, height), centre + new Vector2(28f, 0f));
+        for (int i = 0; i < n; i++)
+        {
+            Image b = UIKit.Image("Bubble", bar, new Color(0.62f, 0.96f, 0.72f, i < lit ? 1f : 0.18f));
+            b.sprite = BubbleSprite();
+            b.preserveAspect = true;
+            UIKit.Center(b.rectTransform, new Vector2(width / n + 2f, height + 6f), new Vector2((i + 0.5f) * width / n - width * 0.5f, 0f));
+        }
+        Image leafArt = UIKit.Image("Leaf", bar, Color.white);
+        leafArt.sprite = LeafSprite();
+        leafArt.preserveAspect = true;
+        UIKit.Center(leafArt.rectTransform, new Vector2(46f, 24f), new Vector2(-width * 0.5f - 29f, 0f));
+        CardStyle.Highlight(bar, new Vector2(-64f, -13f), new Vector2(14f, 15f));
     }
 
     // Pixel art for the bubble style: a round bubble (white, so it takes the bar's colour) and a leaf.

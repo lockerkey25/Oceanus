@@ -300,11 +300,62 @@ public class AudioManager : MonoBehaviour
     private float duckTarget = 1f;
     private int duckFrame = -1;
     public void DuckMusic(float to) { duckTarget = to; duckFrame = Time.frameCount; }
+    private float ducked = 1f;
     void Update()
     {
         if (musicSource == null) return;
         if (Time.frameCount - duckFrame > 2) duckTarget = 1f;
-        musicSource.duck = Mathf.MoveTowards(musicSource.duck, duckTarget, Time.unscaledDeltaTime * 1.2f);
+        ducked = Mathf.MoveTowards(ducked, duckTarget, Time.unscaledDeltaTime * 1.2f);
+        float spoiled = UpdateOilMusic();
+        musicSource.duck = ducked * (1f - spoiled);
+    }
+
+    // The bird stage's end: the music goes bad as the oil takes the sea. A distorted copy of the track playing
+    // (Resources/Music/<name>_oiled) is blended over it, in step with it, and both start to waver and sag in pitch.
+    // Ask every frame with 0..1; it clears by itself when the asking stops or the track changes. A track with no
+    // such copy is left alone. (A made copy, because web builds can't filter sound.)
+    private LoopingSource oiledSource;
+    private AudioClip oiledOf, oiledClip;
+    private float oilWant, oilNow;
+    private int oilFrame = -1;
+    private bool oilBent;                 // the pitch was moved here, so it is put back here
+    private bool oiledLooked;             // the copy has been looked for (once per track)
+    public void OilMusic(float amount) { oilWant = Mathf.Clamp01(amount); oilFrame = Time.frameCount; }
+
+    // Returns how much of the clean track to take away.
+    float UpdateOilMusic()
+    {
+        if (Time.frameCount - oilFrame > 2) oilWant = 0f;
+        if (musicSource.clip != oiledOf) { StopOilMusic(); oiledOf = musicSource.clip; oiledClip = null; oiledLooked = false; }
+        if (oiledOf == null || !musicSource.isPlaying || (oilWant <= 0f && oilNow <= 0f)) { StopOilMusic(); return 0f; }
+        if (!oiledLooked) { oiledClip = Track(oiledOf.name + "_oiled"); oiledLooked = true; }
+        if (oiledClip == null) return 0f;
+        if ((oiledSource == null || !oiledSource.isPlaying) && musicSource.atSeam) return 0f;   // start it a moment later
+
+        oilNow = Mathf.MoveTowards(oilNow, oilWant, Time.unscaledDeltaTime * 0.5f);
+        if (oiledSource == null) oiledSource = LoopingSource.Create("Music Oiled", transform, musicGroup);
+        if (!oiledSource.isPlaying)
+        {
+            oiledSource.clip = oiledClip;
+            oiledSource.time = musicSource.time + 0.05f;      // Play starts 0.05 s from now: the clean one will be there
+            oiledSource.volume = 0f;
+            oiledSource.Play();
+        }
+        float waver = (Mathf.PerlinNoise(Time.unscaledTime * 2.5f, 0.3f) - 0.5f) * 2f;
+        float pitch = 1f - 0.04f * oilNow + 0.035f * oilNow * oilNow * waver;
+        musicSource.pitch = pitch;
+        oiledSource.pitch = pitch;
+        oilBent = true;
+        float mix = 0.9f * Mathf.SmoothStep(0f, 1f, oilNow);   // a thread of the clean tune stays under it
+        oiledSource.volume = musicSource.volume * ducked * mix;
+        return mix;
+    }
+
+    void StopOilMusic()
+    {
+        oilNow = 0f;
+        if (oiledSource != null) oiledSource.Stop();
+        if (oilBent) { oilBent = false; musicSource.pitch = 1f; }
     }
 
     // The theme used for the title card (same track as the main menu for now).
@@ -372,14 +423,16 @@ public class AudioManager : MonoBehaviour
     // The player fish's dash (Reef and shark chase): SFX/fish_dash.wav, an underwater whoosh with bubbles
     // (made by Tools/make_fish_dash.py). Played at full volume so the feedback is clear. Falls back to PlayDash.
     static int lastDashPick;
+    static readonly string[] DashSounds = { "fish_dash_2", "fish_dash_3", "fish_dash_4" };
     public static void PlayFishDash()
     {
         if (Instance == null) return;
-        // Three underwater whooshes from the ocean pack (Tools/import_ocean_sfx.py), never the same one twice in a row.
-        int pick = Random.Range(1, 4);
-        if (pick == lastDashPick) pick = pick % 3 + 1;
+        // Underwater whooshes, never the same one twice in a row: 2 and 3 from the ocean pack
+        // (Tools/import_ocean_sfx.py), 4 the user's own (a swift water whoosh, trimmed and made louder).
+        int pick = Random.Range(0, DashSounds.Length);
+        if (pick == lastDashPick) pick = (pick + 1) % DashSounds.Length;
         lastDashPick = pick;
-        if (Sfx("fish_dash_" + pick, 1f, 0.05f, 0.04f)) return;
+        if (Sfx(DashSounds[pick], 1f, 0.05f, 0.04f)) return;
         if (!Sfx("fish_dash", 1f, 0.07f, 0.04f)) PlayDash();
     }
 

@@ -42,8 +42,6 @@ public class ChaseTutorialUI : MonoBehaviour
     public GameObject swimKeys;
     public GameObject dashKeys;
     public KeyIcon[] keys;
-    [Tooltip("How see-through the prompt card is (1 = solid). The text and keys stay solid.")]
-    [Range(0f, 1f)] public float cardOpacity = 0.55f;
     [Tooltip("How dark the screen gets behind the prompt.")]
     [Range(0f, 1f)] public float dimOpacity = 0.25f;
     [Header("Keycaps (flat, so they read as keyboard keys, not buttons)")]
@@ -98,7 +96,7 @@ public class ChaseTutorialUI : MonoBehaviour
     private float punchTime = -10f, punchDuration = 1f;
     private float hintTime = -10f, hintDuration;
     private float distanceAlpha, distanceTarget;
-    private Image card, cardBorder;
+    private Image cardBorder;
 
     private RectTransform hudBar;
     private CanvasGroup hudGroup;
@@ -123,6 +121,7 @@ public class ChaseTutorialUI : MonoBehaviour
         }
         StyleKeycaps();
         BuildCardPicture();
+        DressCard();
         if (prompt != null) ContinueIndicator.AddTo(prompt.transform as RectTransform, promptBody != null ? promptBody.font : null);
         SetAlpha(vignette, 0f);
         SetAlpha(edgeWarning, 0f);
@@ -224,6 +223,9 @@ public class ChaseTutorialUI : MonoBehaviour
         if (cont != null) cont.gameObject.SetActive(kind != Prompt.Swim && kind != Prompt.Dash);
         if (learnMore != null) learnMore.gameObject.SetActive(entry != null);
         float extra = hasPicture ? pictureExtraWidth : 0f;
+        // The lesson cards' words are in Resources/Tutorials/cards.json (the fields above are only a fallback).
+        TutorialBook.Words(kind == Prompt.Swim ? "swim" : kind == Prompt.Dash ? "dash" : kind == Prompt.Shelter ? "shelter" : "",
+                           ref title, ref body);
         if (promptTitle != null) promptTitle.text = title;
         if (promptBody != null) promptBody.text = body.Replace("\\n", "\n");
 
@@ -403,13 +405,12 @@ public class ChaseTutorialUI : MonoBehaviour
             prompt.alpha = promptAlpha;
             float pop = promptTarget > 0f ? 1f + 0.08f * Mathf.Exp(-12f * (now - promptShownAt)) : 1f;
             prompt.transform.localScale = Vector3.one * Mathf.Lerp(0.9f, 1f, promptAlpha) * pop;
-            ApplyCardOpacity();
         }
         if (dim != null) SetAlpha(dim, promptAlpha * promptDim);
         if (keys != null && Keyboard.current != null)
             foreach (KeyIcon k in keys)
                 if (k != null && k.fill != null)
-                    k.fill.color = Keyboard.current[k.key].isPressed ? keyFacePressed : keyFace;
+                    k.fill.color = Keyboard.current[k.key].isPressed ? CardStyle.KeyFaceDown : keyFace;
 
         if (punch != null && punch.enabled)
         {
@@ -442,14 +443,19 @@ public class ChaseTutorialUI : MonoBehaviour
         }
     }
 
-    // The card background and its border ("Card" and "Border" under the prompt) get
-    // Card Opacity; everything else on the card stays fully visible.
-    void ApplyCardOpacity()
+    // The scene's own card ("Border" with "Card" on it) given the look every card has (CardStyle).
+    void DressCard()
     {
-        if (card == null) { Transform t = prompt.transform.Find("Card"); if (t != null) card = t.GetComponent<Image>(); }
-        if (cardBorder == null) { Transform t = prompt.transform.Find("Border"); if (t != null) cardBorder = t.GetComponent<Image>(); }
-        SetAlpha(card, cardOpacity);
-        SetAlpha(cardBorder, cardOpacity);
+        if (prompt == null) return;
+        Transform inner = prompt.transform.Find("Card"), outer = prompt.transform.Find("Border");
+        if (inner != null) inner.gameObject.SetActive(false);
+        if (outer != null && (cardBorder = outer.GetComponent<Image>()) != null)
+        {
+            CardStyle.Dress(cardBorder);
+            CardStyle.Bubbles(cardBorder.rectTransform);
+        }
+        if (promptTitle != null) { promptTitle.fontSize = CardStyle.TitleSize; promptTitle.color = CardStyle.TitleColor; }
+        if (promptBody != null) { promptBody.fontSize = CardStyle.BodySize; promptBody.color = CardStyle.BodyColor; }
     }
 
     void ApplyLetterbox()

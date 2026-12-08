@@ -14,6 +14,8 @@
 menu_theme          47.50    201.10    0.20   gain=1
 chase_theme         11.00    102.110181 0.25  gain=0.38
 bird_theme          18.00    123.36585  1.00  gain=1
+# The same track gone bad, blended over it as the sea fills with oil (AudioManager.OilMusic): keep its loop the same.
+bird_theme_oiled    18.00    123.36585  1.00  gain=1
 
 # Whale and dive (placeholders). Loop points found where the track repeats itself.
 whale_theme          2.00     62.928231 0.25  gain=0.93

@@ -29,7 +29,6 @@ ART = [
     ('Assets/Resources/Whale/whale.png', 30, {}),
     # (The GAME OVER title stays black: asked for.)
     ('Assets/Resources/Bird/bird_*.png', 40, {'inset': 2}),       # its black line sits inside a white rim
-    ('Assets/Resources/Oceanus/phase2/oil_barrel.png', 24, {}),
 ]
 
 def grow(mask, r):

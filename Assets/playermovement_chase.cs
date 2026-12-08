@@ -135,6 +135,8 @@ public class PlayerMovement_chase : MonoBehaviour, IDashCooldown, INetCatchable
 
     // Always face right, even while backing up (fleeing a chaser from the left).
     [System.NonSerialized] public bool lockFacingRight;
+    // Scripted: while facing is locked, look back to the left instead (the shark is heard behind).
+    [System.NonSerialized] public bool lookBack;
 
     public bool IsDead => isDead;
     public float Radius => TerrainBlocker.RadiusOf(this);
@@ -162,6 +164,16 @@ public class PlayerMovement_chase : MonoBehaviour, IDashCooldown, INetCatchable
     // Fired when the fish eats something: where it was, and true for food / false for trash.
     public event System.Action<Vector2, bool> Ate;
 
+    // Puts the fish somewhere, at rest (the end of a scripted move).
+    public void Place(Vector2 spot)
+    {
+        basePosition = new Vector3(spot.x, spot.y, transform.position.z);
+        velocity = Vector3.zero;
+        dashTimer = 0f;
+        wasAirborne = false;
+        transform.position = basePosition;
+    }
+
     // Starts a dash in the given direction, as if Space was pressed.
     public void ForceDash(Vector2 direction)
     {
@@ -184,6 +196,8 @@ public class PlayerMovement_chase : MonoBehaviour, IDashCooldown, INetCatchable
         health = GetComponent<FishHealth>();  // null is fine; eating just won't affect HP
         if (animator == null) animator = GetComponent<Animator>();
         if (chaseCamera == null) chaseCamera = FindAnyObjectByType<ChaseCamera>();
+        // His full size, read here: the opening (SoulDrop) can be shrinking him before his Start runs.
+        size = Mathf.Abs(transform.localScale.y);
     }
 
     void OnEnable()
@@ -199,7 +213,6 @@ public class PlayerMovement_chase : MonoBehaviour, IDashCooldown, INetCatchable
     void Start()
     {
         basePosition = transform.position;
-        size = Mathf.Abs(transform.localScale.y);
         ApplyScale();
     }
 
@@ -230,7 +243,7 @@ public class PlayerMovement_chase : MonoBehaviour, IDashCooldown, INetCatchable
         move = move.normalized; // keeps diagonals from being faster
 
         // Face the direction of horizontal input
-        if (lockFacingRight) facing = 1;
+        if (lockFacingRight) facing = lookBack ? -1 : 1;
         else if (move.x > 0) facing = 1;
         else if (move.x < 0) facing = -1;
         ApplyScale();
@@ -461,6 +474,7 @@ public class PlayerMovement_chase : MonoBehaviour, IDashCooldown, INetCatchable
             Ate?.Invoke(other.transform.position, true);
             AudioManager.SfxRandom(0.9f, "eat_food_1", "eat_food_2");
             float foodValue = FoodValue.Of(other.gameObject);   // floating clumps: 2 strands heal less than 3
+            EatBite.Play(other.gameObject, transform, facing);       // the plant goes into its mouth
             Destroy(other.gameObject);
             size = Mathf.Min(size + growthPerFood, maxFoodScale);
             ApplyScale();
@@ -470,10 +484,10 @@ public class PlayerMovement_chase : MonoBehaviour, IDashCooldown, INetCatchable
         {
             trashEaten++;
             Ate?.Invoke(other.transform.position, false);
-            // Microplastics (the faint dots) get a higher, lighter version of the trash sound.
-            SpriteRenderer eatenSr = other.GetComponent<SpriteRenderer>();
-            bool micro = eatenSr != null && eatenSr.color.a < 0.5f;
+            // Microplastics (the bright dots) get a higher, lighter version of the trash sound.
+            bool micro = Microplastic.Is(other.gameObject);
             AudioManager.Sfx("eat_trash", micro ? 0.6f : 0.9f, micro ? 0.02f : 0.06f);
+            EatBite.Play(other.gameObject, transform, facing, EatBite.Kind.Trash);
             Destroy(other.gameObject);
             size = Mathf.Max(size - shrinkPerTrash, minTrashScale);
             ApplyScale();

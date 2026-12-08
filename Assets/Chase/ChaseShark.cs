@@ -114,6 +114,9 @@ public class ChaseShark : MonoBehaviour
     public event Action<float> Chomped;   // jaws snapped shut, with a strength 0..1
     public event Action Bit;              // caught the fish in its open mouth
     public event Action Touched;          // the fish ran into the shark (body, or the mouth while shut)
+    // When the jaws last snapped shut on a lunge (or on the fish). A collision just after this costs a bite,
+    // not all the HP: the fish dodged the bite and bumped the closing jaws (ChaseDirector.touchAfterBiteWindow).
+    public float LastBiteTime { get; private set; } = -10f;
     public event Action LungeFinished;
 
     public Mode CurrentMode => mode;
@@ -585,6 +588,7 @@ public class ChaseShark : MonoBehaviour
                 else FollowHeight(dt, 0.08f, lungeY);
                 if (k >= 1f)
                 {
+                    LastBiteTime = Time.time;
                     Chomp(1f);
                     NextPhase(Phase.Hold);
                 }
@@ -683,6 +687,7 @@ public class ChaseShark : MonoBehaviour
         bool inMouth = Vector2.Distance(mouth, fish) < biteRadius + r * 0.6f;
         if (mouthOpen && inMouth)
         {
+            LastBiteTime = Time.time;
             Chomp(1f);
             Bit?.Invoke();
         }

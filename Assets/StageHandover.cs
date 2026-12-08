@@ -12,9 +12,11 @@ public class StageHandover : MonoBehaviour
 {
     // True while one is happening: the arriving scene skips its own opening wipe.
     public static bool Arriving { get; private set; }
+    // ...and this while the old picture is still showing over the new scene.
+    public static bool Melting { get; private set; }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() => Arriving = false;
+    static void ResetStatics() => Arriving = Melting = false;
 
     RenderTexture picture;
 
@@ -22,7 +24,7 @@ public class StageHandover : MonoBehaviour
     {
         StageHandover h = new GameObject("Stage Handover").AddComponent<StageHandover>();
         DontDestroyOnLoad(h.gameObject);
-        Arriving = true;
+        Arriving = Melting = true;
         h.StartCoroutine(h.Run(scene, view, caption, melt));
     }
 
@@ -70,6 +72,7 @@ public class StageHandover : MonoBehaviour
             yield return null;
         }
         if (still != null) still.enabled = false;
+        Melting = false;
         if (words != null)
         {
             yield return new WaitForSecondsRealtime(1.2f);

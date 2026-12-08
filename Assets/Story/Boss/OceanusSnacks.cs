@@ -13,7 +13,7 @@ public class OceanusSnacks : MonoBehaviour
     [Tooltip("Seconds before the first one.")]
     public float first = 6f;
     [Range(0f, 1f)] public float bagChance = 0.45f;
-    public float jellyShield = 10f;
+    public float jellyShield = 15f;
     public float bagShield = 10f;
     public float bagSlowSeconds = 2f;
     public float driftSpeed = 1.15f;
@@ -121,16 +121,15 @@ public class OceanusSnacks : MonoBehaviour
     // False: left where it is (a jellyfish while the shield is already full).
     bool Swallow(Snack s)
     {
-        Vector3 at = s.t.position;
         if (s.bag)
         {
             turtle.Choke(bagShield, bagSlowSeconds);
-            NetFX.RopeBurst(at, new Color(0.86f, 0.9f, 1f), 10, 0.5f);
+            EatBite.Play(s.t.gameObject, turtle.transform, 0, EatBite.Kind.Trash);
             AudioManager.Sfx("eat_trash", 0.9f, 0.05f, 0.2f);
             return true;
         }
         if (!turtle.Nourish(jellyShield)) return false;
-        NetFX.RopeBurst(at, new Color(0.9f, 0.72f, 1f), 10, 0.45f);
+        EatBite.Play(s.t.gameObject, turtle.transform, 0, EatBite.Kind.Jelly);
         AudioManager.Sfx("eat_food_1", 0.9f, 0.06f, 0.2f);
         return true;
     }
@@ -158,6 +157,8 @@ public class OceanusSnacks : MonoBehaviour
             s.halo.transform.localScale = Vector3.one * size * 1.7f;
             s.halo.sortingOrder = 50;
         }
+        // Green: a jellyfish is food. Red: a bag hurts, however much it looks like one.
+        ItemOutlines.Track(s.t.gameObject, isBag ? UIKit.Danger : ItemOutlines.FoodGreen);
         snacks.Add(s);
     }
 

@@ -13,8 +13,14 @@ using UnityEngine.UI;
 public class DialogueUI : MonoBehaviour
 {
     public float charsPerSecond = 45f;
+    // The main character's plate (and soul) on the left and everyone else's on the right, the other way round from
+    // usual: for a scene that has them standing that way.
+    [System.NonSerialized] public bool mainOnLeft;
     // Above 0: no input. Each box types out, stays this many seconds and goes on by itself (a cutscene's line).
     [System.NonSerialized] public float autoAdvance;
+    [System.NonSerialized] public System.Action Typed;     // once, the moment the next line has been said in full (before the player presses on)
+    [System.NonSerialized] public bool Doubled;            // the next line only: a second blip is laid under each (a yell over noise)
+    bool doubling;
     public Color textColor = new Color(0.05f, 0.08f, 0.32f, 1f);
 
     const float Px = 5f;                       // screen pixels (at 1920x1080) per art pixel
@@ -22,7 +28,7 @@ public class DialogueUI : MonoBehaviour
     Canvas canvas;
     RectTransform root, namePlate, arrow, choiceRoot;
     RawImage namePlateImage;
-    RectTransform mcBall;                   // the main character's little soul under "YOU", so it is plain who that is
+    RectTransform mcBall;                   // the main character's little soul under their name, so it is plain who that is
     Text nameText, body, popup;
     Vector2 popupAt;
     AudioSource mouth;
@@ -151,10 +157,93 @@ public class DialogueUI : MonoBehaviour
         root.gameObject.SetActive(false);
     }
 
-    public void Hide() => root.gameObject.SetActive(false);
+    public void Hide() { ClearTips(); root.gameObject.SetActive(false); }
+
+    // ------------------------------------------------------------------ <tip=...> words: underlined, explained on hover
+    class TipSpan { public int from, to; public string words; public RectTransform line, box; }
+    readonly List<TipSpan> tipSpans = new List<TipSpan>();
+
+    void ClearTips()
+    {
+        foreach (TipSpan t in tipSpans)
+        {
+            if (t.line != null) Destroy(t.line.gameObject);
+            if (t.box != null) Destroy(t.box.gameObject);
+        }
+        tipSpans.Clear();
+    }
+
+    // The tips in the letters at..at+length of the line (an underline for each, and its box waiting hidden).
+    void BuildTips(StyledText line, int at, int length)
+    {
+        ClearTips();
+        if (at < 0 || !line.HasTips) return;
+        for (int i = at; i < at + length;)
+        {
+            string words = line.TipAt(i);
+            if (words == null) { i++; continue; }
+            int j = i + 1;
+            while (j < at + length && line.TipAt(j) == words) j++;
+            var span = new TipSpan { from = i - at, to = j - at - 1, words = words };
+
+            Image under = UIKit.Image("Underline", body.rectTransform, textColor);
+            under.raycastTarget = false;
+            span.line = under.rectTransform;
+            span.line.anchorMin = span.line.anchorMax = body.rectTransform.pivot;      // verts are measured from the pivot
+            span.line.pivot = new Vector2(0f, 0.5f);
+            under.gameObject.SetActive(false);
+
+            Vector2 size = new Vector2(words.Length * 17f + 56f, 58f);                 // the pixel font is about 17 px a letter at size 18
+            Image face = UIKit.Box("Tip", canvas.transform, size, Vector2.zero, new Color(0.86f, 0.95f, 1f, 1f), 4f, out Image border);
+            border.raycastTarget = false; face.raycastTarget = false;
+            Text label = UIKit.Text("Words", face.rectTransform, words, 18, textColor, TextAnchor.MiddleCenter);
+            label.raycastTarget = false;
+            UIKit.Stretch(label.rectTransform);
+            span.box = border.rectTransform;
+            span.box.gameObject.SetActive(false);
+            tipSpans.Add(span);
+            i = j;
+        }
+    }
+
+    // Each frame: the underlines under the letters shown so far, and the box over the word the mouse is on. The letters'
+    // places come from the text generator (one frame behind at worst).
+    void TickTips(string chunk, int shown)
+    {
+        if (tipSpans.Count == 0) return;
+        IList<UIVertex> verts = body.cachedTextGenerator.verts;
+        float scale = Mathf.Max(0.01f, body.pixelsPerUnit);
+        Vector2 mouse = Mouse.current != null ? Mouse.current.position.ReadValue() : new Vector2(-1f, -1f);
+        foreach (TipSpan t in tipSpans)
+        {
+            // The generator makes a quad for every letter but none for spaces and line breaks: count only the letters before.
+            int first = 0, last = -1;
+            for (int k = 0; k < chunk.Length && k <= t.to; k++)
+            {
+                if (char.IsWhiteSpace(chunk[k])) continue;
+                if (k < t.from) first++;
+                last++;
+            }
+            bool ok = shown > t.to && last >= first && verts.Count >= (last + 1) * 4;
+            t.line.gameObject.SetActive(ok);
+            if (!ok) { t.box.gameObject.SetActive(false); continue; }
+            float x0 = verts[first * 4].position.x / scale, x1 = verts[last * 4 + 2].position.x / scale;
+            float top = verts[first * 4].position.y / scale, bottom = verts[first * 4 + 2].position.y / scale;
+            t.line.anchoredPosition = new Vector2(x0, bottom - 3f);
+            t.line.sizeDelta = new Vector2(Mathf.Max(2f, x1 - x0), 3f);
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(body.rectTransform, mouse, null, out Vector2 at);
+            bool over = at.x >= x0 - 6f && at.x <= x1 + 6f && at.y >= bottom - 10f && at.y <= top + 8f;
+            t.box.gameObject.SetActive(over);
+            if (over) t.box.position = body.rectTransform.TransformPoint(new Vector3((x0 + x1) * 0.5f, top + 54f, 0f));
+        }
+    }
+
+    // The canvas's sorting order (300 unless changed), for a talk over something drawn higher.
+    public void SetOrder(int order) => canvas.sortingOrder = order;
 
     // How far the box sits above the bottom of the screen (30 unless moved).
     public void SetBottom(float y) => root.anchoredPosition = new Vector2(0f, y + root.sizeDelta.y * 0.5f);
+
 
     // True while the game is paused, and for a moment after, so the key that closed the pause menu
     // doesn't also advance the dialogue.
@@ -187,21 +276,52 @@ public class DialogueUI : MonoBehaviour
     public IEnumerator Say(string speaker, string text, string voiceId = null)
     {
         root.gameObject.SetActive(true);
+        doubling = Doubled;
+        Doubled = false;
         bool mine = voiceId == "mc" || voiceId == "MC";
-        body.rectTransform.offsetMax = new Vector2(mine ? -170f : -72f, body.rectTransform.offsetMax.y);    // his words stop short of the ball
-        foreach (string chunk in Chunks(text)) yield return SayOne(speaker, chunk, voiceId);
+        body.rectTransform.offsetMax = new Vector2(mine && !mainOnLeft ? -170f : -72f, body.rectTransform.offsetMax.y);    // his words stop short of the ball
+        body.rectTransform.offsetMin = new Vector2(mine && mainOnLeft ? 170f : 72f, body.rectTransform.offsetMin.y);
+        StyledText line = StyledText.Parse(PlayerName.Fill(text));     // {name}, and any marked words
+        if (CutsceneRun.Fast)
+        {   // the cutscene is being skipped: no box waits for a click. The last words stay up, so a choice that follows has its question.
+            bool named = !string.IsNullOrEmpty(speaker);
+            namePlate.gameObject.SetActive(named);
+            nameText.text = named ? speaker : "";
+            body.fontStyle = named ? FontStyle.Normal : FontStyle.Italic;
+            arrow.gameObject.SetActive(false);
+            List<string> parts = Chunks(line);
+            body.text = parts.Count > 0 ? parts[parts.Count - 1] : "";
+            yield break;
+        }
+        int cursor = 0;
+        foreach (string chunk in Chunks(line))
+        {
+            if (CutsceneRun.Fast) yield break;
+            int at = line.plain.IndexOf(chunk, cursor, System.StringComparison.Ordinal);
+            if (at >= 0) cursor = at + chunk.Length;
+            yield return SayOne(speaker, chunk, voiceId, line, at);
+        }
     }
 
+    const int BigSize = 34, BigChoiceSize = 24;      // <big> words, in the box and in a choice
+
     // A long speech is cut into boxes that each fit: at sentence ends where it can, between words where it must.
-    List<string> Chunks(string text)
+    List<string> Chunks(StyledText line)
     {
+        string text = line.plain;
+        int cursor = 0;
         var result = new List<string>();
         Canvas.ForceUpdateCanvases();
         Vector2 size = body.rectTransform.rect.size;
         if (size.x < 50f || size.y < 20f || string.IsNullOrEmpty(text)) { result.Add(text); return result; }
         TextGenerationSettings settings = body.GetGenerationSettings(new Vector2(size.x, 0f));
         float scale = body.pixelsPerUnit;
-        bool Fits(string t) => body.cachedTextGeneratorForLayout.GetPreferredHeight(t, settings) / scale <= size.y;
+        bool Fits(string t)
+        {   // measured with its marks: bold and big words take more room
+            int at = text.IndexOf(t, cursor, System.StringComparison.Ordinal);
+            string rich = at >= 0 ? line.Rich(at, at + t.Length, int.MaxValue, BigSize) : t;
+            return body.cachedTextGeneratorForLayout.GetPreferredHeight(rich, settings) / scale <= size.y;
+        }
         if (Fits(text)) { result.Add(text); return result; }
         var pieces = new List<string>();               // sentences, then words for any sentence too long for a box alone
         foreach (string sentence in SplitSentences(text))
@@ -213,7 +333,7 @@ public class DialogueUI : MonoBehaviour
         foreach (string piece in pieces)
         {
             string trial = current + piece;
-            if (current.Length > 0 && !Fits(trial.TrimEnd())) { result.Add(current.TrimEnd()); current = piece; }
+            if (current.Length > 0 && !Fits(trial.TrimEnd())) { result.Add(current.TrimEnd()); cursor += current.Length; current = piece; }
             else current = trial;
         }
         if (current.Trim().Length > 0) result.Add(current.TrimEnd());
@@ -234,30 +354,39 @@ public class DialogueUI : MonoBehaviour
         if (start < text.Length) yield return text.Substring(start);
     }
 
-    IEnumerator SayOne(string speaker, string text, string voiceId)
+    // text: the plain letters of this box; at: where they start in the whole line (-1: show them unmarked).
+    IEnumerator SayOne(string speaker, string text, string voiceId, StyledText line, int at)
     {
+        string Rich(int typed) => at >= 0 ? line.Rich(at, at + text.Length, at + typed, BigSize)
+                                          : text.Substring(0, typed) + "<color=#00000000>" + text.Substring(typed) + "</color>";
         bool named = !string.IsNullOrEmpty(speaker);
         namePlate.gameObject.SetActive(named);
         nameText.text = named ? speaker : "";
         bool mc = voiceId == "mc" || voiceId == "MC";
         if (namePlate != null)
-        {   // the main character's plate sits on the right of the box, everyone else's on the left
+        {   // the main character's plate sits on the right of the box, everyone else's on the left (mainOnLeft swaps)
             float half = namePlate.sizeDelta.x * 0.5f;
-            Place(namePlate, new Vector2(mc ? 1f : 0f, 1f), new Vector2(mc ? -(60f + half) : 60f + half, -6f));
+            bool onRight = mc != mainOnLeft;
+            Place(namePlate, new Vector2(onRight ? 1f : 0f, 1f), new Vector2(onRight ? -(60f + half) : 60f + half, -6f));
         }
         if (namePlateImage != null) namePlateImage.texture = (voiceId == "mc" || voiceId == "MC") && nameOrangeTex != null ? nameOrangeTex : nameTex;   // his name plate is orange
         mcBall.gameObject.SetActive(named && mc);
         body.fontStyle = named ? FontStyle.Normal : FontStyle.Italic;
         arrow.gameObject.SetActive(false);
 
+        BuildTips(line, at, text.Length);
+
         // Type it out. The rest is already laid out but invisible, so words don't jump between lines.
         DialogueVoice voice = VoiceOf(voiceId);
         float speed = voice != null ? voice.style.charsPerSecond : charsPerSecond;
         bool acting = false;                    // inside *asterisks*: not spoken
+        bool shouted = IsShout(text);           // ALL CAPS: said loudly
         float shown = 0f, rest = 0f;
+        int stressed = -1;                      // the italic word whose beat has been given
         yield return null;   // let the press that ended the last box go by
         while (shown < text.Length)
         {
+            if (CutsceneRun.Fast) { mouth.Stop(); yield break; }       // skipped while this box was being typed
             if (!Paused)
             {
                 if (autoAdvance <= 0f && Confirm()) { mouth.Stop(); break; }
@@ -265,52 +394,87 @@ public class DialogueUI : MonoBehaviour
                 else
                 {
                     int from = (int)shown;
-                    shown = Mathf.Min(text.Length, shown + speed * Time.deltaTime);
+                    // <i> words are said with weight: a beat before them, and slower through them.
+                    float weight = at >= 0 && from < text.Length && line.IsItalic(at + from) ? 0.5f : 1f;
+                    shown = Mathf.Min(text.Length, shown + speed * weight * Time.deltaTime);
+                    if (at >= 0)
+                        for (int i = from; i < (int)shown && i < text.Length; i++)
+                            if (i != stressed && line.IsItalic(at + i) && (i == 0 || !line.IsItalic(at + i - 1)))
+                            {
+                                stressed = i;
+                                shown = i;
+                                rest = 0.14f;
+                                break;
+                            }
                     for (int i = from; voice != null && i < (int)shown; i++)
                     {
                         if (text[i] == '*') acting = !acting;
-                        else if (!acting && char.IsLetterOrDigit(text[i])) voice.Speak(mouth);
+                        else if (!acting && char.IsLetterOrDigit(text[i])) voice.Speak(mouth, shouted, doubling);
                         float pause = voice.RestAfter(text, i);
                         if (pause > 0f) { shown = i + 1; rest = pause; }
                     }
                 }
             }
             int n = Mathf.Min(text.Length, (int)shown);
-            body.text = text.Substring(0, n) + "<color=#00000000>" + text.Substring(n) + "</color>";
+            body.text = Rich(n);
+            TickTips(text, n);
             BobBall();
             yield return null;
         }
-        body.text = text;
+        body.text = Rich(text.Length);
+        if (Typed != null) { System.Action fire = Typed; Typed = null; fire(); }
         yield return null;
 
         if (autoAdvance > 0f)
         {
-            for (float t = 0f; t < autoAdvance; t += Time.deltaTime) { BobBall(); yield return null; }
+            for (float t = 0f; t < autoAdvance && !CutsceneRun.Fast; t += Time.deltaTime) { BobBall(); yield return null; }
             yield break;                        // no arrow and no click sound: nothing was asked of the player
         }
 
         arrow.gameObject.SetActive(true);
-        while (Paused || !Confirm())
+        while (!CutsceneRun.Fast && (Paused || !Confirm()))
         {
             arrow.anchoredPosition = new Vector2(-64f, arrowY + Mathf.Round(Mathf.Sin(Time.unscaledTime * 6f)) * Px);
+            TickTips(text, text.Length);
             BobBall();
             yield return null;
         }
+        ClearTips();
         AudioManager.Sfx("ui_select", 0.35f, 0.08f);
         arrow.gameObject.SetActive(false);
     }
 
-    void BobBall() => mcBall.anchoredPosition = new Vector2(98f, -50f + Mathf.Sin(Time.unscaledTime * 2.4f) * 3f);
+    // Four or more letters and not one of them lower case.
+    static bool IsShout(string text)
+    {
+        int letters = 0;
+        foreach (char c in text)
+        {
+            if (char.IsLower(c)) return false;
+            if (char.IsUpper(c)) letters++;
+        }
+        return letters >= 4;
+    }
+
+    void BobBall() => mcBall.anchoredPosition = new Vector2(mainOnLeft ? -98f : 98f, -50f + Mathf.Sin(Time.unscaledTime * 2.4f) * 3f);
 
     // Shows the choices over the box (which keeps the last line) and returns the one picked.
     public IEnumerator Choose(IList<string> given, System.Action<int> picked)
     {
+        CutsceneRun.Hold(true);                          // a skipped cutscene stops here, at normal speed: the answer is the player's
+
         // The answers sit in the order the script gives them (first at the top, last nearest the box); the scripts put the
         // longest last, and "I'm sorry." second where it is offered.
         var order = new List<int>();
         for (int i = 0; i < given.Count; i++) order.Add(i);
         var options = new List<string>();
-        foreach (int i in order) options.Add(given[i]);
+        var marked = new List<string>();                                  // the same with their marked words as rich text
+        foreach (int i in order)
+        {
+            StyledText answer = StyledText.Parse(PlayerName.Fill(given[i]));
+            options.Add(answer.plain);
+            marked.Add(answer.Rich(0, answer.plain.Length, int.MaxValue, BigChoiceSize));
+        }
         foreach (Choice c in choices) Destroy(c.rt.gameObject);
         choices.Clear();
         // Like Genshin's: a short stack at the right of the screen, nothing it answers covered. Each box is as wide as its words
@@ -337,7 +501,8 @@ public class DialogueUI : MonoBehaviour
             fr.sizeDelta = new Vector2(widths[i], heights[i]);
             fr.anchoredPosition = new Vector2(Right, y);
             y += heights[i] + Gap;
-            Text label = UIKit.Text("Label", fr, options[i], 18, textColor, TextAnchor.MiddleCenter, true);
+            Text label = UIKit.Text("Label", fr, marked[i], 18, textColor, TextAnchor.MiddleCenter, true);
+            label.supportRichText = true;
             label.lineSpacing = 1.15f;
             UIKit.Stretch(label.rectTransform);
             label.rectTransform.offsetMin = new Vector2(52f, 6f); label.rectTransform.offsetMax = new Vector2(-52f, -6f);
@@ -390,6 +555,7 @@ public class DialogueUI : MonoBehaviour
         AudioManager.PlaySelect();
         foreach (Choice c in choices) Destroy(c.rt.gameObject);
         choices.Clear();
+        CutsceneRun.Hold(false);
         picked(order[result]);
     }
 

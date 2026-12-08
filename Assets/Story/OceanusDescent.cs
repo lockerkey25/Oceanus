@@ -261,6 +261,7 @@ public class OceanusDescent : MonoBehaviour
 
         // Cutscene: the turtle swims itself to the middle.
         Destroy(hintCanvas.gameObject);
+        cutscene = Cutscenes.Begin("oceanus.arrive", transform);     // SKIP once seen, to the end of the talk (OceanusStage ends it)
         yield return Bars(true);
         Turtle.autoTarget = Vector2.zero;
         Coroutine closer = StartCoroutine(Zoom(talkZoom * OceanusStage.WorldScale, talkCentre * OceanusStage.WorldScale, closeInSeconds));
@@ -275,6 +276,9 @@ public class OceanusDescent : MonoBehaviour
         yield return closer;
         yield return new WaitForSeconds(0.9f);
     }
+
+    // The cutscene from the turtle swimming itself to the middle until the turtle moves off to fight (OceanusStage.Arrive).
+    public CutsceneRun cutscene;
 
     // ------------------------------------------------------------------ 3: the dark lifts as she appears
     // k: 0 to 1 over her emergence.
@@ -316,6 +320,31 @@ public class OceanusDescent : MonoBehaviour
         if (words != null) AudioManager.FadeMusicTo(words, Mathf.Min(fade, 2f), 1.2f);
     }
 
+    // ------------------------------------------------------------------ 3b: her name, centred, like the card that names a new region
+    // Resources/SFX/oceanus_title.wav is cropped so its hit lands 0.02 s in: the name appears the moment it is played.
+    public IEnumerator Title(string words)
+    {
+        Canvas c = UIKit.NewCanvas("Oceanus Title", 260, transform);
+        Text t = UIKit.Text("Name", c.transform, words, 240, Color.white);
+        t.font = UIKit.TitleFont();
+        UIKit.Center(t.rectTransform, new Vector2(1700f, 300f), Vector2.zero);
+        Outline edge = t.gameObject.AddComponent<Outline>();               // the old UNTANGLE HER HAIR banner's ink-blue outline, scaled up with the letters
+        edge.effectColor = UIKit.Ink;
+        edge.effectDistance = new Vector2(6f, -6f);
+        t.color = new Color(1f, 1f, 1f, 0f);
+        AudioManager.Sfx("oceanus_title", 0.85f, 0f, 0f);
+        const float inTime = 0.12f, hold = 2.4f, outTime = 0.9f;
+        for (float s = 0f; s < inTime + hold + outTime; s += Time.deltaTime)
+        {
+            float a = Mathf.Clamp01(Mathf.Min(s / inTime, (inTime + hold + outTime - s) / outTime));
+            t.color = new Color(1f, 1f, 1f, a);
+            float settle = 1f - Mathf.Clamp01(s / 0.7f);                    // lands a little big, then eases to size
+            t.rectTransform.localScale = Vector3.one * (1f + 0.07f * settle * settle);
+            yield return null;
+        }
+        Destroy(c.gameObject);
+    }
+
     // ------------------------------------------------------------------ 4: she speaks (seen close), then all of her
     public IEnumerator Talk(OceanusRig rig)
     {
@@ -334,7 +363,7 @@ public class OceanusDescent : MonoBehaviour
                     bool hers = step.speaker == "Oceanus";
                     if (hers && rig != null) rig.Anger(0.5f);
                     string name = string.IsNullOrEmpty(step.speaker) || step.speaker == "Narrator" ? null
-                                : step.speaker == "MC" ? "YOU" : step.speaker.ToUpperInvariant();
+                                : step.speaker == "MC" ? PlayerName.Plate : step.speaker.ToUpperInvariant();
                     yield return ui.Say(name, step.text, step.speaker);
                 }
                 else if (step.kind == DialogueScript.Kind.Jump) at = script.IndexOf(step.text);

@@ -12,8 +12,8 @@ OUT = SRC + 'strands/'
 W, H, PAD = 1280, 720, 640          # layer size in texture pixels, and the margin added round it
 EXTEND = 200                         # drawing pixels the lock and its rope carry on past the screen edge
 LONGER = {'top': 300}                # a short lock needs more, to stay off screen when swung downwards
-REPEAT = 90                          # drawing pixels of its end that the continuation is made from
 UNDER = 10                           # texture pixels a lower lock reaches under the one above it
+SCALP = 90                           # drawing pixels from the roots within which front locks don't (see below)
 JOIN = 38                            # drawing pixels from a shared edge within which two locks move together
 CELL = 16                            # mesh cell, texture pixels
 
@@ -132,74 +132,102 @@ def mirror_fill(art, nrm, plain, under):
 
 def extrude(rgba, normal, path, extend):
     """Carries the lock on well beyond the screen edge, so its end stays out of sight when it swings or
-    sweeps. The continuation runs straight on the way the lock was heading and is made of the lock itself:
-    its last stretch repeated back and forth, each slice stretched to the width at the edge, so the
-    outlines and dithering carry on unbroken."""
+    sweeps. Its cross-section just inside the edge is drawn out straight along the way the lock is heading
+    there, so every outline runs on from where it was, with no step or break at the join; the fill between
+    the lines is taken from just inside, in step with the dithering. Returns the art, its normal map and
+    that heading."""
     big = (H + 2 * PAD, W + 2 * PAD, 4)
     out, out_n = np.zeros(big, np.uint8), np.zeros(big, np.uint8)
     out[PAD:PAD + H, PAD:PAD + W] = rgba; out_n[PAD:PAD + H, PAD:PAD + W] = normal
     solid = rgba[..., 3] > 8
-    line = np.array(dense(path, 0.5), float)                       # drawing pixels, root to edge
-    along = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(line, axis=0).T))])
-    total = along[-1]
-    (ax, ay), end = path[-3], np.array(path[-1], float)
-    d = end - (ax, ay); d /= np.linalg.norm(d); n = np.array([-d[1], d[0]])
+    ink = solid & (rgba[..., 0].astype(int) + rgba[..., 1] < 80)    # the lines only, not the darker dither
 
-    # Across the lock at each point of its last stretch: where it starts and stops.
-    depth = np.arange(1.0, min(REPEAT + 50, total - 4), 0.5)      # distance back from the edge
-    spans, sources, last = [], [], None
-    for back in depth:
-        s = total - back
-        p = np.array([np.interp(s, along, line[:, 0]), np.interp(s, along, line[:, 1])])
-        q = np.array([np.interp(s + 3, along, line[:, 0]), np.interp(s + 3, along, line[:, 1])]) - \
-            np.array([np.interp(s - 3, along, line[:, 0]), np.interp(s - 3, along, line[:, 1])])
-        q /= max(np.linalg.norm(q), 1e-6); side = np.array([-q[1], q[0]])
-        offs = np.arange(-60, 60.5, 0.5)
-        at = np.rint((p[None, :] + side[None, :] * offs[:, None]) * 2).astype(int)
-        inside = (at[:, 0] >= 0) & (at[:, 0] < W) & (at[:, 1] >= 0) & (at[:, 1] < H)
-        on = np.zeros(len(offs), bool); on[inside] = solid[at[inside, 1], at[inside, 0]]
-        runs = np.flatnonzero(np.diff(np.concatenate([[0], on.astype(int), [0]]))).reshape(-1, 2)
-        if len(runs):                                             # the run nearest the lock's middle
-            lo, hi = min(runs, key=lambda r: 0 if offs[r[0]] <= 0 <= offs[r[1] - 1] else min(abs(offs[r[0]]), abs(offs[r[1] - 1])))
-            # Only whole cross-sections: one the screen edge cuts through would make the rest thin.
-            ends = at[[max(lo - 3, 0), min(hi + 2, len(offs) - 1)]]
-            cut = ((ends[:, 0] < 0) | (ends[:, 0] >= W) | (ends[:, 1] < 0) | (ends[:, 1] >= H)).any()
-            if hi - lo > 6 and not cut:
-                last = (offs[lo], offs[hi - 1])
-        spans.append(last); sources.append((p, side))
-    start = next((k for k, v in enumerate(spans) if v is not None), None)
-    if start is None: return out, out_n
-    stop = min(len(depth), start + int(REPEAT * 2))
-    depth, spans, sources = depth[start:stop], spans[start:stop], sources[start:stop]
-    spans = np.array(spans)
-    smooth = spans.copy()
-    for k in range(len(spans)):
-        smooth[k] = np.median(spans[max(0, k - 6):k + 7], axis=0)
-    spans = smooth
-    edge_lo, edge_hi = np.median(spans[:16], axis=0)
+    # The layer edge the lock leaves by: the one its path ends nearest to.
+    ex, ey = path[-1][0] * 2, path[-1][1] * 2
+    gaps = {'left': ex, 'right': W - ex, 'top': ey, 'bottom': H - ey}
+    side = min(gaps, key=gaps.get)
+    axis = 0 if side in ('left', 'right') else 1          # the coordinate that crosses that edge: x or y
+    sign = -1 if side in ('left', 'top') else 1           # which way is out
+    size = W if axis == 0 else H
+    def at_depth(k):                                      # the pixel column / row k in from the edge
+        return k if sign < 0 else size - 1 - k
+    def section(k):                                       # the runs of lock along that column / row
+        on = solid[:, at_depth(k)] if axis == 0 else solid[at_depth(k), :]
+        return np.flatnonzero(np.diff(np.concatenate([[0], on.astype(int), [0]]))).reshape(-1, 2)
 
+    def middle(k, near):
+        runs = section(k)
+        if not len(runs): return None
+        lo, hi = min(runs, key=lambda r: abs((r[0] + r[1]) / 2 - near))
+        return (lo + hi - 1) / 2
+
+    # The heading: how the lock's middle moves along the last stretch before the edge.
+    other = ey if axis == 0 else ex
+    def clean(k):                                         # how good a cross-section this is to run on from
+        near = middle(k, other)
+        if near is None: return (-1, 0, 0)
+        lo, hi = min(section(k), key=lambda r: abs((r[0] + r[1]) / 2 - near))
+        cut = ink[lo:hi, at_depth(k)] if axis == 0 else ink[at_depth(k), lo:hi]
+        lines = int((np.diff(np.concatenate([[0], cut.astype(int)])) == 1).sum())
+        return (lines, (hi - lo) // 6, -int(cut.sum()))   # every line there, the full width, the lines thin
+    inset = max(range(2, 28), key=clean)                  # (the very edge rows can be ragged)
+    here = middle(inset, other)
+    if here is None: return out, out_n, None
+    cross, depths, near = [here], [inset], here
+    for k in range(inset + 4, inset + 52, 4):
+        m = middle(k, near)
+        if m is None or abs(m - near) > 14: break         # another strand, or the lock turns sharply away
+        cross.append(m); depths.append(k); near = m
+    slope = -np.polyfit(depths, cross, 1)[0] if len(cross) > 2 else 0.0      # across, per pixel going out
+    d = np.zeros(2); d[axis] = sign; d[1 - axis] = slope
+    d /= np.linalg.norm(d)
+
+    # Every pixel past the line `inset` from the edge looks back along the heading to that line.
+    line = at_depth(inset)
     yy, xx = np.mgrid[-PAD:H + PAD, -PAD:W + PAD]
-    outside = (xx < 0) | (xx >= W) | (yy < 0) | (yy >= H)
-    rx, ry = xx / 2 - end[0], yy / 2 - end[1]
-    t = rx * d[0] + ry * d[1]; a = rx * n[0] + ry * n[1]
-    band = outside & (t > -50) & (t < extend + 12) & (a >= edge_lo - 0.5) & (a <= edge_hi + 0.5)
+    coord = np.stack([xx, yy])
+    past = (coord[axis] - line) * sign                    # how far out beyond the line
+    s = past / abs(d[axis])                               # the same, measured along the heading
+    band = (past > 0) & (s <= extend * 2 + 24)
     ys, xs = np.nonzero(band)
-    u = np.abs(t[ys, xs])
-    reach = depth[-1] - depth[0]
-    u = reach - np.abs(np.mod(u, 2 * reach) - reach)              # back and forth over the last stretch
-    k = np.clip(np.rint(u * 2).astype(int), 0, len(depth) - 1)
-    f = (a[ys, xs] - edge_lo) / max(edge_hi - edge_lo, 1e-6)
-    off = spans[k, 0] + np.clip(f, 0, 1) * (spans[k, 1] - spans[k, 0])
-    P = np.array([v[0] for v in sources]); Q = np.array([v[1] for v in sources])
-    sx = np.clip(np.rint((P[k, 0] + Q[k, 0] * off) * 2).astype(int), 0, W - 1)
-    sy = np.clip(np.rint((P[k, 1] + Q[k, 1] * off) * 2).astype(int), 0, H - 1)
-    ok = solid[sy, sx]
-    out[ys[ok], xs[ok]] = rgba[sy[ok], sx[ok]]; out_n[ys[ok], xs[ok]] = normal[sy[ok], sx[ok]]
-    return out, out_n
+    s = s[ys, xs]
+    px, py = xs - PAD, ys - PAD
+    bx, by = np.rint(px - d[0] * s).astype(int), np.rint(py - d[1] * s).astype(int)    # on the line
+    ok = (bx >= 0) & (bx < W) & (by >= 0) & (by < H)
+    on = np.zeros(len(xs), bool); on[ok] = solid[by[ok], bx[ok]]
+    line_ink = np.zeros(len(xs), bool); line_ink[ok] = ink[by[ok], bx[ok]]
+    # Anything beyond the line that is not part of the run-on goes (the old edge rows included).
+    out[ys, xs] = 0; out_n[ys, xs] = 0
+    k = on & line_ink                                     # outlines: straight from the line
+    out[ys[k], xs[k]] = rgba[by[k], bx[k]]; out_n[ys[k], xs[k]] = normal[by[k], bx[k]]
 
-def carry_on(path, extend):
+    # The fill: from a little way inside, a whole number of dither steps away.
+    left = np.flatnonzero(on & ~line_ink)
+    STEP = 8
+    for back in (6, 10, 14, 20, 28, 38, 50, 2):
+        if not len(left): break
+        tx, ty = bx[left] - d[0] * back, by[left] - d[1] * back
+        qx = px[left] - STEP * np.rint((px[left] - tx) / STEP).astype(int)
+        qy = py[left] - STEP * np.rint((py[left] - ty) / STEP).astype(int)
+        good = (qx >= 0) & (qx < W) & (qy >= 0) & (qy < H)
+        good[good] = solid[qy[good], qx[good]] & ~ink[qy[good], qx[good]]
+        take = left[good]
+        out[ys[take], xs[take]] = rgba[qy[good], qx[good]]; out_n[ys[take], xs[take]] = normal[qy[good], qx[good]]
+        left = left[~good]
+    out[ys[left], xs[left]] = rgba[by[left], bx[left]]; out_n[ys[left], xs[left]] = normal[by[left], bx[left]]
+    # Where the lock had no line down one side at that point, it gets one: no bare edge past the join.
+    if ink.any():
+        run_on = np.zeros(big[:2], bool); run_on[ys, xs] = True
+        rim = run_on & (out[..., 3] > 8) & dilate(run_on & (out[..., 3] <= 8), 3)
+        out[rim] = np.median(rgba[ink], axis=0).astype(np.uint8)
+    return out, out_n, d
+
+def carry_on(path, extend, heading):
+    """The rope's chain, run on the same way as the art."""
     (ax, ay), (bx, by) = path[-3], path[-1]
-    d = np.array([bx - ax, by - ay], float); d /= np.linalg.norm(d)
+    d = heading
+    if d is None:
+        d = np.array([bx - ax, by - ay], float); d /= np.linalg.norm(d)
     return path + [(bx + d[0] * extend, by + d[1] * extend)]
 
 def meta(template, path):
@@ -244,6 +272,11 @@ def main(preview_only):
             own = label == i
             above = mask & (label > i)
             under = creep(own, above, UNDER)
+            if depth == 3 and not parent:
+                # Not at the scalp: nothing parts there, and a swept lock is drawn over its neighbours,
+                # so a hidden overlap would show as a loose sliver with a line of its own.
+                yy, xx = np.mgrid[0:H, 0:W] / 2.0
+                under &= np.hypot(xx - 320, (yy - 150) * np.where(yy < 150, 1.65, 1.0)) > SCALP
             take = own | under
             rgba = np.zeros_like(art); rgba[own] = art[own]
             normal = np.zeros_like(nrm); normal[own] = nrm[own]
@@ -256,7 +289,7 @@ def main(preview_only):
                 rgba[rim] = dark
                 rgba[under, 3] = 255; normal[under, 3] = 255
             extend = LONGER.get(name, EXTEND)
-            full, full_n = extrude(rgba, normal, path, extend)
+            full, full_n, heading = extrude(rgba, normal, path, extend)
             soft = Image.fromarray(full[..., 3]).filter(ImageFilter.GaussianBlur(7))
             soft = np.array(soft).astype(float)
             yy, xx = np.mgrid[-PAD:H + PAD, -PAD:W + PAD]
@@ -290,7 +323,7 @@ def main(preview_only):
                     if not inside[cy * CELL:(cy + 1) * CELL, cx * CELL:(cx + 1) * CELL].any(): continue
                     a, b, c, d = vert(cx, cy), vert(cx + 1, cy), vert(cx, cy + 1), vert(cx + 1, cy + 1)
                     tris.extend([a, c, b, b, c, d])
-            chain = carry_on(path, extend)
+            chain = carry_on(path, extend, heading)
             # How much each mesh point also follows the locks joined to this one (the two most, by closeness
             # to the shared edge). Both sides of an edge end up moving the same, so it never splits.
             V = np.array(verts, float).reshape(-1, 2)

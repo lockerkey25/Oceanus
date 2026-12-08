@@ -69,7 +69,7 @@ public class Spirit : MonoBehaviour
         return Sprite.Create(tex, new Rect(0, 0, N, N), new Vector2(0.5f, 0.5f), 24f);        // 0.46 units across
     }
 
-    // The one place he is drawn solid, ringed in the ink blue: the little portrait under the "YOU" name plate.
+    // The one place he is drawn solid, ringed in the ink blue: the little portrait under their name plate.
     // The same face, every pixel fully opaque. 13 pixels with the ring.
     static Sprite portraitSprite;
     public static Sprite PortraitSprite()

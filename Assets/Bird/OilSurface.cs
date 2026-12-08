@@ -18,6 +18,7 @@ public class OilSurface : MonoBehaviour
     public Color cleanColor = new Color(1f, 1f, 1f, 0.35f);
     public Color oilColor = new Color(1f, 1f, 1f, 0.6f);
     public string sortingLayer = "bg";
+    [System.NonSerialized] public float opacity = 1f;     // the sheet melting away at the stage's ending
 
     private class Cell
     {
@@ -279,11 +280,12 @@ public class OilSurface : MonoBehaviour
         sheet.SetPixels32(sheetPx);
         sheet.Apply(false);
         sheetView.transform.position = new Vector3(leftX + w * 0.5f / Fine, bottom, 0f);
+        sheetView.color = new Color(1f, 1f, 1f, 0.72f * opacity);
         // Under the line the light is cut off too.
         below.transform.position = new Vector3(camX, surfaceY, 0f);
         Vector2 unit = below.sprite.bounds.size;                    // the fade picture is one pixel wide
         below.transform.localScale = new Vector3((halfW * 2f + 4f) / unit.x, 4.5f / unit.y, 1f);
-        below.color = new Color(0.04f, 0.02f, 0.1f, 0.35f * Mathf.SmoothStep(0f, 1f, fill));
+        below.color = new Color(0.04f, 0.02f, 0.1f, 0.35f * Mathf.SmoothStep(0f, 1f, fill) * opacity);
     }
 
     void OnDestroy()

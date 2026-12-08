@@ -68,7 +68,7 @@
 - You got this.
 
 
-# ================= STAGE 3: OVERFISHING (BIRD) =================
+# ================= STAGE 3: OIL SPILL (BIRD) =================
 
 # SHOWN WHEN: you starved while more than 40% covered in oil.
 [bird.oiled]

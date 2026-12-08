@@ -1,7 +1,8 @@
 # OCEANUS, as she emerges from the dark (before phase 1). Edit this file to change the dialogue.
 #
 #   Oceanus: text       her line
-#   MC: text            your line (shows as YOU)
+#   MC: text            your line (shows the player's name, or YOU if they gave none)
+#   {name}              anywhere in a line or choice: the player's name ("friend" if they gave none)
 #   Narrator: text      a line with no name plate
 #   * choice            a choice. Consecutive * lines are shown together.
 #   * choice ++         picking it adds karma (this counts towards the ending)
@@ -10,12 +11,10 @@
 #   -> label            jump
 #   @sound whale_rumble     play Resources/SFX/<name>
 #   # comment
-#
-# Every line below is a draft to be rewritten: they are marked [placeholder].
+
 
 @sound whale_rumble
-Narrator: [placeholder] Two eyes open in the dark.
-MC: [placeholder] I'm looking for a canister. They say it's in your heart.
-Oceanus: [placeholder] Everything your world throws away ends up in me.
-MC: [placeholder] I'm here to take it back!
-Oceanus: [placeholder] ...you will only add to it.
+MC: I'm looking for a canister. They say it's in your heart.
+Oceanus: Everything your world throws away ends up in me.
+MC: I'm here to take it back!
+Oceanus: ...you will only add to it.

@@ -39,26 +39,42 @@ public static class Catalog
         return list;
     }
 
-    // The pictures of a page's gallery: the ones written on it, then one for every page that names it as its parent
-    // (a page that has such children and no pictures of its own starts with its own picture).
+    // The pictures of a page's gallery: the ones written on it and its real photographs, then one for every page that
+    // names it as its parent, each with its own photographs. (A page with no pictures written on it starts with its
+    // own drawing and words.)
     public static List<CatalogItem> GalleryOf(CatalogEntry e)
     {
         var list = new List<CatalogItem>();
         if (e == null) return list;
         if (e.gallery != null) list.AddRange(e.gallery);
         List<CatalogEntry> kids = ChildrenOf(e.id);
-        if (kids.Count == 0) return list;
-        if (list.Count == 0 && IconFor(e) != null)
-            list.Add(new CatalogItem { name = e.title, subtitle = "", icon = IconFor(e),
-                text = string.IsNullOrEmpty(e.longText) ? e.shortText : e.shortText + "\n\n" + e.longText });
+        int photos = e.photos != null ? e.photos.Count : 0;
+        if (kids.Count == 0 && photos == 0) return list;
+        int next = 0;
+        if (list.Count == 0)
+        {
+            Sprite drawing = IconFor(e);
+            if (drawing != null) list.Add(new CatalogItem { name = e.title, subtitle = "", icon = drawing, from = e, text = PageText(e) });
+            else if (photos > 0)
+            {   // no drawing of it: the page's words go with its first photograph
+                CatalogItem first = e.photos[next++];
+                list.Add(new CatalogItem { name = first.name, subtitle = first.subtitle, pictureFile = first.pictureFile,
+                    credit = first.credit, text = PageText(e) + "\n\n" + first.text });
+            }
+        }
+        for (; next < photos; next++) list.Add(e.photos[next]);
         foreach (CatalogEntry k in kids)
+        {
             list.Add(new CatalogItem
             {
-                name = k.title, subtitle = k.category, icon = IconFor(k), unlock = "entry:" + k.id,
-                text = string.IsNullOrEmpty(k.longText) ? k.shortText : k.shortText + "\n\n" + k.longText,
+                name = k.title, subtitle = k.category, icon = IconFor(k), from = k, unlock = "entry:" + k.id, text = PageText(k),
             });
+            if (k.photos != null && IsDiscovered(k.id)) list.AddRange(k.photos);
+        }
         return list;
     }
+
+    static string PageText(CatalogEntry e) => string.IsNullOrEmpty(e.longText) ? e.shortText : e.shortText + "\n\n" + e.longText;
 
     // Gallery pictures: shown unless tied to a story ending that has not been reached.
     public static bool ItemUnlocked(CatalogItem item)
@@ -70,7 +86,8 @@ public static class Catalog
         return true;
     }
 
-    // A gallery picture: the sprite set on it, or the PNG kept as Resources/<pictureFile>.bytes (pixel art, so no smoothing).
+    // A gallery picture: the sprite set on it, or the PNG / JPG kept as Resources/<pictureFile>.bytes
+    // (pixel art is not smoothed; a photograph, one with a credit, is).
     static readonly Dictionary<string, Sprite> filePictures = new Dictionary<string, Sprite>();
     public static Sprite ItemIcon(CatalogItem item)
     {
@@ -80,7 +97,8 @@ public static class Catalog
         if (filePictures.TryGetValue(item.pictureFile, out Sprite cached) && cached != null) return cached;
         TextAsset data = Resources.Load<TextAsset>(item.pictureFile);
         if (data == null) return null;
-        Texture2D tex = new Texture2D(2, 2, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+        bool photo = !string.IsNullOrEmpty(item.credit);
+        Texture2D tex = new Texture2D(2, 2, TextureFormat.RGBA32, photo) { filterMode = photo ? FilterMode.Trilinear : FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
         if (!tex.LoadImage(data.bytes)) { UnityEngine.Object.Destroy(tex); return null; }
         Sprite s = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
         filePictures[item.pictureFile] = s;
@@ -94,13 +112,13 @@ public static class Catalog
         if (!ItemUnlocked(item))
             return item.unlock.StartsWith("coral:") ? "Not found yet. Swim up to this coral in the Reef and press F to read it."
                  : item.unlock.StartsWith("entry:") ? "Not discovered yet. Keep exploring the ocean."
-                 : "Not reached yet. Finish the story to find out how it can end.";
+                 : "???";
         if (!string.IsNullOrEmpty(item.unlock) && item.unlock.StartsWith("ending:") && int.TryParse(item.unlock.Substring(7), out int n))
         {
             string text = StoryEndings.EndingText(n);
             return StoryEndings.IsReachedSaved(n) ? text + "\n\n" + StoryEndings.karmaName + "  " + StoryEndings.KarmaAt(n) : text;
         }
-        return item.text;
+        return string.IsNullOrEmpty(item.credit) ? item.text : item.text + "\n\n<color=#7fa8c8><size=12>Photo: " + item.credit + "</size></color>";
     }
 
     static CatalogDatabase Database()
@@ -214,8 +232,21 @@ public static class Catalog
         return true;
     }
 
+    // An achievement that belongs to no page (the endings): its toast, once ever. 'id' is only what is saved under.
+    public static bool Achieve(string id, string words)
+    {
+        if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(words) || PlayerPrefs.GetInt(Prefix + "achievement." + id, 0) == 1) return false;
+        PlayerPrefs.SetInt(Prefix + "achievement." + id, 1);
+        PlayerPrefs.Save();
+        CatalogUI.Ensure();
+        Discovered?.Invoke(new CatalogEntry { id = "achievement." + id, title = words, achievement = words });
+        return true;
+    }
+    static readonly string[] LooseAchievements = { "endingA", "endingB" };
+
     public static void ResetAll()
     {
+        foreach (string id in LooseAchievements) PlayerPrefs.DeleteKey(Prefix + "achievement." + id);
         foreach (CatalogEntry e in Entries) PlayerPrefs.DeleteKey(Prefix + e.id);
         PlayerPrefs.Save();
     }

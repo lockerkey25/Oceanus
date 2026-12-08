@@ -1,0 +1,27 @@
+# CORAL REEF -> BIRD: said as the bird stage opens, right beside the trawler (its engines are loud: see BirdStage.BringShip).
+# "MC: text" or "Spirit: text", one box per line (format: see whale.txt). The water spirit appears with their
+# first line, on the right, mirroring the bird; @disintegrate sends them away.
+# @yell doubles the voice blip of the next line (shouting over the trawler).
+# @sound name plays Resources/SFX/<name> as the next line starts.
+# <tip=words>word</tip> underlines a word and shows the words in a small box when the mouse rests on it.
+
+MC: Huh, I'm alive?
+Spirit: You reincarnated. 
+@yell
+MC: WHAT? I CANNOT HEAR YOU!
+Spirit: Ugh, this trawler is so loud. Noise pollution from you humans, as always. Ships like these drown out the sounds sea animals need to find food and find each other...
+@yell
+MC: HUUHH? 
+@yell
+Spirit: YOU REINCARNATED!
+MC: Oh Cod, this is awful... and now I'm flying?
+Spirit: Stop with your little jokes, this is serious.
+@achievement bird
+Spirit: And yes, you are now a <tip=seabirds in the family Sulidae>Gannet</tip>, the large seabird known for its dagger-like beak and spectacular plunge dives!
+MC: Oh. So how do I survive?
+Spirit: You just dive underwater to catch fish.
+MC: Just flying and diving? Gannet do that (gonna do that)! 
+@soundend ba_dum_tss
+MC: Heh, still got it...
+Spirit: Ugh... You shall experience first-wing how hard that is.
+@disintegrate

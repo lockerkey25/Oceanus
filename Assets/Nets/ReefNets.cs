@@ -75,6 +75,24 @@ public class ReefNets : MonoBehaviour
     [Tooltip("No road net this close to where the fish starts.")]
     public float roadKeepClear = 10f;
 
+    [System.Serializable]
+    public class Web
+    {
+        [Tooltip("Any open-water point in the passage. The web is measured from here: it spans rock to rock, up and down.")]
+        public Vector2 position;
+        [Tooltip("Turn it to span the passage left to right instead (a lying web, for a passage that runs up and down).")]
+        public bool lying;
+    }
+
+    [Header("Webs (hand-placed: a net across one particular passage, dash to get through)")]
+    [Tooltip("Placed before the random road nets, which keep their distance from these.")]
+    public List<Web> webs = new List<Web>
+    {
+        // Under the rock that hangs at x 16-20 (the one the 'Find a pillar coral' goal leads past): the way up the slope
+        // to the pillar coral at (19.7, -13.7) runs between that rock and the sea floor, about 2.3 units tall here.
+        new Web { position = new Vector2(18.4f, -14.3f) },
+    };
+
     [Tooltip("Freed fish follow the fish for the rest of the Reef (and are caught in the final net with it).")]
     public bool freedFishStay = true;
 
@@ -86,7 +104,10 @@ public class ReefNets : MonoBehaviour
 
     [Tooltip("Also put nets in Reef endless mode.")]
     public bool inEndless = true;
+    [Tooltip("No nets under the ship, or this far short of its stern.")]
+    public float shipMargin = 3f;
 
+    private float netsEndX = float.PositiveInfinity;
     private readonly List<NetTrap> nets = new List<NetTrap>();
     private Sprite[] fishArt;
 
@@ -96,8 +117,11 @@ public class ReefNets : MonoBehaviour
         yield return null;   // let the ecosystem spawn its hiding corals first
 
         fishArt = LoadFishArt();
+        // The water under the ship is the finale's: a net there tangles with the trawl.
+        netsEndX = NetFinale.ShipFromX() - shipMargin;
         List<Spot> list = spots != null && spots.Count > 0 ? spots : (autoPlace ? AutoSpots() : new List<Spot>());
-        foreach (Spot s in list) Build(s);
+        foreach (Spot s in list) if (s.position.x < netsEndX) Build(s);
+        BuildWebs();
         BuildRoadNets();
 
         foreach (NetTrap n in nets) totalTrapped += n.trapped.Count;
@@ -113,6 +137,41 @@ public class ReefNets : MonoBehaviour
 
     // ------------------------------------------------------------------ road nets
 
+    // The hand-placed webs: one net across each listed passage, measured from its point to the rock on both sides.
+    void BuildWebs()
+    {
+        if (webs == null || webs.Count == 0) return;
+        Sprite sprite = NetTrap.LoadSprite("net_panel");
+        Vector2 ext = sprite != null ? (Vector2)sprite.bounds.extents : new Vector2(1f, 1f);
+        foreach (Web w in webs)
+        {
+            Vector2 p = w.position;
+            float a = RockDistance(p, w.lying ? Vector2.left : Vector2.up, 6f), b = RockDistance(p, w.lying ? Vector2.right : Vector2.down, 6f);
+            float gap = a + b;
+            if (gap < 0.4f || gap > 5.5f) continue;                 // not a passage (or the rock isn't there): leave it out
+            Vector2 centre = w.lying ? new Vector2(p.x + (b - a) * 0.5f, p.y) : new Vector2(p.x, p.y + (a - b) * 0.5f);
+            StringRoadNet(sprite, ext, centre, gap, w.lying, false);
+        }
+    }
+
+    // A panel net as tall as the gap (a little into the rock on both ends), turned to cross the corridor.
+    NetTrap StringRoadNet(Sprite sprite, Vector2 ext, Vector2 centre, float gap, bool vertical, bool mayHoldFish)
+    {
+        float scale = (gap + 0.5f) / Mathf.Max(0.1f, ext.y * 2f);
+        NetTrap net = NetTrap.Create(sprite, centre, scale, NetTrap.Shape.Box, sortingLayer, sortingOrder, null, transform);
+        net.transform.rotation = Quaternion.Euler(0f, 0f, vertical ? 90f : 0f);
+        net.halfSize = new Vector2(ext.x * 0.35f, ext.y);   // a thin wall, the full height of the gap
+        net.sway = 1.5f;
+        net.bob = 0.02f;
+        net.MakeRoadBlock();
+        if (mayHoldFish && fishArt.Length > 0 && Random.value < trappedChance)
+            for (int i = Random.Range(fishPerNet.x, fishPerNet.y + 1); i > 0; i--)
+                net.AddTrappedFish(fishArt[Random.Range(0, fishArt.Length)], fishHeight, fishFaceRight, freedFishStay);
+        roadBlocks.Add(net);
+        nets.Add(net);
+        return net;
+    }
+
     void BuildRoadNets()
     {
         if (roadNets <= 0) return;
@@ -126,7 +185,7 @@ public class ReefNets : MonoBehaviour
         foreach (Corridor c in FindCorridors())
         {
             if (made >= roadNets) break;
-            bool ok = !ShelterZones.Contains(c.center, 1f);
+            bool ok = c.center.x < netsEndX && !ShelterZones.Contains(c.center, 1f);
             foreach (Vector2 a in avoid)          // the start, and the drifting nets (not on top of each other)
                 if (Vector2.Distance(a, c.center) < roadKeepClear) { ok = false; break; }
             foreach (NetTrap n in nets)           // not on top of a drifting net
@@ -135,19 +194,7 @@ public class ReefNets : MonoBehaviour
                 if (Vector2.Distance(r.transform.position, c.center) < roadSpacing) { ok = false; break; }
             if (!ok) continue;
 
-            // A panel net as tall as the gap (a little into the rock on both ends), turned to cross the corridor.
-            float scale = (c.gap + 0.5f) / Mathf.Max(0.1f, ext.y * 2f);
-            NetTrap net = NetTrap.Create(sprite, c.center, scale, NetTrap.Shape.Box, sortingLayer, sortingOrder, null, transform);
-            net.transform.rotation = Quaternion.Euler(0f, 0f, c.vertical ? 90f : 0f);
-            net.halfSize = new Vector2(ext.x * 0.35f, ext.y);   // a thin wall, the full height of the gap
-            net.sway = 1.5f;
-            net.bob = 0.02f;
-            net.MakeRoadBlock();
-            if (fishArt.Length > 0 && Random.value < trappedChance)
-                for (int i = Random.Range(fishPerNet.x, fishPerNet.y + 1); i > 0; i--)
-                    net.AddTrappedFish(fishArt[Random.Range(0, fishArt.Length)], fishHeight, fishFaceRight, freedFishStay);
-            roadBlocks.Add(net);
-            nets.Add(net);
+            StringRoadNet(sprite, ext, c.center, c.gap, c.vertical, true);
             made++;
         }
     }
@@ -289,7 +336,7 @@ public class ReefNets : MonoBehaviour
         {
             Vector2 p = new Vector2(Random.Range(area.xMin, area.xMax), Random.Range(area.yMin, area.yMax));
             float scale = Random.Range(scaleRange.x, scaleRange.y);
-            if (!OpenWater(p, clearRadius * scale)) continue;
+            if (p.x >= netsEndX || !OpenWater(p, clearRadius * scale)) continue;
             if (ShelterZones.Contains(p, 1.5f)) continue;
             bool ok = true;
             foreach (Vector2 a in avoid) if (Vector2.Distance(a, p) < keepClearRadius) { ok = false; break; }

@@ -12,6 +12,8 @@ using UnityEngine.UI;
 //   - Each freed knot hurts her and her creatures come thicker. On the two side strands it also makes the
 //     strand lash across the screen (OceanusHazards.Sweep); the three running upward stay where they are.
 //   - Free them all to finish the phase.
+// Endless (OceanusStage): the same fight with no end. Trash keeps catching in her hair again, the words grow from
+// 3 letters to 10 and the creatures thicken, very gradually; fewer jellyfish; it lasts until the turtle dies.
 public class OceanusPhase1 : MonoBehaviour
 {
     [Header("Quick time event")]
@@ -27,6 +29,17 @@ public class OceanusPhase1 : MonoBehaviour
     public float extraSeconds = 1.2f;
     [Header("Reach")]
     public float reach = 1.15f;
+    [Header("Endless")]
+    [Tooltip("Seconds before freed hair catches trash again: at the start, and at full difficulty.")]
+    public Vector2 regrowAfter = new Vector2(14f, 7f);
+    [Tooltip("Share of the story's seconds per letter left at the hardest.")]
+    public float fastestTyping = 0.7f;
+    public string longWordFile = "Oceanus/endless_words";
+    [System.NonSerialized] public bool endless;
+
+    // How far Endless has got: 0 as it starts, 1 = as hard as the story gets (about 40 words), and on past that.
+    float survived;
+    float Heat => (freed + survived / 20f) / 45f;
 
     // Strand paths in the drawing's pixels (640 x 360), from the scalp outwards, and how far along
     // each knot sits (outermost first). The right side mirrors the left. The outer knots sit well in from
@@ -47,12 +60,18 @@ public class OceanusPhase1 : MonoBehaviour
         public Vector2 art;
         public bool free;
         public Transform root;
-        public SpriteRenderer trash, shade, tangle, glint;
+        public SpriteRenderer trash, shade, tangle, glint, glint2;
         public float shake, tilt, offset;
+        public float born = -10f, regrowAt;      // Endless: when it caught again / catches again
     }
 
     readonly List<Strand> strands = new List<Strand>();
     readonly List<Knot> knots = new List<Knot>();
+    List<Sprite> pieces;                     // what a knot is dressed from
+    Color32[] drawing;
+    Sprite star;
+    float artPixel;
+    int dressed;
     OceanusRig rig;
     TurtleController turtle;
     OceanusHazards hazards;
@@ -64,7 +83,7 @@ public class OceanusPhase1 : MonoBehaviour
     Canvas hud;
     RectTransform shieldFill, healthFill, qteRoot, prompt;
     Text counter, hint;
-    static bool seenIntro => Tutorials.Seen("oceanus.howto");     // the how-to card shows once, ever
+    static bool seenIntro => Tutorials.Seen("oceanus.gallery");   // the how-to cards show once, ever
 
 
     public TurtleController Turtle => turtle;
@@ -94,22 +113,35 @@ public class OceanusPhase1 : MonoBehaviour
         snacks = gameObject.AddComponent<OceanusSnacks>();
         snacks.Init(turtle);
         GameOverMenu.CreateRuntime(turtle.Health, "Oceanus/eyes");
-        turtle.Health.OnDied += BossAssist.Died;           // keep dying and the fight eases
+        if (endless)
+        {
+            BossAssist.Clear();                            // Endless is the same for everyone
+            snacks.first = 10f;
+            snacks.bagChance = 0.55f;
+            snacks.jellyShield = 10f;
+            PaceSnacks();
+        }
+        else turtle.Health.OnDied += BossAssist.Died;      // keep dying and the fight eases
         BuildHud();
         turtle.Hurt += () => { if (rig != null) rig.Anger(0.35f); };
 
         OceanusFinale.WarmImpact();                          // the last word's picture, made while nothing is moving
-        if (lastPieceOnly) LeaveOnePiece();
-        else yield return Intro();
-        // Her own music (Resources/Music/oceanus_fight), in at once; the chase theme if it is missing.
+        // Her own music (Resources/Music/oceanus_fight), in as soon as the fight's tutorial cards (or the fight itself) begin;
+        // the chase theme if it is missing.
         AudioClip fightMusic = AudioManager.Track("oceanus_fight");
         OceanusDescent.TalkSounding = false;                 // the whale's calls end with her talk music
         if (fightMusic != null) AudioManager.FadeMusicTo(fightMusic, 0.5f, 0.2f); else AudioManager.PlayChaseMusic();
+        if (lastPieceOnly) LeaveOnePiece();
+        else yield return Intro();
         playing = true;
         if (!lastPieceOnly) { turtle.safe = false; hazards.Begin(); snacks.Begin(); }     // the test is left in peace
         if (bossBar != null) bossBar.Appear();
 
-        while (freed < knots.Count) yield return null;
+        while (endless || freed < knots.Count)             // (Endless never gets past here)
+        {
+            if (endless && !turtle.IsDead) { survived += Time.deltaTime; Regrow(); }
+            yield return null;
+        }
 
         // Done. No fanfare: the last word cuts straight to the finale (an impact frame, then the dark).
         playing = false;
@@ -202,43 +234,75 @@ public class OceanusPhase1 : MonoBehaviour
     // wound across it (pointing the way that strand runs), and a glint.
     void BuildKnots()
     {
-        var trash = new List<Sprite>();
+        pieces = new List<Sprite>();
         for (int i = 0; i < 4; i++)
         {
             Texture2D t = Resources.Load<Texture2D>("Oceanus/trash_" + i);
-            if (t != null) trash.Add(Sprite.Create(t, new Rect(0, 0, t.width, t.height), new Vector2(0.5f, 0.5f), t.height / 1.15f, 0, SpriteMeshType.FullRect));
+            if (t != null) pieces.Add(Sprite.Create(t, new Rect(0, 0, t.width, t.height), new Vector2(0.5f, 0.5f), t.height / 1.15f, 0, SpriteMeshType.FullRect));
         }
         // The size of one pixel of her drawing, so the wound hair is drawn as blocky as the rest.
-        float artPixel = Vector2.Distance(rig.ArtToWorld(Vector2.zero, 3), rig.ArtToWorld(new Vector2(100f, 0f), 3)) / 100f;
+        artPixel = Vector2.Distance(rig.ArtToWorld(Vector2.zero, 3), rig.ArtToWorld(new Vector2(100f, 0f), 3)) / 100f;
         if (artPixel < 0.01f || artPixel > 0.15f) artPixel = 0.0297f * OceanusStage.WorldScale;
-        Color32[] drawing = Drawing();
-        Sprite star = Glint(1f / artPixel);
-        int n = 0;
+        drawing = Drawing();
+        star = Glint(1f / artPixel);
         foreach (Strand s in strands)
             for (int depth = 0; depth < s.knots.Length; depth++)
             {
                 Knot k = new Knot { strand = s, depth = depth, art = Along(s.path, s.knots[depth]) };
-                k.root = new GameObject("Knot").transform;
-                k.root.SetParent(transform, false);
-                Sprite piece = trash.Count > 0 ? trash[n % trash.Count] : star;
-                k.tilt = Random.Range(-35f, 35f);
-                k.offset = n * 0.37f;
-                // Some pieces are tucked into the lower layers of her hair, in the cracks, behind the front locks.
-                int tuck = 0;     // (tucking pieces under the front hair hid them completely: all stay in view)
-                k.shade = Piece(k.root, piece, 43 + tuck, Vector3.one * 1.04f);
-                k.trash = Piece(k.root, piece, 44 + tuck, Vector3.one);
-                k.tangle = Piece(k.root, Tangle(11 + n * 13, 1f / artPixel, HairColour(drawing, k.art)), 45 + tuck, Vector3.one);
-                Vector2 way = Along(s.path, s.knots[depth] + 0.06f) - Along(s.path, s.knots[depth] - 0.06f);
-                float along = Mathf.Atan2(-way.y, way.x) * Mathf.Rad2Deg;
-                if (along > 90f) along -= 180f; else if (along < -90f) along += 180f;      // either way along the strand
-                k.tangle.transform.localRotation = Quaternion.Euler(0f, 0f, along);
-                k.glint = Piece(k.root, star, 46 + tuck, Vector3.one);
-                k.glint.transform.localPosition = new Vector3(0.14f, 0.2f, 0f);
+                Dress(k);
                 s.list.Add(k);
                 knots.Add(k);
-                n++;
             }
     }
+
+    // The next piece of trash, hung in its place.
+    void Dress(Knot k)
+    {
+        int n = dressed++;
+        Strand s = k.strand;
+        k.root = new GameObject("Knot").transform;
+        k.root.SetParent(transform, false);
+        Sprite piece = pieces.Count > 0 ? pieces[n % pieces.Count] : star;
+        k.tilt = Random.Range(-35f, 35f);
+        k.offset = n * 0.37f;
+        // Some pieces are tucked into the lower layers of her hair, in the cracks, behind the front locks.
+        int tuck = 0;     // (tucking pieces under the front hair hid them completely: all stay in view)
+        k.shade = Piece(k.root, piece, 43 + tuck, Vector3.one * 1.04f);
+        k.trash = Piece(k.root, piece, 44 + tuck, Vector3.one);
+        k.tangle = Piece(k.root, Tangle(11 + n * 13, 1f / artPixel, HairColour(drawing, k.art)), 45 + tuck, Vector3.one);
+        Vector2 way = Along(s.path, s.knots[k.depth] + 0.06f) - Along(s.path, s.knots[k.depth] - 0.06f);
+        float along = Mathf.Atan2(-way.y, way.x) * Mathf.Rad2Deg;
+        if (along > 90f) along -= 180f; else if (along < -90f) along += 180f;      // either way along the strand
+        k.tangle.transform.localRotation = Quaternion.Euler(0f, 0f, along);
+        k.glint = Piece(k.root, star, 46 + tuck, Vector3.one);
+        k.glint.transform.localPosition = new Vector3(0.14f, 0.2f, 0f);
+        k.glint2 = Piece(k.root, star, 46 + tuck, Vector3.one);                 // a smaller second sparkle, opposite corner
+        k.glint2.transform.localPosition = new Vector3(-0.16f, -0.1f, 0f);
+    }
+
+    // Endless: freed hair catches something again after a while, sooner if there is little left to untangle.
+    void Regrow()
+    {
+        int left = 0;
+        Knot next = null;
+        foreach (Knot k in knots)
+        {
+            if (!k.free) { left++; continue; }
+            if (Time.time >= k.regrowAt)
+            {
+                k.free = false;
+                Dress(k);
+                k.born = Time.time;
+                NetFX.RopeBurst(rig.ArtToWorld(k.art, 3), new Color(0.6f, 0.72f, 1f), 10, 0.5f);
+                AudioManager.Sfx("trash_loose", 0.45f, 0.08f, 0.2f);
+                left++;
+            }
+            else if (next == null || k.regrowAt < next.regrowAt) next = k;
+        }
+        if (left < 3 && next != null) next.regrowAt = Mathf.Min(next.regrowAt, Time.time + 2f);
+    }
+
+    void PaceSnacks() => snacks.every = Vector2.Lerp(new Vector2(12f, 18f), new Vector2(18f, 26f), Heat);     // fewer and fewer
 
     SpriteRenderer Piece(Transform parent, Sprite s, int order, Vector3 scale)
     {
@@ -371,11 +435,12 @@ public class OceanusPhase1 : MonoBehaviour
             Vector3 at = rig.ArtToWorld(k.art, 3);
             // The hair swings wide: a knot near the edge stays on screen.
             at = new Vector3(Mathf.Clamp(at.x, -edgeX, edgeX),
-                             Mathf.Clamp(at.y, -edgeY, BossBar.Enabled ? BossBar.KnotCeiling(at.x, edgeY) : edgeY), at.z);   // clear of her bar
+                             Mathf.Clamp(at.y, -edgeY, BossBar.Enabled && !endless ? BossBar.KnotCeiling(at.x, edgeY) : edgeY), at.z);   // clear of her bar
             k.shake = Mathf.MoveTowards(k.shake, 0f, Time.deltaTime * 3f);
             k.root.position = at + (Vector3)(Random.insideUnitCircle * 0.08f * k.shake);
             bool open = Reachable(k);
-            k.root.localScale = Vector3.one * (open ? 1f : 0.8f);
+            float grow = Mathf.Clamp01((time - k.born) / 0.45f);       // (Endless: it pops back into her hair)
+            k.root.localScale = Vector3.one * ((open ? 1f : 0.8f) * (grow + 0.35f * Mathf.Sin(grow * Mathf.PI)));
             // A loose piece rocks in the water; one deeper in is held still and in shadow.
             float rock = open ? Mathf.Sin(time * 2.1f + k.offset * 5f) * 7f : 0f;
             k.trash.transform.localRotation = Quaternion.Euler(0f, 0f, k.tilt + rock);
@@ -384,11 +449,20 @@ public class OceanusPhase1 : MonoBehaviour
             k.trash.color = Out(open ? new Color(0.95f, 0.96f, 1f, 1f) : new Color(0.62f, 0.68f, 0.93f, 1f), seen);
             k.tangle.color = Out(open ? Color.white : new Color(0.86f, 0.9f, 1f, 1f), seen);
             k.shade.color = Out(new Color(0.05f, 0.09f, 0.34f, 0.55f), seen);
-            // Now and then the light catches a piece that can be pulled free.
-            float turn = Mathf.Repeat(time * 0.6f + k.offset, 1f);
-            float flash = open && turn < 0.3f ? Mathf.Sin(turn / 0.3f * Mathf.PI) : 0f;
+            // The light keeps catching a piece that can be pulled free (user: make the shiny trash more
+            // noticeable): a big glint about once a second, a smaller one in between, and the piece swells a little
+            // with each glint. Still no halo or rings (2026-11-27 decision).
+            float turn = Mathf.Repeat(time * 0.9f + k.offset, 1f);
+            float flash = open && turn < 0.35f ? Mathf.Sin(turn / 0.35f * Mathf.PI) : 0f;
+            float turn2 = Mathf.Repeat(turn + 0.5f, 1f);
+            float flash2 = open && turn2 < 0.3f ? Mathf.Sin(turn2 / 0.3f * Mathf.PI) : 0f;
             k.glint.color = new Color(1f, 1f, 1f, flash * seen);
-            k.glint.transform.localScale = Vector3.one * (0.5f + 0.6f * flash);
+            k.glint.transform.localScale = Vector3.one * (0.7f + 1.1f * flash);
+            k.glint.transform.localRotation = Quaternion.Euler(0f, 0f, flash * 25f);
+            k.glint2.color = new Color(1f, 1f, 1f, 0.85f * flash2 * seen);
+            k.glint2.transform.localScale = Vector3.one * (0.4f + 0.6f * flash2);
+            if (open) k.trash.transform.localScale = Vector3.one * (1f + 0.1f * flash);
+            k.shade.transform.localScale = k.trash.transform.localScale * 1.04f;
         }
     }
 
@@ -426,7 +500,7 @@ public class OceanusPhase1 : MonoBehaviour
         }
 
         // Her bar, bottom centre: what is left of the trash. (BossBar.Enabled off: the old count at the bottom.)
-        if (BossBar.Enabled) bossBar = BossBar.Create(hud.transform, () => 1f - StoryProgress, "OCEANUS", 1, 1, true);          // one fight: no phase count
+        if (BossBar.Enabled && !endless) bossBar = BossBar.Create(hud.transform, () => 1f - StoryProgress, "OCEANUS", 1, 1, true);          // one fight: no phase count
 
         counter = UIKit.Text("Knots", hud.transform, "", 28, Color.white);
         counter.enabled = bossBar == null;
@@ -488,33 +562,15 @@ public class OceanusPhase1 : MonoBehaviour
     // ------------------------------------------------------------------ cards
     IEnumerator Intro()
     {
-        if (seenIntro) { yield return Banner("UNTANGLE HER HAIR", 1.6f); yield break; }
-        Tutorials.Mark("oceanus.howto");
+        if (seenIntro || endless) yield break;                  // no banner: the fight just starts
+        Tutorials.Mark("oceanus.gallery");
         Catalog.Discover("deepsea", null, true);
-        GameObject card = StoryCard.Build(hud.transform, "UNTANGLE HER HAIR",
-            "F by glinting trash, type the word.\nDodge her. In a bubble? Mash SPACE.\nEat jellyfish for shield, not bags.");
-        float shown = Time.unscaledTime;
-        yield return null;
-        while (!(Time.unscaledTime - shown > 0.8f && Time.timeScale > 0f && ContinueIndicator.Pressed())) yield return null;
-        AudioManager.Sfx("ui_select", 0.7f, 0.03f);
-        Destroy(card);
-        yield return null;   // let that key press go by
-    }
-
-    IEnumerator Banner(string words, float seconds)
-    {
-        Text t = UIKit.Text("Banner", hud.transform, words, 80, Color.white);
-        t.font = UIKit.TitleFont();
-        UIKit.Center(t.rectTransform, new Vector2(1700f, 130f), new Vector2(0f, -250f));
-        Edge(t);
-        for (float s = 0f; s < seconds; s += Time.deltaTime)
-        {
-            float a = Mathf.Clamp01(Mathf.Min(s / 0.3f, (seconds - s) / 0.5f));
-            t.color = new Color(1f, 1f, 1f, a);
-            t.rectTransform.localScale = Vector3.one * (1f + 0.15f * Mathf.Clamp01(1f - s / 0.3f));
-            yield return null;
-        }
-        Destroy(t.gameObject);
+        // Three clips to page through (A / D), then ENTER starts the fight.
+        ClipCard cards = ClipCard.Create(transform, 150, "untangle", "snacks", "dangers");
+        if (cards == null) yield break;
+        turtle.locked = true;                                   // A and D turn the pages, not the turtle
+        yield return cards.Run();
+        turtle.locked = false;
     }
 
     // ------------------------------------------------------------------ every frame
@@ -530,11 +586,18 @@ public class OceanusPhase1 : MonoBehaviour
             Vector2 half = new Vector2(cam.orthographicSize * cam.aspect, cam.orthographicSize);
             rig.lookAt = new Vector2(turtle.Position.x / half.x, turtle.Position.y / half.y);
         }
-        hazards.Progress = knots.Count > 0 ? freed / (float)knots.Count : 0f;
+        hazards.Progress = endless ? Mathf.Clamp01(Heat) : knots.Count > 0 ? freed / (float)knots.Count : 0f;
+        hazards.Overtime = endless ? Mathf.Clamp((Heat - 1f) * 0.35f, 0f, 0.8f) : 0f;
+        if (endless) PaceSnacks();
 
         if (shieldFill != null) shieldFill.anchorMax = new Vector2(Mathf.Clamp01(turtle.Shield / Mathf.Max(1f, turtle.maxShield)), 1f);
         if (healthFill != null) healthFill.anchorMax = new Vector2(Mathf.Clamp01(turtle.Health.Fraction), 1f);
-        counter.text = "KNOTS " + freed + "/" + knots.Count;
+        if (endless)
+        {
+            int seconds = EndlessRun.Get("time");
+            counter.text = "TRASH FREED " + freed + "    " + seconds / 60 + ":" + (seconds % 60).ToString("00");
+        }
+        else counter.text = "KNOTS " + freed + "/" + knots.Count;
         if (hint != null && playing && Time.timeSinceLevelLoad > 40f) hint.color = new Color(1f, 1f, 1f, Mathf.MoveTowards(hint.color.a, 0f, Time.deltaTime));
 
         Knot nearest = null;
@@ -573,8 +636,11 @@ public class OceanusPhase1 : MonoBehaviour
         if (words == null)
         {
             words = new List<string>();
-            TextAsset file = Resources.Load<TextAsset>(wordFile);
-            if (file != null)
+            // (the long list only matters to Endless: the story asks for lengths the first list has)
+            foreach (string listed in new[] { wordFile, longWordFile })
+            {
+                TextAsset file = Resources.Load<TextAsset>(listed);
+                if (file == null) continue;
                 foreach (string raw in file.text.Split('\n'))
                 {
                     string line = raw;
@@ -584,6 +650,7 @@ public class OceanusPhase1 : MonoBehaviour
                     foreach (char ch in line.ToUpperInvariant()) if (ch >= 'A' && ch <= 'Z') clean.Append(ch);
                     if (clean.Length > 0) words.Add(clean.ToString());
                 }
+            }
             if (words.Count == 0) { Debug.LogWarning("OceanusPhase1: no words in Resources/" + wordFile + ".txt, using a few defaults."); words.AddRange(FallbackWords); }
         }
         var pool = new List<string>();
@@ -596,8 +663,10 @@ public class OceanusPhase1 : MonoBehaviour
             foreach (string w in words) best = Mathf.Min(best, Mathf.Abs(w.Length - length));
             foreach (string w in words) if (Mathf.Abs(w.Length - length) == best) pool.Add(w);
         }
-        return pool[Random.Range(0, pool.Count)];
+        if (pool.Count > 1) pool.Remove(lastPicked);       // not the same word twice running
+        return lastPicked = pool[Random.Range(0, pool.Count)];
     }
+    string lastPicked;
 
     // The letter key pressed this frame (A-Z), or '\0'.
     static char LetterPressed(Keyboard kb)
@@ -619,8 +688,10 @@ public class OceanusPhase1 : MonoBehaviour
 
         // A word from the dictionary file to type, longer for knots deeper in the hair.
         int lastLayer = k.strand.knots.Length - 1;
-        string word = PickWord(k.depth == 0 ? 3 : k.depth == lastLayer ? 5 : 4);     // 3, 4, and 5 letters only for the innermost layer
-        if (knots.Count - freed == 1) word = LastWord;                               // the very last piece is always this word
+        int length = endless ? Mathf.Clamp(3 + freed / 10 + (k.depth > 0 ? 1 : 0), 3, 10)     // one letter longer every ten words
+                             : k.depth == 0 ? 3 : k.depth == lastLayer ? 5 : 4;          // 3, 4, and 5 letters only for the innermost layer
+        string word = PickWord(length);
+        if (!endless && knots.Count - freed == 1) word = LastWord;                   // the very last piece is always this word
         int count = word.Length;
 
         qteRoot = UIKit.Rect("Quick Time Event", hud.transform);
@@ -629,7 +700,7 @@ public class OceanusPhase1 : MonoBehaviour
         var marks = new Text[count];
         for (int i = 0; i < count; i++)
         {
-            faces[i] = UIKit.Box("Key", qteRoot, new Vector2(76f, 72f), new Vector2((i - (count - 1) * 0.5f) * 96f, 0f), KeyIdle, 5f, out Image b);
+            faces[i] = UIKit.Box("Key", qteRoot, new Vector2(76f, 72f), new Vector2((i - (count - 1) * 0.5f) * 96f, 0f), KeyIdle, 5f, out Image b);   // (10 letters: 940 wide, fits)
             marks[i] = UIKit.Text("Letter", faces[i].rectTransform, word[i].ToString(), 30, Color.white);
             UIKit.Stretch(marks[i].rectTransform);
         }
@@ -639,7 +710,8 @@ public class OceanusPhase1 : MonoBehaviour
         fill.rectTransform.anchorMin = Vector2.zero; fill.rectTransform.anchorMax = Vector2.one;
         fill.rectTransform.offsetMin = new Vector2(2f, 2f); fill.rectTransform.offsetMax = new Vector2(-2f, -2f);
 
-        float total = (extraSeconds + secondsPerKey * count) * BossAssist.Ease(BossAssist.typing), left = total;
+        float perKey = secondsPerKey * (endless ? Mathf.Lerp(1f, fastestTyping, Heat / 1.5f) : 1f);
+        float total = (extraSeconds + perKey * count) * BossAssist.Ease(BossAssist.typing), left = total;
         int done = 0;
         float wrong = 0f;
         bool letGo = false;
@@ -654,7 +726,7 @@ public class OceanusPhase1 : MonoBehaviour
                 {
                     char pressed = LetterPressed(kb);
                     if (kb.spaceKey.wasPressedThisFrame) letGo = true;
-                    else if (pressed == word[done]) { done++; k.shake = 1f; AudioManager.Sfx("ui_hover", 0.7f, 0.05f, 0.02f); }
+                    else if (pressed == word[done]) { done++; if (endless) EndlessRun.Add("letters"); k.shake = 1f; AudioManager.Sfx("ui_hover", 0.7f, 0.05f, 0.02f); }
                     else if (pressed != '\0') { left -= wrongLetterPenalty; wrong = 1f; AudioManager.Sfx("eat_trash", 0.6f, 0.05f, 0.1f); }
                 }
             }
@@ -676,14 +748,18 @@ public class OceanusPhase1 : MonoBehaviour
         }
 
         turtle.Hurt -= broken;
-        if (done >= count && knots.Count - freed == 1)
+        if (!endless && done >= count && knots.Count - freed == 1)
         {
             Vector2 screen = ((RectTransform)hud.transform).rect.size;     // as parts of the screen, so any canvas can find it again
             LastWordSpot = new Vector2(0.5f + qteRoot.anchoredPosition.x / screen.x, 0.5f + qteRoot.anchoredPosition.y / screen.y);
         }
         Destroy(qteRoot.gameObject);
         turtle.locked = false;
-        if (done >= count) Free(k);
+        if (done >= count)
+        {
+            if (endless) { EndlessRun.Add("words"); EndlessRun.Max("longest", count); }
+            Free(k);
+        }
         else if (left <= 0f)
         {
             NetFX.Popup(k.root.position + Vector3.up * 0.7f, "TANGLED!", new Color(1f, 0.55f, 0.8f));
@@ -697,6 +773,7 @@ public class OceanusPhase1 : MonoBehaviour
     {
         k.free = true;
         freed++;
+        if (endless) k.regrowAt = Time.time + Mathf.Lerp(regrowAfter.x, regrowAfter.y, Heat) * Random.Range(0.85f, 1.15f);
         Vector3 at = k.root.position;
         NetFX.RopeBurst(at, new Color(0.7f, 0.82f, 1f), 18, 0.8f);
         NetFX.Popup(at + Vector3.up * 0.7f, "FREED!", new Color(0.75f, 1f, 0.9f));
@@ -704,7 +781,7 @@ public class OceanusPhase1 : MonoBehaviour
         StartCoroutine(Discard(k));
         rig.Anger(2f);
         rig.Tug(k.art, 3);                // the lock it was torn out of whips and settles
-        if (freed >= knots.Count || !k.strand.lashes) return;
+        if ((!endless && freed >= knots.Count) || !k.strand.lashes) return;
 
         // That strand lashes out from the side it hung on, round through the lower water.
         Vector2 pivot = rig.ArtToWorld(k.strand.path[0], 2);
@@ -721,23 +798,31 @@ public class OceanusPhase1 : MonoBehaviour
     // The piece of trash tumbles away, and the hair that held it slips off.
     IEnumerator Discard(Knot k)
     {
+        Transform root = k.root;             // kept: in Endless the knot is dressed again later
+        SpriteRenderer piece = k.trash, tangle = k.tangle;
         k.shade.enabled = false;
         k.glint.enabled = false;
-        Transform held = k.tangle.transform;
+        if (k.glint2 != null) k.glint2.enabled = false;
+        Transform held = tangle.transform;
         held.SetParent(transform, true);
         Vector3 size = held.localScale, velocity = new Vector3(Random.Range(-1.5f, 1.5f), -0.5f, 0f);
         for (float t = 0f; t < 1.6f; t += Time.deltaTime)
         {
             velocity.y -= 3f * Time.deltaTime;
-            k.root.position += velocity * Time.deltaTime;
-            k.root.Rotate(0f, 0f, 220f * Time.deltaTime);
-            k.trash.color = new Color(1f, 1f, 1f, 1f - t / 1.6f);
+            root.position += velocity * Time.deltaTime;
+            root.Rotate(0f, 0f, 220f * Time.deltaTime);
+            piece.color = new Color(1f, 1f, 1f, 1f - t / 1.6f);
             float slip = Mathf.Clamp01(t / 0.45f);
             held.localScale = Vector3.Scale(size, new Vector3(1f + 0.35f * slip, 1f - 0.7f * slip, 1f));
-            k.tangle.color = new Color(1f, 1f, 1f, 1f - slip);
+            tangle.color = new Color(1f, 1f, 1f, 1f - slip);
             yield return null;
         }
-        k.tangle.enabled = false;
-        k.root.gameObject.SetActive(false);
+        tangle.enabled = false;
+        root.gameObject.SetActive(false);
+        if (!endless) yield break;
+        Destroy(tangle.sprite.texture);      // every one is drawn afresh, so don't let them pile up
+        Destroy(tangle.sprite);
+        Destroy(tangle.gameObject);
+        Destroy(root.gameObject);
     }
 }

@@ -1,4 +1,7 @@
 # THE WATER SPIRIT, in the opening, over the third clip (the clip waits on its first picture).
 # One "Spirit: text" per line; each line is its own box. Lines starting with # are comments.
+# @wave: the clip stops holding still and plays (the wand wave and spell) as the next line is said.
 
 Spirit: You wronged her. Now you're going to experience what it's like to be us!
+@wave
+Spirit: ATONE for your mistake.

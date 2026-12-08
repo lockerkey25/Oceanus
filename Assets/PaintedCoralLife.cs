@@ -4,7 +4,8 @@ using UnityEngine;
 
 // A coral painted into the Reef's decor art lives and dies like the hiding corals: it hides the fish, it wears
 // down (a thin bar under it shows how long it has left when the fish is near), turns to bleached grey,
-// crumbles and dies. Dead, it can't hide anyone, has no [F] bubble, and the quest marker looks elsewhere.
+// crumbles and dies, collapsing into a heap of white rubble. Dead, it can't hide anyone, has no [F] bubble,
+// and the quest marker looks elsewhere.
 // ReefCoralGuide adds one of these for each painted coral.
 public class PaintedCoralLife : MonoBehaviour
 {
@@ -18,7 +19,10 @@ public class PaintedCoralLife : MonoBehaviour
     public float barShowDistance = 7f;
 
     SpriteRenderer art, overlay, front, barBack, barFill;
+    SpriteRenderer rock;          // the rock tile it stands on (ReefMaze_Rock_* beside its ReefMaze_Decor_* tile)
+    bool overlayGone;             // the bleach overlay has finished its collapse
     Sprite picture;
+    string rubbleName;
     Vector2 center, size;
     float life = 1f;
     PlayerMovement player;
@@ -36,15 +40,17 @@ public class PaintedCoralLife : MonoBehaviour
     // Where it hides things: the painted part, like the hiding corals' zones.
     public Bounds Zone => new Bounds(center, new Vector3(size.x * 0.8f, size.y * 0.79f, 1f));
 
-    public void Init(SpriteRenderer art, Sprite picture, Vector2 center, Vector2 size)
+    public void Init(SpriteRenderer art, Sprite picture, Vector2 center, Vector2 size, string rubbleName)
     {
-        this.art = art; this.picture = picture; this.center = center; this.size = size;
+        this.art = art; this.picture = picture; this.center = center; this.size = size; this.rubbleName = rubbleName;
     }
 
     void Start()
     {
         player = FindAnyObjectByType<PlayerMovement>();
         if (art == null || picture == null) { enabled = false; return; }
+        GameObject rockTile = GameObject.Find(art.gameObject.name.Replace("Decor", "Rock"));
+        if (rockTile != null) rock = rockTile.GetComponent<SpriteRenderer>();
         if (greyMat == null)
         {
             Shader sh = Resources.Load<Shader>("Shaders/OceanusGreySprite");
@@ -102,11 +108,48 @@ public class PaintedCoralLife : MonoBehaviour
         Dead = true;
         AudioManager.SfxIfVisible("coral_break", new Bounds(center, size), 0.8f);
         for (int i = 0; i < 40; i++) Crumb(1f);
-        overlay.color = new Color(0.46f, 0.47f, 0.52f, 1f);     // the bleached skeleton stays, behind the fish now
         if (front != null) front.enabled = false;
         overlay.sortingLayerID = art.sortingLayerID;
         overlay.sortingOrder = art.sortingOrder + 1;
         HideBar();
+        yield return Collapse();
+    }
+
+    // What stays behind: a heap of white rubble, behind the fish. The standing coral is part of the decor
+    // tile's picture, so a mask in its shape cuts it out of the tile.
+    IEnumerator Collapse()
+    {
+        Sprite heap = CoralRubble.Picture(rubbleName, size.x);
+        if (heap == null)
+        {
+            overlay.color = new Color(0.46f, 0.47f, 0.52f, 1f);     // no picture baked for this one: a grey skeleton stays
+            yield break;
+        }
+        GameObject m = new GameObject("Coral Cut Out");
+        m.transform.SetParent(transform, false);
+        m.transform.position = overlay.transform.position;
+        m.transform.localScale = overlay.transform.localScale;
+        SpriteMask mask = m.AddComponent<SpriteMask>();
+        mask.sprite = picture;
+        mask.alphaCutoff = 0.01f;
+        art.maskInteraction = SpriteMaskInteraction.VisibleOutsideMask;
+        const float time = 0.35f;
+        CoralRubble.Place(heap, new Vector3(center.x, center.y, 0f), Vector3.one, art.sortingLayerID, art.sortingOrder + 1, time)
+                   .transform.SetParent(transform, true);
+
+        // The standing shape sags into the heap as it fades.
+        Vector3 from = overlay.transform.localScale;
+        overlay.sortingOrder = art.sortingOrder + 2;
+        for (float t = 0f; t < time; t += Time.deltaTime)
+        {
+            float k = t / time, squash = 1f - 0.8f * k * k;
+            overlay.transform.localScale = new Vector3(from.x, from.y * squash, 1f);
+            overlay.transform.position = new Vector3(center.x, center.y - size.y * 0.5f * (1f - squash), 0f);
+            overlay.color = new Color(0.9f, 0.92f, 0.96f, 1f - k);
+            yield return null;
+        }
+        overlay.enabled = false;
+        overlayGone = true;
     }
 
     void Crumb(float p)
@@ -125,6 +168,12 @@ public class PaintedCoralLife : MonoBehaviour
 
     void Update()
     {
+        // The copies drawn over the fish follow the map: if its tile is not being drawn (seen in the web build:
+        // the map tiles went missing while the copies stayed, so corals hung in open water), they hide too.
+        bool mapShown = art != null && art.isVisible && (rock == null || rock.isVisible);
+        if (front != null) front.enabled = mapShown && !Dead;
+        if (overlay != null && !overlayGone) overlay.enabled = mapShown;
+
         for (int i = bits.Count - 1; i >= 0; i--)
         {
             Bit b = bits[i];

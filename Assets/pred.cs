@@ -2,6 +2,17 @@ using UnityEngine;
 
 public class Pred : MonoBehaviour
 {
+    // Every predator alive right now (PredatorWarning, CatalogWatcher read this instead of searching the scene).
+    public static readonly System.Collections.Generic.List<Pred> All = new System.Collections.Generic.List<Pred>();
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetAll() => All.Clear();
+    void OnEnable() { if (!All.Contains(this)) All.Add(this); }
+    void OnDisable() => All.Remove(this);
+    // Shared, reused query results (the "...All" physics calls made a new array every search: garbage = hitches).
+    static readonly System.Collections.Generic.List<Collider2D> nearby = new System.Collections.Generic.List<Collider2D>();
+    static readonly System.Collections.Generic.List<RaycastHit2D> between = new System.Collections.Generic.List<RaycastHit2D>();
+    static ContactFilter2D everything = new ContactFilter2D { useTriggers = true };
+
     [Header("Movement")]
     public float speed = 1f;
     public float minChangeTime = 1f;    // shortest time before picking a new direction
@@ -345,13 +356,13 @@ public class Pred : MonoBehaviour
 
     Transform FindNearestPrey()
     {
-        Collider2D[] hits = Physics2D.OverlapCircleAll(transform.position, detectionRadius);
+        Physics2D.OverlapCircle(transform.position, detectionRadius, everything, nearby);
         Transform nearest = null;
         float closestDistance = detectionRadius;
 
-        for (int i = 0; i < hits.Length; i++)
+        for (int i = 0; i < nearby.Count; i++)
         {
-            Collider2D col = hits[i];
+            Collider2D col = nearby[i];
             if (col == null || col.gameObject == gameObject || !col.CompareTag(preyTag)) continue;
 
             float distance = Vector2.Distance(transform.position, col.transform.position);
@@ -370,9 +381,9 @@ public class Pred : MonoBehaviour
         if (ShelterZones.Contains(prey.position)) return true;      // inside a coral (painted ones have no collider)
         if (ShelterZones.Blocks(transform.position, prey.position)) return true;   // behind one: the coral is in the way
         // Check everything between the predator and the prey
-        RaycastHit2D[] hits = Physics2D.LinecastAll(transform.position, prey.position);
+        Physics2D.Linecast(transform.position, prey.position, everything, between);
 
-        foreach (RaycastHit2D hit in hits)
+        foreach (RaycastHit2D hit in between)
         {
             if (hit.collider.CompareTag(shelterTag))
             {

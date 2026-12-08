@@ -51,8 +51,10 @@ public class ChaseShelterMarker : MonoBehaviour
         glyph.preserveAspect = true;
         UIKit.Center(glyph.rectTransform, new Vector2(17f, 17f), Vector2.zero);
         glyph.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -45f);
-        pointer = UIKit.Image("Pointer", marker, Mint).rectTransform;
-        pointer.sizeDelta = new Vector2(5f, 26f);
+        Image arrow = UIKit.Image("Pointer", marker, Mint);
+        arrow.sprite = FishPointer.Arrow(Mint);
+        pointer = arrow.rectTransform;
+        pointer.sizeDelta = new Vector2(22f, 22f);
         words = UIKit.Text("Words", marker, "", 16, Color.white);
         UIKit.Center(words.rectTransform, new Vector2(300f, 26f), new Vector2(0f, -42f));
         Outline o = words.gameObject.AddComponent<Outline>();
@@ -69,28 +71,28 @@ public class ChaseShelterMarker : MonoBehaviour
         if (!show) return;
 
         float k = Screen.height / 1080f;
-        Vector2 screen;
-        Vector2 aim;
+        float bob = Mathf.Sin(Time.unscaledTime * 4f) * 4f;
         Transform coral = director.ShelterCoral;
-        if (coral != null)
+        SpriteRenderer art = coral != null ? coral.GetComponentInChildren<SpriteRenderer>() : null;
+        Vector2 aim;
+        if (art != null && cam.WorldToScreenPoint(art.bounds.center).x < Screen.width)
         {
-            Vector3 s = cam.WorldToScreenPoint(coral.position + Vector3.up * 1.6f);
-            bool on = s.x > 0f && s.x < Screen.width;
-            screen = on ? new Vector2(s.x, s.y) : new Vector2(Screen.width - 200f * k, Screen.height * 0.5f);
-            aim = on ? Vector2.down : Vector2.right;
+            Bounds b = art.bounds;                 // above the coral, the triangle at its middle
+            aim = ReefQuests.Point(cam, canvas, marker, pointer, new Vector2(b.center.x, b.max.y + 0.9f), b.center, bob, 200f, 150f, 300f);
             words.text = "REACH THE CORAL";
         }
         else
         {
-            screen = new Vector2(Screen.width - 200f * k, Screen.height * 0.62f);
+            // Not in sight yet: it waits on the right edge, counting down.
+            Vector2 screen = new Vector2(Screen.width - 200f * k, Screen.height * 0.62f);
             aim = Vector2.right;
             float left = director.ShelterMetres;
-            words.text = left >= 0f ? "CORAL IN " + Mathf.CeilToInt(left) + " m" : "CORAL AHEAD";
+            words.text = coral != null ? "REACH THE CORAL" : left >= 0f ? "CORAL IN " + Mathf.CeilToInt(left) + " m" : "CORAL AHEAD";
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(canvas, screen, null, out Vector2 local);
+            marker.anchoredPosition = Vector2.Lerp(marker.anchoredPosition, local, 1f - Mathf.Exp(-14f * Time.unscaledDeltaTime));
+            pointer.anchoredPosition = aim * (44f + bob);
+            pointer.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(aim.y, aim.x) * Mathf.Rad2Deg - 90f);
         }
-        RectTransformUtility.ScreenPointToLocalPointInRectangle(canvas, screen, null, out Vector2 local);
-        marker.anchoredPosition = Vector2.Lerp(marker.anchoredPosition, local, 1f - Mathf.Exp(-14f * Time.unscaledDeltaTime));
-        float bob = Mathf.Sin(Time.unscaledTime * 4f) * 4f;
-        pointer.anchoredPosition = aim * (34f + bob);
-        pointer.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(aim.y, aim.x) * Mathf.Rad2Deg - 90f);
+        words.rectTransform.anchoredPosition = new Vector2(0f, aim.y < -0.3f ? 42f : -42f);     // clear of the triangle
     }
 }

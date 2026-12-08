@@ -1,0 +1,28 @@
+{
+  "cards": [
+    {"id": "swim", "stage": "chase", "seen": ["chase.swim", "chase"], "title": "SWIM", "text": "", "keys": ["W", "A", "S", "D"]},
+    {"id": "dash", "stage": "chase", "seen": ["chase.dash", "chase"], "title": "DASH!", "text": "Press SPACE to dash.", "keys": ["SPACE"]},
+    {"id": "food_trash", "stage": "chase", "seen": ["chase.food", "chase.trash"], "title": "EAT WELL", "clips": [{"sheet": "food_trash", "caption": "Seaweed heals you.\nTrash decreases your health."}]},
+    {"id": "double_dash", "stage": "chase", "seen": ["chase.doubledash"], "title": "DOUBLE DASH", "clips": [{"sheet": "double_dash", "caption": "Press SPACE twice to dash twice"}]},
+    {"id": "nets", "stage": "chase", "seen": ["chase.net", "reef.net"], "title": "FISHING NETS", "clips": [{"sheet": "net_mash", "caption": "Mash SPACE to escape nets"}]},
+    {"id": "shark_x", "stage": "chase", "seen": ["chase.sharkx"], "title": "WATCH THE X", "clips": [{"sheet": "shark_x", "caption": "The X marks where the shark will bite."}]},
+    {"id": "shelter", "stage": "chase", "seen": ["chase.shelter"], "title": "SHELTER!", "text": "Hide in the coral.", "picture": "coral"},
+    {"id": "hunger", "stage": "chase", "seen": ["hunger"], "title": "HUNGER", "text": "Eat food to refill it.\nWhen it empties, you lose health.", "art": "hunger"},
+    {"id": "predator", "stage": "reef", "seen": ["reef.predator"], "title": "PREDATORS!", "text": "Will chase you.\nHide in coral reefs.", "picture": "predator"},
+    {"id": "microplastic", "stage": "reef", "seen": ["reef.microplastic"], "title": "MICROPLASTICS!", "text": "Decreases health.", "picture": "microplastics"},
+    {"id": "dash_net", "stage": "reef", "seen": ["reef.dashcard"], "title": "FREE THE FISH", "clips": [{"sheet": "dash_net", "caption": "Press SPACE to dash through the net"}]},
+    {"id": "hide_coral", "stage": "reef", "seen": ["reef.hide"], "title": "HIDE IN CORAL", "clips": [{"sheet": "hide_coral", "caption": "Predators can't reach you inside"}]},
+    {"id": "coral_wear", "stage": "reef", "seen": ["reef.wear"], "title": "CORAL WEARS OUT", "clips": [{"sheet": "coral_wear", "caption": "The bar shows how long it has left."}]},
+    {"id": "karma", "stage": "reef", "seen": ["reef.karma"], "title": "KARMA", "clips": [{"sheet": "karma", "caption": "Freeing fish earns karma.\n<size=28><b><color=#ffd84a>Karma might affect your ending.</color></b></size>"}]},
+    {"id": "bird_swoop", "stage": "bird", "seen": ["bird.dive"], "title": "SWOOP!", "text": "Press SPACE to dive into the sea and catch fish.", "keys": ["SPACE"]},
+    {"id": "bird_hold", "stage": "bird", "seen": ["bird.dive"], "title": "HOLD SPACE", "text": "Keep holding SPACE to stay underwater.\nThe bar under the bird is your BREATH.", "keys": ["SPACE"]},
+    {"id": "bird_dives", "stage": "bird", "seen": ["bird.dive"], "title": "DIVES", "text": "Each swoop uses one pip under the bird."},
+    {"id": "bird_again", "stage": "bird", "seen": ["bird.dive"], "title": "DIVE AGAIN", "text": "Underwater, let go of SPACE and press it again\nto dive deeper.", "keys": ["SPACE"]},
+    {"id": "bird_fish", "stage": "bird", "seen": ["bird.fish", "bird.dive"], "title": "FISH", "text": "Fish keep you fed (the bar under your HP).\nCatch them before the oil takes the sea."},
+    {"id": "bird_oil", "stage": "bird", "seen": ["bird.oil", "bird.dive"], "title": "OIL!", "text": "Oil coats your feathers: you get heavier and fly lower,\nand it clouds your sight. Look for clean water."},
+    {"id": "bird_trash", "stage": "bird", "seen": ["bird.trash"], "title": "TRASH!", "text": "Be careful of the trash in the ocean."},
+    {"id": "untangle", "stage": "boss", "seen": ["oceanus.gallery"], "title": "UNTANGLE HER HAIR", "clips": [{"sheet": "untangle", "caption": "Press F by glinting trash,\nthen type the word."}]},
+    {"id": "snacks", "stage": "boss", "seen": ["oceanus.gallery"], "title": "KEEP YOUR SHIELD", "clips": [{"sheet": "snacks", "caption": "Jellyfish strengthen your shield,\nbags weaken it and slow you down."}]},
+    {"id": "dangers", "stage": "boss", "seen": ["oceanus.gallery"], "title": "WATCH OUT", "clips": [{"sheet": "dangers", "caption": "Dodge or dash.\nCaught in a bubble? Mash SPACE."}]}
+  ]
+}

@@ -17,6 +17,7 @@ Shader "Oceanus/DepthFX/GodRays"
         _Speed ("Sway Speed", Float) = 0.15
         _Falloff ("Fade With Depth", Float) = 1.6
         _ScrollX ("Scroll X", Float) = 0
+        _PatternWidth ("Width the ray pattern is measured in (set by script, 0 = the quad)", Float) = 0
         _Fan ("Fan From A Source (0/1)", Float) = 0
         _FanWidth ("Fan Half Angle (radians)", Float) = 0.9
         _SourceGlow ("Source Glow", Range(0,2)) = 0
@@ -33,6 +34,7 @@ Shader "Oceanus/DepthFX/GodRays"
         _ShadowOn ("Shadows On (set by script)", Float) = 0
         _FloorGlow ("Floor Glow (set by script)", Float) = 0
         _MaskRect ("World rect of the occlusion mask: min xy, size xy (set by script)", Vector) = (0,0,1,1)
+        _MaskFlip ("Mask stored upside down (set by script)", Float) = 0
     }
     SubShader
     {
@@ -51,7 +53,16 @@ Shader "Oceanus/DepthFX/GodRays"
                 half4 _Color; half _Intensity; half _Slant; half _Density; half _Speed; half _Falloff; float _ScrollX;
                 float _Fan; float _FanWidth; half _SourceGlow; float _WaveFocus; float _PixelWorld; float _ShadowDensity;
                 float4 _WaveRange; float4 _SourceW; float4 _SourceS; float4 _QuadRect; float _SurfaceY; float _ShadowOn; float _FloorGlow; float4 _MaskRect;
+                float _MaskFlip; float _PatternWidth;
             CBUFFER_END
+            // The occlusion mask is drawn upside down on graphics APIs whose texture rows start at the top
+            // (Metal, Direct3D). Read it the right way up, or the shadows and the floor glow show a mirrored,
+            // pale copy of the rocks (seen in the Reef). _MaskFlip is set by DepthFX.
+            float MaskAt(float2 uv)
+            {
+                uv.y = _MaskFlip > 0.5 ? 1.0 - uv.y : uv.y;
+                return SAMPLE_TEXTURE2D_LOD(_ShadowMask, sampler_linear_clamp, uv, 0).r;
+            }
             struct A { float4 pos : POSITION; };
             struct V { float4 pos : SV_POSITION; float2 wp : TEXCOORD0; float4 scr : TEXCOORD1; };
             V vert (A i)
@@ -102,7 +113,9 @@ Shader "Oceanus/DepthFX/GodRays"
                 else xs = wp.x + (S - wp.y) * _Slant;
 
                 // pattern: by angle round the light (fan), or by where it crossed the surface (parallel)
-                float x = (_Fan > 0.5 ? ang * 0.55 : xs / _QuadRect.z) + _ScrollX;
+                // (not by the quad's own width: that follows the zoom, and far along the world even a slight zoom
+                // reshuffled every ray)
+                float x = (_Fan > 0.5 ? ang * 0.55 : xs / (_PatternWidth > 0 ? _PatternWidth : _QuadRect.z)) + _ScrollX;
                 float r = 0;
                 r += pow(saturate(sin(x * _Density * 6.2831 + t * 3.1) * 0.5 + 0.5), 6.0);
                 r += pow(saturate(sin(x * _Density * 3.7 + 1.7 - t * 2.3) * 0.5 + 0.5), 8.0) * 0.8;
@@ -125,18 +138,19 @@ Shader "Oceanus/DepthFX/GodRays"
                 float floorLit = 0;
                 if (_ShadowOn > 0.5 && _FloorGlow > 0)
                 {
-                    float onFloor = SAMPLE_TEXTURE2D_LOD(_ShadowMask, sampler_linear_clamp, muv, 0).r;
+                    float onFloor = MaskAt(muv);
                     if (onFloor > 0.02)
                     {
-                        float a1 = 1 - SAMPLE_TEXTURE2D_LOD(_ShadowMask, sampler_linear_clamp, muv + float2(0, 0.012), 0).r;
-                        float a2 = 1 - SAMPLE_TEXTURE2D_LOD(_ShadowMask, sampler_linear_clamp, muv + float2(0, 0.03), 0).r;
-                        float a3 = 1 - SAMPLE_TEXTURE2D_LOD(_ShadowMask, sampler_linear_clamp, muv + float2(0, 0.06), 0).r;
+                        float a1 = 1 - MaskAt(muv + float2(0, 0.012));
+                        float a2 = 1 - MaskAt(muv + float2(0, 0.03));
+                        float a3 = 1 - MaskAt(muv + float2(0, 0.06));
                         float exposure = a1 * 0.45 + a2 * 0.35 + a3 * 0.2;
                         float rr = saturate(r * 0.9 + 0.35) * edge;
                         floorLit = onFloor * exposure * rr * _FloorGlow;
                     }
                 }
-                if (lit < 0.004 && glow < 0.004 && floorLit < 0.004) return half4(_Color.rgb, 0);
+                // No beam here: only the light on the floor (if any), which needs no shadow march.
+                if (lit < 0.004 && glow < 0.004) return half4(_Color.rgb, saturate(floorLit) * under);
 
                 // Shadows: march toward the light through the occlusion mask.
                 float trans = 1;
@@ -144,15 +158,15 @@ Shader "Oceanus/DepthFX/GodRays"
                 {
                     float2 target = _Fan > 0.5 ? (_SourceW.xy - _MaskRect.xy) / _MaskRect.zw : muv + normalize(float2(_Slant * 0.6, 1)) * 1.5;
                     float occ = 0;
-                    const int N = 20;   // was 32; the jitter hides the coarser steps
+                    const int N = 15;   // was 32, then 20 (user: 15 for speed); the jitter hides the coarser steps
                     float jitter = frac(sin(dot(floor(suv * 400), float2(12.9898, 78.233))) * 43758.5453);   // breaks up banding
                     for (int s = 1; s <= N; s++)
                     {
                         float2 p = lerp(muv, target, (s - jitter) / (float)N);
-                        occ += SAMPLE_TEXTURE2D_LOD(_ShadowMask, sampler_linear_clamp, p, 0).r * step(p.y, 1.0);
+                        occ += MaskAt(p) * step(p.y, 1.0);
                     }
                     trans = exp(-occ / N * _ShadowDensity);
-                    trans *= 1 - 0.35 * SAMPLE_TEXTURE2D_LOD(_ShadowMask, sampler_linear_clamp, muv, 0).r;   // on the object itself
+                    trans *= 1 - 0.35 * MaskAt(muv);   // on the object itself
                 }
                 return half4(_Color.rgb, saturate(lit * trans + glow * trans + floorLit) * under);
             }

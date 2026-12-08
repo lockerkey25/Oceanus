@@ -15,7 +15,7 @@ public class TideGauge : MonoBehaviour
     public static bool Enabled = true;
 
     const int W = 104, H = 34;
-    const int HeartSize = 34;                      // the heart's own picture, so it can scale as one piece
+    public const int HeartSize = 34;               // the heart's own picture, so it can scale as one piece
     const float CentreX = 17f, CentreY = 17f;      // the porthole, in gauge pixels from the top left
 
     [Tooltip("How hard the heart thumps (0 = still).")]
@@ -268,13 +268,13 @@ public class TideGauge : MonoBehaviour
     }
 
     // Little pictures, facing the way the animal swims or flies.
-    static readonly string[] FishShape =          // the butterflyfish
+    static readonly string[] FishShape =          // the butterflyfish, eyes closed (the eye is a flat line)
     {
         "....kkkk.....",
         "k..kowwokk...",
         "kk.kowwowwkk.",
-        "kokkowwowkwwk",
-        "koooowwowkwyk",
+        "kokkowwowkkwk",
+        "koooowwowwwyk",
         "kokkowwowwwk.",
         "kk.kowwowwk..",
         "k...kowwkk...",
@@ -292,17 +292,34 @@ public class TideGauge : MonoBehaviour
         "..kkkwwwkk...",
         ".....kkk.....",
     };
-    static readonly string[] TurtleShape =       // the leatherback, mid-stroke
+    static readonly string[] TurtleShape =       // a turtle from the side: domed shell, head out ahead, flippers
     {
-        "....bbbbb....",
-        "..bbbbbbbbb..",
-        "mbppppppppkmm",
-        "mbbbbbbbbbkmk",
-        ".bpppppbkkppp",
-        "..bbbbkmmk...",
-        ".mm...kmm....",
+        "...bbbb......",
+        ".bbpbbpbb....",
+        ".bpbppbpb.mmm",
+        "bpbbbbbbpbmkm",
+        "bbppbbppbbmmm",
+        "ppppppppppm..",
+        ".mm....mm....",
         "mm....mm.....",
     };
+
+    static readonly string[] SharkShape =         // the shark, for the stage select's first stage
+    {
+        "....gg.......",
+        "g....ggg.....",
+        "gg...gggg....",
+        ".g.ggggggggg.",
+        ".gggggggggkgg",
+        ".ggwwwwwwwwww",
+        "gg..wwwkwkwk.",
+        "g....gg......",
+    };
+
+    // The animal that stands for a story stage (the stage select puts it on a heart like this one).
+    public static char[][] StageAnimal(string stage) => Outlined(stage == SceneFlow.Chase ? SharkShape
+                                                                : stage == SceneFlow.Bird ? BirdShape
+                                                                : stage == SceneFlow.Oceanus ? TurtleShape : FishShape);
 
     // The picture for whoever this is, with a blue outline all the way round.
     static char[][] AnimalOf(Component who)
@@ -511,10 +528,19 @@ public class TideGauge : MonoBehaviour
     // The heart with the animal on it: one picture, so they beat together. Move() scales it.
     void DrawHeart()
     {
-        System.Array.Clear(heartPx, 0, heartPx.Length);
         if (animal == null) animal = AnimalOf(owner);
-        const float middle = HeartSize * 0.5f, reach = 10.3f;       // roomy enough to show round the animal
         Color fill = hurt > 0.55f ? Color.white : healed > 0.4f ? new Color(0.85f, 1f, 0.92f) : Color.Lerp(new Color(0.55f, 0.42f, 0.66f), new Color(1f, 0.38f, 0.56f), Mathf.Clamp01(shown * 2.2f));
+        // The animal's own skull once it has died.
+        if (dead && skull == null) skull = SkullOf(owner);
+        PaintHeart(heartPx, dead ? skull : animal, fill, shown <= 0.02f && !dead);
+    }
+
+    // Paints a heart with a picture on it into a HeartSize x HeartSize buffer (bottom row first).
+    // heart off = just the picture (the stage select's open stages).
+    public static void PaintHeart(Color32[] heartPx, char[][] icon, Color fill, bool washedOut, bool heart = true)
+    {
+        System.Array.Clear(heartPx, 0, heartPx.Length);
+        const float middle = HeartSize * 0.5f, reach = 10.3f;       // roomy enough to show round the animal
         bool Within(int x, int y)
         {
             float u = (x + 0.5f - middle) / reach, v = -(y + 0.5f - middle - 0.4f) / reach;
@@ -524,16 +550,13 @@ public class TideGauge : MonoBehaviour
         for (int y = 0; y < HeartSize; y++)
             for (int x = 0; x < HeartSize; x++)
             {
-                if (!Within(x, y)) continue;
+                if (!heart || !Within(x, y)) continue;
                 float u = (x + 0.5f - middle) / reach, v = -(y + 0.5f - middle - 0.4f) / reach;
                 Color c = v < -0.25f ? Color.Lerp(fill, new Color(0.45f, 0.08f, 0.35f), 0.35f) : fill;
                 if ((u + 0.62f) * (u + 0.62f) + (v - 0.4f) * (v - 0.4f) < 0.022f) c = Color.white;       // a glint
                 if (!Within(x - 1, y) || !Within(x + 1, y) || !Within(x, y - 1) || !Within(x, y + 1)) c = Ink;
                 heartPx[(HeartSize - 1 - y) * HeartSize + x] = c;
             }
-        // The animal's own skull once it has died.
-        if (dead && skull == null) skull = SkullOf(owner);
-        char[][] icon = dead ? skull : animal;
         if (icon == null) return;
         int ax = (HeartSize - icon[0].Length) / 2, ay = (HeartSize - icon.Length) / 2 - 1;
         for (int y = 0; y < icon.Length; y++)
@@ -548,11 +571,11 @@ public class TideGauge : MonoBehaviour
                     case 'y': c = new Color32(255, 214, 84, 255); break;
                     case 'g': c = new Color32(140, 154, 190, 255); break;
                     case 'b': c = new Color32(52, 76, 150, 255); break;       // the turtle's shell,
-                    case 'm': c = new Color32(92, 116, 178, 255); break;      // skin
-                    case 'p': c = new Color32(168, 182, 224, 255); break;     // and pale ridges
+                    case 'm': c = new Color32(130, 176, 226, 255); break;     // skin
+                    case 'p': c = new Color32(184, 206, 240, 255); break;     // and the pale pattern and belly
                     default: continue;
                 }
-                if (shown <= 0.02f && !dead) c = Color.Lerp(c, new Color(0.5f, 0.46f, 0.66f), 0.6f);
+                if (washedOut) c = Color.Lerp(c, new Color(0.5f, 0.46f, 0.66f), 0.6f);
                 heartPx[(HeartSize - 1 - (ay + y)) * HeartSize + ax + x] = c;
             }
     }

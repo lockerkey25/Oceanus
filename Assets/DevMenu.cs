@@ -231,7 +231,7 @@ public class DevMenu : MonoBehaviour
 
     void OnGUI()
     {
-        if (!open) return;
+        if (!open) { DrawLookStrip(); return; }
         Event e = Event.current;
         if (e.type == EventType.KeyDown && e.keyCode == KeyCode.Escape) { pending = Close; e.Use(); }
 
@@ -248,6 +248,12 @@ public class DevMenu : MonoBehaviour
         GUILayout.Label("DEV TOOLS    (now on: " + SceneManager.GetActiveScene().name + ")");
         GUILayout.FlexibleSpace();
         if (GUILayout.Button("CLOSE (Esc)", GUILayout.Width(120f))) pending = Close;
+        GUILayout.EndHorizontal();
+        GUILayout.Space(8f);
+
+        GUILayout.BeginHorizontal();
+        GUILayout.Label("SEE THE 3 MAIN MENUS:", GUILayout.Width(170f));
+        LookButtons();
         GUILayout.EndHorizontal();
         GUILayout.Space(10f);
 
@@ -327,6 +333,40 @@ public class DevMenu : MonoBehaviour
             pending = () => saved = saved.Length > 0 ? "" : SavedData();     // between frames: it changes the layout
         if (saved.Length > 0) GUILayout.Label(saved);
         GUILayout.EndVertical();
+    }
+
+    // ------------------------------------------------------------------ the three main menus
+
+    void LookButtons()
+    {
+        Look("1  Chase (light blue)", MenuLook.Kind.Chase);
+        Look("2  Coral (original)", MenuLook.Kind.Coral);
+        Look("3  Deep (whale, Oceanus)", MenuLook.Kind.Deep);
+        Look("By story (normal)", MenuLook.Kind.Auto);
+    }
+
+    // Loads the canister menu in that version (even if the classic menu is switched on: only the can has versions).
+    void Look(string label, MenuLook.Kind kind)
+    {
+        bool current = kind != MenuLook.Kind.Auto && MenuLook.DevForced == kind;
+        if (GUILayout.Button(current ? "> " + label + " <" : label))
+            pending = () => { MenuLook.DevForce(kind); Jump(SceneFlow.CanisterMenu); };
+    }
+
+    // While one is being previewed, the same buttons stay in the menu's top corner, to flip between them
+    // without typing the code again. "By story" puts them away.
+    void DrawLookStrip()
+    {
+        if (MenuLook.DevForced == MenuLook.Kind.Auto || SceneManager.GetActiveScene().name != SceneFlow.CanisterMenu) return;
+        float scale = Mathf.Max(0.1f, Mathf.Min(Screen.width / (Width + 20f), Screen.height / (Height + 20f)));
+        GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
+        Rect strip = new Rect(Screen.width / scale - 698f, 8f, 690f, 32f);
+        Fill(strip, new Color(0.13f, 0.13f, 0.14f, 0.85f));
+        GUILayout.BeginArea(new Rect(strip.x + 6f, strip.y + 5f, strip.width - 12f, strip.height - 8f));
+        GUILayout.BeginHorizontal();
+        LookButtons();
+        GUILayout.EndHorizontal();
+        GUILayout.EndArea();
     }
 
     // A button that wipes something: the first click asks, the second does it.

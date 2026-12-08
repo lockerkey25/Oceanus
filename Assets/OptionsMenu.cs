@@ -4,7 +4,8 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
-// The options panel: Music on/off, SFX on/off, Music volume, SFX volume, Back.
+// The options panel: Music on/off, SFX on/off, Music volume, SFX volume, Name, Controls, Tutorials, Back.
+// TUTORIALS lists the stages; one opens the cards met there, to read again (TutorialBook, ClipCard.Review).
 // Same feel as the other menus (unscaled time, pixel-style rows, fish-free here):
 //   W / S or Up / Down     : move between rows (wraps)
 //   A / D or Left / Right  : change the selected row (toggle, or nudge a slider)
@@ -16,7 +17,7 @@ using UnityEngine.UI;
 // to Back. Built and wired by "Oceanus > Scene Setup (already done) > Set Up Audio".
 public class OptionsMenu : MonoBehaviour
 {
-    public enum RowKind { MusicToggle, SfxToggle, MusicVolume, SfxVolume, Back, Controls }
+    public enum RowKind { MusicToggle, SfxToggle, MusicVolume, SfxVolume, Back, Controls, PlayerName, Tutorials }
 
     [Serializable]
     public class Row
@@ -67,8 +68,18 @@ public class OptionsMenu : MonoBehaviour
     // Built here, in the same style as the Catalog and the other menus (ink border, navy face, white rows, the X in the
     // corner), for the main menu and the pause menu alike. A scene-built panel, if there is one, is switched off for good.
     // The last row, CONTROLS, opens a second page with the keys (read only).
-    private bool built, viewControls;
-    private RectTransform listRoot, controlsRoot;
+    private bool built;
+    private enum Page { Options, Controls, Tutorials }
+    private Page view;
+    private RectTransform listRoot, controlsRoot, tutorialsRoot;
+    private Row[] stageRows;
+    private int stage;
+    private ClipCard reading;                   // the tutorial cards being read again
+    const int CardOrder = 650;                  // over the pause menu (600), under the bubble wipe
+    static readonly string[,] Stages =          // TutorialBook's stage, the row's name
+    {
+        { "chase", "SHARK CHASE" }, { "reef", "CORAL REEF" }, { "bird", "OIL SPILL" }, { "boss", "OCEANUS" },
+    };
     private Text titleText;
     private GameObject shell;       // the main menu's own canvas, switched off while closed: it opens and closes with the panel
 
@@ -104,7 +115,7 @@ public class OptionsMenu : MonoBehaviour
             parent = panelRoot.transform.parent;
             panelRoot.SetActive(false);                       // the old, scene-built panel
         }
-        const float W = 880f, H = 650f;
+        const float W = 880f, H = 790f;      // the list's last row ends 742 below the top: an even margin under it
         Image face = UIKit.Box("Options Panel", parent, new Vector2(W, H), Vector2.zero, UIKit.Navy, 8f, out Image border);
         panelRoot = border.gameObject;
         CloseButton.Add(border.rectTransform, Back, 60f, 20f);
@@ -114,13 +125,14 @@ public class OptionsMenu : MonoBehaviour
 
         listRoot = UIKit.Rect("List", face.rectTransform);
         UIKit.Stretch(listRoot);
-        var kinds = new[] { RowKind.MusicToggle, RowKind.SfxToggle, RowKind.MusicVolume, RowKind.SfxVolume, RowKind.Controls };
-        string[] names = { "MUSIC", "SOUND FX", "MUSIC VOL", "SFX VOL", "CONTROLS" };
+        var kinds = new[] { RowKind.MusicToggle, RowKind.SfxToggle, RowKind.MusicVolume, RowKind.SfxVolume, RowKind.PlayerName, RowKind.Controls, RowKind.Tutorials };
+        string[] names = { "MUSIC", "SOUND FX", "MUSIC VOL", "SFX VOL", "NAME", "CONTROLS", "TUTORIALS" };
         rows = new Row[kinds.Length];
         for (int i = 0; i < kinds.Length; i++)
         {
             bool slider = kinds[i] == RowKind.MusicVolume || kinds[i] == RowKind.SfxVolume;
-            float y = H * 0.5f - 160f - i * 88f - (i == 4 ? 18f : 0f);
+            bool opens = kinds[i] == RowKind.Controls || kinds[i] == RowKind.Tutorials;    // a page of its own, set a little apart
+            float y = H * 0.5f - 160f - i * 88f - (opens ? 18f : 0f);
             Image fill = UIKit.Box(names[i], listRoot, new Vector2(780f, 72f), new Vector2(0f, y), Color.white, 5f, out Image edge);
             var row = new Row { kind = kinds[i], root = edge.rectTransform, fill = fill };
             Text arrow = UIKit.Text("Arrow", fill.rectTransform, ">", 26, Color.black, TextAnchor.MiddleLeft);
@@ -130,7 +142,7 @@ public class OptionsMenu : MonoBehaviour
             row.label = UIKit.Text("Label", fill.rectTransform, names[i], 22, Color.black, TextAnchor.MiddleLeft);
             UIKit.Stretch(row.label.rectTransform);
             row.label.rectTransform.offsetMin = new Vector2(52f, 0f);
-            if (kinds[i] != RowKind.Controls)
+            if (!opens)
             {
                 row.valueText = UIKit.Text("Value", fill.rectTransform, "", 24, Color.black, TextAnchor.MiddleRight);
                 UIKit.Stretch(row.valueText.rectTransform);
@@ -153,6 +165,8 @@ public class OptionsMenu : MonoBehaviour
 
         BuildControlsPage(face.rectTransform, W, H);
         controlsRoot.gameObject.SetActive(false);
+        BuildTutorialsPage(face.rectTransform, W, H);
+        tutorialsRoot.gameObject.SetActive(false);
         panelRoot.SetActive(false);
     }
 
@@ -197,17 +211,102 @@ public class OptionsMenu : MonoBehaviour
                 }
             }
         }
-        Text hint = UIKit.Text("Hint", controlsRoot, "ESC / X  BACK", 14, new Color(0.5f, 0.8f, 1f, 0.7f));
-        UIKit.Center(hint.rectTransform, new Vector2(500f, 24f), new Vector2(0f, -H * 0.5f + 26f));
     }
 
-    void ShowControls(bool on)
+    // Which page of the panel is up.
+    void ShowPage(Page to)
     {
         if (listRoot == null) return;
-        viewControls = on;
-        listRoot.gameObject.SetActive(!on);
-        controlsRoot.gameObject.SetActive(on);
-        titleText.text = on ? "CONTROLS" : "OPTIONS";
+        view = to;
+        listRoot.gameObject.SetActive(to == Page.Options);
+        controlsRoot.gameObject.SetActive(to == Page.Controls);
+        tutorialsRoot.gameObject.SetActive(to == Page.Tutorials);
+        titleText.text = to == Page.Controls ? "CONTROLS" : to == Page.Tutorials ? "TUTORIALS" : "OPTIONS";
+    }
+
+    // ------------------------------------------------------------------ the tutorials page
+    // One row for each stage, with how many of its cards have been met.
+    void BuildTutorialsPage(RectTransform face, float W, float H)
+    {
+        tutorialsRoot = UIKit.Rect("Tutorials", face);
+        UIKit.Stretch(tutorialsRoot);
+        stageRows = new Row[Stages.GetLength(0)];
+        for (int i = 0; i < stageRows.Length; i++)
+        {
+            Image fill = UIKit.Box(Stages[i, 0], tutorialsRoot, new Vector2(780f, 72f), new Vector2(0f, H * 0.5f - 180f - i * 96f), Color.white, 5f, out Image edge);
+            var row = new Row { root = edge.rectTransform, fill = fill };
+            Text arrow = UIKit.Text("Arrow", fill.rectTransform, ">", 26, Color.black, TextAnchor.MiddleLeft);
+            UIKit.Stretch(arrow.rectTransform);
+            arrow.rectTransform.offsetMin = new Vector2(18f, 0f);
+            row.arrow = arrow;
+            row.label = UIKit.Text("Label", fill.rectTransform, Stages[i, 1], 22, Color.black, TextAnchor.MiddleLeft);
+            UIKit.Stretch(row.label.rectTransform);
+            row.label.rectTransform.offsetMin = new Vector2(52f, 0f);
+            row.valueText = UIKit.Text("Value", fill.rectTransform, "", 20, Color.black, TextAnchor.MiddleRight);
+            UIKit.Stretch(row.valueText.rectTransform);
+            row.valueText.rectTransform.offsetMax = new Vector2(-32f, 0f);
+            stageRows[i] = row;
+        }
+    }
+
+    void OpenTutorials()
+    {
+        ShowPage(Page.Tutorials);
+        for (int i = 0; i < stageRows.Length; i++)
+        {
+            int met = TutorialBook.MetIn(Stages[i, 0]).Length;
+            stageRows[i].valueText.text = met + " / " + TutorialBook.CountIn(Stages[i, 0]);
+            stageRows[i].label.color = stageRows[i].valueText.color = new Color(0f, 0f, 0f, met > 0 ? 1f : 0.35f);
+        }
+        shownAt = Time.unscaledTime;
+        SelectStage(0, playSound: false);
+    }
+
+    void SelectStage(int index, bool playSound = true)
+    {
+        int count = stageRows.Length;
+        int previous = stage;
+        stage = (index % count + count) % count;
+        for (int i = 0; i < count; i++)
+        {
+            bool on = i == stage;
+            stageRows[i].fill.color = on ? selectedFill : unselectedFill;
+            stageRows[i].arrow.enabled = on;
+        }
+        if (playSound && stage != previous) AudioManager.PlayHover();
+    }
+
+    void TutorialsInput()
+    {
+        Keyboard kb = Keyboard.current;
+        if (kb != null)
+        {
+            if (kb.escapeKey.wasPressedThisFrame || kb.backspaceKey.wasPressedThisFrame) { Back(); return; }
+            if (kb.wKey.wasPressedThisFrame || kb.upArrowKey.wasPressedThisFrame) SelectStage(stage - 1);
+            if (kb.sKey.wasPressedThisFrame || kb.downArrowKey.wasPressedThisFrame) SelectStage(stage + 1);
+            if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame)
+            { Read(stage); return; }
+        }
+        Mouse mouse = Mouse.current;
+        if (mouse == null) return;
+        Vector2 pos = mouse.position.ReadValue();
+        bool moved = (pos - lastMouse).sqrMagnitude > 0.01f;
+        lastMouse = pos;
+        for (int i = 0; i < stageRows.Length; i++)
+        {
+            if (!RectTransformUtility.RectangleContainsScreenPoint(stageRows[i].root, pos, null)) continue;
+            if (moved) SelectStage(i);
+            if (mouse.leftButton.wasPressedThisFrame) { SelectStage(i, playSound: false); Read(i); }
+        }
+    }
+
+    // The cards met in a stage, over the menu. Nothing happens for a stage with none yet.
+    void Read(int index)
+    {
+        reading = ClipCard.Review(CardOrder, TutorialBook.MetIn(Stages[index, 0]));
+        if (reading == null) return;
+        AudioManager.PlaySelect();
+        reading.StartCoroutine(reading.Run());      // on the card, so it stops if the card is taken away
     }
 
     void OnEnable()
@@ -222,7 +321,7 @@ public class OptionsMenu : MonoBehaviour
     {
         EnsureBuilt();
         if (shell != null) shell.SetActive(true);
-        ShowControls(false);
+        ShowPage(Page.Options);
         if (panelRoot != null) panelRoot.SetActive(true);
         shownAt = Time.unscaledTime;
         draggingSlider = false;
@@ -233,6 +332,8 @@ public class OptionsMenu : MonoBehaviour
 
     public void Close()
     {
+        NameEntry.Dismiss();
+        if (reading != null) Destroy(reading.gameObject);
         if (panelRoot != null) panelRoot.SetActive(false);
         if (shell != null) shell.SetActive(false);
     }
@@ -240,9 +341,22 @@ public class OptionsMenu : MonoBehaviour
     void Update()
     {
         if (!IsOpen || rows == null || rows.Length == 0) return;
+        if (NameEntry.IsOpen) return;               // it has the keyboard and mouse to itself
+
+        if (reading != null)                        // so has a card being read again
+        {
+            shownAt = Time.unscaledTime;            // the key that closes it doesn't act here too
+            if (Mouse.current != null) lastMouse = Mouse.current.position.ReadValue();
+            return;
+        }
 
         bool ready = Time.unscaledTime - shownAt >= inputDelay;
-        if (viewControls)
+        if (view == Page.Tutorials)
+        {
+            if (ready) TutorialsInput();
+            return;
+        }
+        if (view == Page.Controls)
         {
             Keyboard k = Keyboard.current;
             if (ready && k != null && (k.escapeKey.wasPressedThisFrame || k.backspaceKey.wasPressedThisFrame)) Back();
@@ -317,7 +431,21 @@ public class OptionsMenu : MonoBehaviour
                 break;
             case RowKind.Controls:
                 AudioManager.PlaySelect();
-                ShowControls(true);
+                ShowPage(Page.Controls);
+                break;
+            case RowKind.Tutorials:
+                AudioManager.PlaySelect();
+                OpenTutorials();
+                break;
+            case RowKind.PlayerName:
+                AudioManager.PlaySelect();
+                draggingSlider = false;
+                NameEntry.Show("CHANGE YOUR NAME", saved =>
+                {
+                    shownAt = Time.unscaledTime;            // the key that closed it doesn't act here too
+                    if (Mouse.current != null) lastMouse = Mouse.current.position.ReadValue();
+                    RefreshRow(index);
+                });
                 break;
             // Enter on a slider does nothing; it's changed with left/right or the mouse.
         }
@@ -325,7 +453,13 @@ public class OptionsMenu : MonoBehaviour
 
     void Back()
     {
-        if (viewControls) { AudioManager.PlaySelect(); ShowControls(false); return; }   // the keys page goes back to the options
+        if (view != Page.Options)                    // a page of its own goes back to the options
+        {
+            AudioManager.PlaySelect();
+            shownAt = Time.unscaledTime;
+            ShowPage(Page.Options);
+            return;
+        }
         AudioManager.PlaySelect();
         Close();
         Closed?.Invoke();
@@ -468,6 +602,9 @@ public class OptionsMenu : MonoBehaviour
                 break;
             case RowKind.SfxVolume:
                 UpdateSlider(row, Sfx());
+                break;
+            case RowKind.PlayerName:
+                if (row.valueText != null) row.valueText.text = PlayerName.Plate;
                 break;
         }
     }

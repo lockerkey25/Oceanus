@@ -1,0 +1,5 @@
+# THE BAD ENDING (ENDING B): said on black right after the canister is hit, when the karma was too low.
+# One "Spirit: text" per line; each line is its own box. After the last one the spirit raises the wand.
+
+Spirit: You haven't learnt your lesson, have you?
+Spirit: Not everyone you passed was beyond help. And when someone speaks to you, mind how you answer.

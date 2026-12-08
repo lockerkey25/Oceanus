@@ -19,6 +19,11 @@ public class DashTrail : MonoBehaviour
     public int wakeAtStart = 4;
     public Vector2 wakeLife = new Vector2(0.35f, 0.6f);
     public Color wakeColor = new Color(0.78f, 0.93f, 1f, 0.32f);
+    [Tooltip("The streaks are drawn at least as if the swimmer were this long (world units), so the small fish leaves lines " +
+             "as clear as the turtle's.")]
+    public float wakeMinLength = 1.6f;
+    [Tooltip("How much stronger the streaks are behind a swimmer shorter than that.")]
+    public float smallWakeStrength = 1.35f;
     [Tooltip("Water drag on the wake (higher = it stops sooner).")]
     public float wakeDrag = 6f;
     [Header("Bubbles (only where the scene has no bubbles of its own: the chase's SpeedBubbles)")]
@@ -176,13 +181,16 @@ public class DashTrail : MonoBehaviour
         float h = FishH, l = FishL;
         Vector2 side = new Vector2(-dir.y, dir.x);
         float flank = Random.value < 0.5f ? -1f : 1f;
-        // From the flanks behind the middle of the body, within the fish's height.
-        b.pos = (Vector2)transform.position - dir * Random.Range(0.1f, 0.5f) * l + side * flank * Random.Range(0.15f, 0.42f) * h;
+        float drawn = Mathf.Max(l, wakeMinLength);          // a small fish still gets full-length lines
+        b.size = drawn * Random.Range(0.5f, 0.85f);
+        // From the flanks behind the middle of the body, within the fish's height (a longer line starts further back,
+        // so it still begins on the body and trails away).
+        b.pos = (Vector2)transform.position - dir * (Random.Range(0.1f, 0.5f) * l + (drawn - l) * 0.35f) + side * flank * Random.Range(0.15f, 0.42f) * h;
         b.v = fishVel * Random.Range(0.15f, 0.3f) + side * flank * Random.Range(0.1f, 0.35f);   // dragged along, pushed aside
-        b.size = l * Random.Range(0.5f, 0.85f);
         b.curl = flank * Random.Range(30f, 70f);
         b.life = Random.Range(wakeLife.x, wakeLife.y);
         b.c = wakeColor;
+        if (l < wakeMinLength) b.c.a = Mathf.Clamp01(b.c.a * smallWakeStrength);
         b.sr.sprite = wakeSprite;
         b.sr.sortingOrder = fish.sortingOrder - 2;
         b.sr.transform.SetPositionAndRotation(b.pos, Quaternion.Euler(0f, 0f, Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg));

@@ -1,0 +1,17 @@
+# SHARK CHASE -> CORAL REEF: said at the end of the chase, after ESCAPED!, with the fish still in the coral.
+# "MC: text" or "Spirit: text", one box per line (format: see whale.txt). The water spirit appears with their
+# first line; @disintegrate sends them away.
+
+MC: Woah, that was close. That shark almost FIN-ished me.
+Spirit: That was not funny at all.
+MC: What the Shell...fish?! ... Who are you?
+Spirit: I'm Spirit, the one responsible for turning you into a fish.
+MC: What??? Why would you do that? Can you please turn me back.
+Spirit: Nope! You did this to yourself.
+MC: What? You literally just admitted to doing this to me.
+Spirit: You need to <b><i>atone for your mistake.</i></b>
+@disintegrate
+MC: HEY COME BACK! What do I do now...?
+
+@achievement mcfish
+@wait 2.5

@@ -9,8 +9,9 @@ using UnityEngine.UI;
 // one side and a few plain lines on the other; the photographs swap sides from card to card. No rules, no big titles.
 // Words and pictures come from the team's research sheet ("Oceanus: Credits"). The pictures are in
 // Resources/Credits as .bytes files (plain JPEGs; read at run time so Unity's texture import cannot squash them).
-// A click goes on to the next part, the thank you page included. The SKIP >> button (as on the cutscenes) jumps to the
-// thank you page, and pressed again there, ends the credits. They end under a bubble wipe.
+// The first time they are seen they cannot be skipped: there is no SKIP button, and a click goes on to the next part
+// only once the part on screen has stayed 2.5 seconds. After that, a click goes on at once and the SKIP >> button (as on
+// the cutscenes) jumps to the thank you page, and pressed again there, ends the credits. They end under a bubble wipe.
 public static class Credits
 {
     class Card
@@ -63,18 +64,22 @@ public static class Credits
     static bool cut;                    // the part on screen is to end now
     static bool toThanks, atThanks;     // SKIP was pressed; the thank you page is up
     static int clickFrame;              // so one click is only counted once
-    static float thanksAt;              // when the thank you page came up
+    static bool firstTime;              // never watched to the end before
+    static float partAt;                // when the part on screen came up
+    const string SeenKey = "Oceanus.CreditsSeen";
+    const float FirstTimeStay = 2.5f;   // first viewing: no click is taken sooner than this
     static Texture2D mc;                // the picture on it, kept until the wipe has covered it
     const float ThanksSeconds = 4f;
     static SkipButton button;
 
     // Also watches for the click that moves on (on the thank you page not in its first moment, so a double click on the
-    // last card does not go straight through it).
+    // last card does not go straight through it; on the first viewing not until the part has stayed a while).
     // No time scale check: the dev menu's credits run with the game frozen (and the pause menu is blocked here).
     static bool Skipped()
     {
         Mouse mouse = Mouse.current;
-        if (mouse != null && mouse.leftButton.wasPressedThisFrame && (!atThanks || Time.unscaledTime - thanksAt > 0.4f) &&
+        float stay = firstTime ? FirstTimeStay : atThanks ? 0.4f : 0f;
+        if (mouse != null && mouse.leftButton.wasPressedThisFrame && Time.unscaledTime - partAt >= stay &&
             Time.frameCount != clickFrame && (button == null || !button.Hovered))
         {
             clickFrame = Time.frameCount;
@@ -92,10 +97,13 @@ public static class Credits
     public static IEnumerator Play(Transform owner)
     {
         cut = toThanks = atThanks = false;
+        firstTime = PlayerPrefs.GetInt(SeenKey, 0) == 0;
+        partAt = Time.unscaledTime;
         Canvas canvas = UIKit.NewCanvas("Credits", 570, owner);
         Image black = UIKit.Image("Black", canvas.transform, Color.black);
         UIKit.Stretch(black.rectTransform);
-        button = SkipButton.Create(owner, () => { cut = true; if (!atThanks) toThanks = true; });
+        button = firstTime ? null
+            : SkipButton.Create(owner, () => { cut = true; if (!atThanks) toThanks = true; }, 3f);   // not offered at once
 
         AudioClip music = Resources.Load<AudioClip>("Music/credits");
         if (music == null) music = AudioManager.Track("whale_theme");
@@ -103,22 +111,26 @@ public static class Credits
 
         yield return Wait(0.8f);
         cut = false;
+        partAt = Time.unscaledTime;
         if (!toThanks) yield return Opening(canvas.transform);
         for (int i = 0; i < Cards.Length && !toThanks; i++)
         {
             cut = false;
+            partAt = Time.unscaledTime;
             yield return Show(canvas.transform, Cards[i], i % 2 == 0);
         }
         atThanks = true;
-        thanksAt = Time.unscaledTime;
+        partAt = Time.unscaledTime;
         cut = false;
         yield return Closing(canvas.transform);
+        PlayerPrefs.SetInt(SeenKey, 1);
+        PlayerPrefs.Save();
 
         AudioManager.FadeOutMusic(1.2f, false);
         BubbleWipe wipe = BubbleWipe.Get();             // over the thank you page; the main menu pops it open
         wipe.SetBars(0f);
         yield return wipe.Cover(0.8f);
-        button.Remove();
+        if (button != null) button.Remove();
         Object.Destroy(canvas.gameObject);
         if (mc != null) Object.Destroy(mc);
     }

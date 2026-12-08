@@ -36,6 +36,17 @@ public class ReefCoralGuide : MonoBehaviour
         return best < float.MaxValue;
     }
 
+    // Which coral spot a point is at (for the Endless record of corals reached), or -1.
+    public int SpotAt(Vector2 p)
+    {
+        for (int i = 0; i < spots.Count; i++)
+        {
+            Spot s = spots[i];
+            if (!s.Gone && Mathf.Abs(p.x - s.center.x) <= s.size.x * 0.5f + 0.2f && Mathf.Abs(p.y - s.center.y) <= s.size.y * 0.5f + 0.2f) return i;
+        }
+        return -1;
+    }
+
     // ------------------------------------------------------------------ the text
     [Serializable]
     public class Kind
@@ -232,6 +243,36 @@ public class ReefCoralGuide : MonoBehaviour
         }
     }
 
+    // Where the corals painted on the map are, in world units. The hiding corals are kept off them
+    // (see EcosystemKeeper), so no coral is ever drawn on top of another.
+    public static List<Rect> PaintedAreas()
+    {
+        List<Rect> areas = new List<Rect>();
+        TextAsset json = Resources.Load<TextAsset>("ReefCorals");
+        if (json == null) return areas;
+        foreach (SpotData d in JsonUtility.FromJson<SpotFile>(json.text).spots)
+        {
+            PlaceOf(d, out Vector2 center, out Vector2 size);
+            areas.Add(new Rect(center - size * 0.5f, size));
+        }
+        return areas;
+    }
+
+    // Position and size from the pixel rect, using the fixed tile origin and PPU. This lines the F
+    // bubble and the glow up with the coral exactly as painted. Falls back to the pre-baked x/y/w/h
+    // if we somehow can't place it by tile.
+    static void PlaceOf(SpotData d, out Vector2 center, out Vector2 size)
+    {
+        center = new Vector2(d.x, d.y);
+        size = new Vector2(d.w, d.h);
+        if (d.tile < 0) return;
+        Vector2 origin = TileOrigin(d.tile);
+        center = new Vector2(
+            origin.x + (d.px + d.pw * 0.5f) / TilePPU,
+            origin.y + (d.py + d.ph * 0.5f) / TilePPU);
+        size = new Vector2(d.pw / TilePPU, d.ph / TilePPU);
+    }
+
     void LoadSpots()
     {
         // Keep the tile renderers so the glow halo can borrow their sorting layer, and the
@@ -261,19 +302,7 @@ public class ReefCoralGuide : MonoBehaviour
 
             Texture2D tex = d.tile >= 0 && d.tile < tiles.Length ? tiles[d.tile] : null;
 
-            // Position and size from the pixel rect, using the fixed tile origin and PPU.
-            // This lines the F bubble and the glow up with the coral exactly as painted.
-            // Falls back to the pre-baked x/y/w/h if we somehow can't place it by tile.
-            Vector2 center = new Vector2(d.x, d.y);
-            Vector2 size = new Vector2(d.w, d.h);
-            if (d.tile >= 0)
-            {
-                Vector2 origin = TileOrigin(d.tile);
-                center = new Vector2(
-                    origin.x + (d.px + d.pw * 0.5f) / TilePPU,
-                    origin.y + (d.py + d.ph * 0.5f) / TilePPU);
-                size = new Vector2(d.pw / TilePPU, d.ph / TilePPU);
-            }
+            PlaceOf(d, out Vector2 center, out Vector2 size);
 
             Spot s = new Spot { kind = kind, center = center, size = size };
             if (d.tile >= 0 && d.tile < tileRenderers.Length) s.art = tileRenderers[d.tile];
@@ -283,7 +312,7 @@ public class ReefCoralGuide : MonoBehaviour
             {
                 s.life = new GameObject("Coral Life (" + kind.key + ")").AddComponent<PaintedCoralLife>();
                 s.life.transform.SetParent(transform, false);
-                s.life.Init(s.art, s.picture, center, size);
+                s.life.Init(s.art, s.picture, center, size, "t" + d.tile + "_" + d.px + "_" + d.py);
             }
             spots.Add(s);
         }

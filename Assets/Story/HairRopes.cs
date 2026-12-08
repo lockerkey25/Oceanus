@@ -354,7 +354,7 @@ public class HairRopes
         r.now[0] = r.rest[0];
         if (r.parent != null)
         {
-            carried = r.parent.angle[r.fork];
+            carried = r.parent.angle[r.fork] + r.parent.swung[r.fork] * Smooth(0f, 0.7f, r.parent.free[r.fork]);
             Vector2 off = r.rest[0] - r.parent.rest[r.fork];
             r.now[0] = r.parent.now[r.fork] + Turn(off, Mathf.Cos(carried), Mathf.Sin(carried));
         }
@@ -396,7 +396,8 @@ public class HairRopes
             {
                 Rope m = r.mate[k];
                 float w = r.weight[k];
-                if (m != r) w *= 1f - Mathf.Max(r.detach, m.detach);      // a swept lock comes away from the rest
+                // A swept lock comes away from the rest, but not from its own branch.
+                if (m != r && m != r.parent && m.parent != r) w *= 1f - Mathf.Max(r.detach, m.detach);
                 if (w <= 0f) continue;
                 int j = r.joint[k];
                 float ox = p.x - m.rest[j].x, oy = p.y - m.rest[j].y;
@@ -430,11 +431,18 @@ public class HairRopes
         r.shadow.transform.localPosition = new Vector3(pose.yaw * -0.05f, -0.11f, 0f);
     }
 
-    // One lock taken over for a sweep: swing it, make it glow, let it go.
+    // One lock taken over for a sweep: swing it, make it glow, let it go. Any branch growing from it goes
+    // with it (left behind, it showed as a broken stub with the lock's outline missing beside it).
     public class Lock
     {
         readonly Rope rope;
-        internal Lock(object r) { rope = (Rope)r; }
+        readonly List<Rope> whole = new List<Rope>();                  // the lock, then its branches
+        internal Lock(object r, IEnumerable<object> branches)
+        {
+            rope = (Rope)r;
+            whole.Add(rope);
+            foreach (object b in branches) whole.Add((Rope)b);
+        }
         public bool Busy => rope.grabbed;
 
         // The way it hangs, as an angle on screen (degrees, 0 = right, 90 = up).
@@ -454,28 +462,38 @@ public class HairRopes
 
         public void Take(int order)
         {
-            if (!rope.grabbed) { rope.restOrder = rope.renderer.sortingOrder; rope.restShadowOrder = rope.shadow != null ? rope.shadow.sortingOrder : 0; }
-            rope.grabbed = true;
-            rope.renderer.sortingOrder = order;
-            if (rope.shadow != null) rope.shadow.sortingOrder = order - 1;
+            foreach (Rope r in whole)
+            {
+                if (!r.grabbed) { r.restOrder = r.renderer.sortingOrder; r.restShadowOrder = r.shadow != null ? r.shadow.sortingOrder : 0; }
+                r.grabbed = true;
+                r.renderer.sortingOrder = order;
+                if (r.shadow != null) r.shadow.sortingOrder = order - 1;
+            }
         }
 
         // Swung this many degrees on screen (counter-clockwise), and glowing this much.
         public void Set(float degrees, float glow, Color colour, float detach)
         {
-            rope.swingTo = -degrees * Mathf.Deg2Rad;
-            rope.glow = glow;
-            rope.glowColor = colour;
-            rope.detach = detach;
+            rope.swingTo = -degrees * Mathf.Deg2Rad;                   // (branches follow it in Place)
+            foreach (Rope r in whole)
+            {
+                r.glow = glow;
+                r.glowColor = colour;
+                r.detach = detach;
+            }
         }
 
         public void Release()
         {
-            rope.swingTo = 0f; rope.glow = 0f; rope.detach = 0f;
-            if (!rope.grabbed) return;
-            rope.grabbed = false;
-            rope.renderer.sortingOrder = rope.restOrder;
-            if (rope.shadow != null) rope.shadow.sortingOrder = rope.restShadowOrder;
+            rope.swingTo = 0f;
+            foreach (Rope r in whole)
+            {
+                r.glow = 0f; r.detach = 0f;
+                if (!r.grabbed) continue;
+                r.grabbed = false;
+                r.renderer.sortingOrder = r.restOrder;
+                if (r.shadow != null) r.shadow.sortingOrder = r.restShadowOrder;
+            }
         }
 
         // Where the free part of the lock is now (drawing pixels), for hitting things.
@@ -490,7 +508,9 @@ public class HairRopes
     public Lock Grab(Vector2 art, int depth)
     {
         Rope r = At(art, depth, out int _);
-        return r != null ? new Lock(r) : null;
+        if (r == null) return null;
+        if (r.parent != null) r = r.parent;                    // a branch: take the lock it grows from
+        return new Lock(r, ropes.FindAll(o => o.parent == r));
     }
 
     // The lock on this layer that a point of the drawing belongs to.

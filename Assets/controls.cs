@@ -415,6 +415,7 @@ public class PlayerMovement : MonoBehaviour, IDashCooldown, INetCatchable  // NE
             Ate?.Invoke(other.transform.position, true);
             AudioManager.SfxRandom(0.9f, "eat_food_1", "eat_food_2");
             float foodValue = FoodValue.Of(other.gameObject);   // floating clumps: 2 strands heal less than 3
+            EatBite.Play(other.gameObject, transform, facing);       // the plant goes into its mouth
             Destroy(other.gameObject);
             size = Mathf.Min(size + growthPerFood, maxFoodScale);
             ApplyScale();
@@ -424,10 +425,10 @@ public class PlayerMovement : MonoBehaviour, IDashCooldown, INetCatchable  // NE
         {
             trashEaten++;
             Ate?.Invoke(other.transform.position, false);
-            // Microplastics (the faint dots) get a higher, lighter version of the trash sound.
-            SpriteRenderer eatenSr = other.GetComponent<SpriteRenderer>();
-            bool micro = eatenSr != null && eatenSr.color.a < 0.5f;
+            // Microplastics (the bright dots) get a higher, lighter version of the trash sound.
+            bool micro = Microplastic.Is(other.gameObject);
             AudioManager.Sfx("eat_trash", micro ? 0.6f : 0.9f, micro ? 0.02f : 0.06f);
+            EatBite.Play(other.gameObject, transform, facing, EatBite.Kind.Trash);
             Destroy(other.gameObject);
             size = Mathf.Max(size - shrinkPerTrash, minTrashScale);
             ApplyScale();

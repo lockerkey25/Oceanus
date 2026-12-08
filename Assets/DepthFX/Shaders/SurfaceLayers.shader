@@ -23,9 +23,12 @@ Shader "Oceanus/DepthFX/SurfaceLayers"
         _Far ("Horizon (0-1, smaller = farther)", Range(0.03,0.6)) = 0.12
         _LayerFog ("Fog With Distance", Range(0,1)) = 0.55
         _FogColor ("Fog / Plain Water", Color) = (0.05,0.47,0.66,1)
+        _Grade ("Art Grade: toward rgb, by a", Color) = (0,0,0,0)
         _TopTint ("Sea Top Tint (seen from above)", Color) = (0.75,0.88,0.95,1)
         _HorizonColor ("Horizon Haze", Color) = (0.70,0.86,0.95,1)
         _BelowFade ("Fade Below Horizon (0 = opaque)", Range(0,1)) = 0
+        _Alpha ("Whole Sea Fade (1 = shown)", Range(0,1)) = 1
+        _DepthBlur ("Depth Blur at the horizon (world, 0 = sharp)", Range(0,0.2)) = 0
         _Drift ("Drift (world/sec)", Float) = 0
         _CamPos ("Camera XY (set by script)", Vector) = (0,0,0,0)
         _SurfaceY ("Surface Y (set by script)", Float) = 3
@@ -49,7 +52,7 @@ Shader "Oceanus/DepthFX/SurfaceLayers"
             CBUFFER_START(UnityPerMaterial)
                 float4 _UVRect; float4 _ArtSize; float _TileW; float _BandFrac; float _Slices; float _Far; float _LayerFog;
                 half4 _FogColor; half4 _TopTint; half4 _HorizonColor; float _BelowFade; float _Drift;
-                float4 _CamPos; float _SurfaceY; float4 _WaveRange; float _MinUnderDepth;
+                float4 _CamPos; float _SurfaceY; float4 _WaveRange; float _MinUnderDepth; half4 _Grade; float _Alpha; float _DepthBlur;
             CBUFFER_END
             struct A { float4 pos : POSITION; };
             struct V { float4 pos : SV_POSITION; float2 wp : TEXCOORD0; };
@@ -62,7 +65,9 @@ Shader "Oceanus/DepthFX/SurfaceLayers"
                 float row = clamp(floor(rowFromTop), 0, _ArtSize.y - 1);
                 float2 uv = float2(_UVRect.x + (col + 0.5) / _ArtSize.x * _UVRect.z,
                                    _UVRect.y + _UVRect.w - (row + 0.5) / _ArtSize.y * _UVRect.w);
-                return SAMPLE_TEXTURE2D_LOD(_MainTex, sampler_point_clamp, uv, 0);
+                half4 c = SAMPLE_TEXTURE2D_LOD(_MainTex, sampler_point_clamp, uv, 0);
+                c.rgb = lerp(c.rgb, _Grade.rgb, _Grade.a);               // 0 = the art as drawn
+                return c;
             }
             half4 artPixel(float X, float rowFromTop) { return artPixelT(X, rowFromTop, _TileW); }
 
@@ -72,9 +77,8 @@ Shader "Oceanus/DepthFX/SurfaceLayers"
                 return SAMPLE_TEXTURE2D_LOD(_WaveTex, sampler_linear_clamp, float2((x - _WaveRange.x) / _WaveRange.y, 0.5), 0).r;
             }
 
-            half4 frag (V i) : SV_Target
+            half4 sea (float2 wp)
             {
-                float2 wp = i.wp;
                 float S = _SurfaceY, camY = _CamPos.y;
                 float wave = waveAt(wp.x);                                // the live wave line is the mask
                 // Below the waterline it is ALWAYS the water (layered underside), even when the camera has
@@ -172,6 +176,36 @@ Shader "Oceanus/DepthFX/SurfaceLayers"
                 float yH = cy + sd / zFar;
                 half a = _BelowFade > 0 ? saturate(1 - (yH - wp.y) / max(0.01, _BelowFade * 6)) : 1;
                 return half4(lerp(plain, _FogColor.rgb, _LayerFog * 0.6), a);
+            }
+
+            // Depth of field, on the far layers only: sharp for most of the way to the horizon, then softening over the
+            // last of it. The plain water beyond the last slice has nothing in it to soften.
+            half4 frag (V i) : SV_Target
+            {
+                float2 wp = i.wp;
+                float radius = 0;
+                if (_DepthBlur > 0.001)
+                {
+                    float wave = waveAt(wp.x);
+                    bool under = wp.y <= wave;
+                    float cy = under ? min(_CamPos.y, _SurfaceY - _MinUnderDepth) : _CamPos.y;
+                    float horizon = cy + (_SurfaceY - cy) * _Far;                        // where the farthest slice lies
+                    float farness = (wp.y - wave) / (abs(horizon - wave) < 0.01 ? 0.01 : horizon - wave);
+                    if (farness > 0.72 && farness < 1.15) radius = _DepthBlur * saturate((farness - 0.72) / 0.28);
+                }
+                // Nine soft taps there, one where it is sharp (one call in a loop keeps the compiled shader small).
+                int taps = radius > 0 ? 9 : 1;
+                half4 sum = 0;                                                           // colour weighed by its alpha
+                [loop] for (int n = 0; n < taps; n++)
+                {
+                    float2 off = radius > 0 ? float2(n % 3 - 1, n / 3 - 1) : float2(0, 0);
+                    float w = radius > 0 ? (2 - abs(off.x)) * (2 - abs(off.y)) / 16.0 : 1.0;
+                    half4 tap = sea(wp + off * radius);
+                    sum += half4(tap.rgb * tap.a, tap.a) * w;
+                }
+                half4 c = half4(sum.rgb / max(sum.a, 0.0001), sum.a);
+                c.a *= _Alpha;
+                return c;
             }
             ENDHLSL
         }

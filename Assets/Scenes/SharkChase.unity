@@ -3197,7 +3197,6 @@ MonoBehaviour:
   swimOutFishSpeed: 3.5
   swimOutCameraSpeed: 3
   wipeSeconds: 1.1
-  placeholderHint: '[CUTSCENE PLACEHOLDER]'
   showDistanceCounter: 0
 --- !u!4 &1415243286
 Transform:

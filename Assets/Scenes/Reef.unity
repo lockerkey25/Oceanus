@@ -17992,7 +17992,7 @@ MonoBehaviour:
   surfaceLayers: 1
   surfaceSlices: 8
   surfaceLayerFog: 0.55
-  layeredTerrain: 1
+  layeredTerrain: 0
   terrainBaseline: -23
   terrainDepths:
   - 0.3

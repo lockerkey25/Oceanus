@@ -97,11 +97,10 @@ public partial class BirdStage
         AudioClip journey = AudioManager.Track("whale_journey");              // the sequence's own music (a snip of a long aquarium track)
         if (journey != null) AudioManager.FadeMusicTo(journey, 1.2f, 3f);
         // overlays that tinted or banded the whale (switched off by their renderers: DepthFX turns the sea plane's object back on every frame)
-        foreach (string n in new[] { "Depth Tint", "Water Distortion", "Oil Under Water", "Water Surface FX", "Surface Plane", "Sea Life" }) KillRenderers(n);     // (Sea Life: the boats and litter)
-        // The sky is a lit sprite: once the spirit's point light is in the scene it showed black wherever that light did not reach.
-        // Drawn unlit it keeps its own colours, and the blue dusk (fwTint) is the only thing that darkens it.
-        GameObject skyObject = GameObject.Find("Sky");
-        if (skyObject != null) foreach (SpriteRenderer sr in skyObject.GetComponentsInChildren<SpriteRenderer>(true)) { LitSprites.Unlit(sr); if (sky != null) sky.material = sr.sharedMaterial; }
+        // The sea itself (its perspective surface, and the boats and litter on it) stays while the camera looks down: see MeltSea.
+        foreach (string n in new[] { "Depth Tint", "Water Distortion", "Water Surface FX" }) KillRenderers(n);
+        SeaSurfaceLife life = FindAnyObjectByType<SeaSurfaceLife>();
+        float lifeShown = 1f, planeShown = 1f;
         EnsureWhale(Scale);
         EnsureTint();
         Vector3 birdPos = bird.transform.position;
@@ -124,6 +123,7 @@ public partial class BirdStage
             endDip = Mathf.Lerp(0f, 3.4f, Mathf.SmoothStep(0f, 1f, t / 3f));
             oilClear = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, 1.2f, t));      // the oil's look clears fast: it is gone before the spirit comes out
             float camBottom = camY - 5f;
+            MeltSea(life, ref lifeShown, ref planeShown, Time.deltaTime);
             // The daylight dims so the spirit shows: a blue dusk comes over the sea while it leaves.
             fwTint.color = new Color(0.04f, 0.07f, 0.22f, 0.26f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.5f, 9f, t)));      // the dusk comes on slowly, and not too dark
             fwTint.transform.position = new Vector3(camX, camY, 0f);
@@ -171,6 +171,21 @@ public partial class BirdStage
         }
         Destroy(flash.gameObject); Destroy(thread.gameObject);
         fwSpirit.size = Spirit.OnWhale;
+        KillRenderers("Surface Plane"); KillRenderers("Sea Life");
+    }
+
+    // Switching the sea off at once left a bare gap between the waves and the sky. Instead the oil melts off it; the
+    // boats and litter go as the camera comes down to the surface (below it they would hang in the water); and the
+    // layered sea only fades once the camera is under, where none of its top is left to see.
+    void MeltSea(SeaSurfaceLife life, ref float lifeShown, ref float planeShown, float dt)
+    {
+        oil.opacity = oilClear;
+        if (water == null) return;
+        float s = water.restY;
+        lifeShown = Mathf.MoveTowards(lifeShown, Mathf.InverseLerp(s + 0.2f, s + 1.7f, camY), dt / 0.7f);
+        if (life != null) life.fade = lifeShown;
+        planeShown = Mathf.MoveTowards(planeShown, Mathf.InverseLerp(s - 1.4f, s - 0.15f, camY), dt / 0.9f);
+        if (depthFx != null) depthFx.planeAlpha = Mathf.SmoothStep(0f, 1f, planeShown);
     }
 
     // ------------------------------------------------------------------ 2-4. over the sea, days pass, the dive
@@ -260,9 +275,10 @@ public partial class BirdStage
         poseOff = poseOffGoal = new Vector2(WhaleHandoff.PoseOffX, WhaleHandoff.PoseOffY); poseScale = poseScaleGoal = 3.47f * 1.16f; poseTilt = poseTiltGoal = 0f;
         fwDeepAlpha = 1f; tintGoal = Color.clear; tintNow = Color.clear;
         if (fwSkip) fwClock = FarewellSeconds;
-        for (float t = 0f; t < 0.7f; t += Time.deltaTime) { FarewellFrame(Time.deltaTime); yield return null; }
+        for (float t = 0f; t < (fwSkip ? 0.1f : 0.7f); t += Time.deltaTime) { FarewellFrame(Time.deltaTime); yield return null; }
         if (skipButton != null) skipButton.Remove();
         WhaleHandoff.Active = true;
+        WhaleHandoff.Skipped = fwSkip;
     }
 
     IEnumerator Spend(float seconds)

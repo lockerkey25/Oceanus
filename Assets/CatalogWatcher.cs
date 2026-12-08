@@ -8,12 +8,11 @@ using UnityEngine.SceneManagement;
 //   Microplastics : Trash that uses the microplastic dot sprite
 //   Predators     : any Pred (Stage 2)
 //   Coral Reef    : anything tagged shelter
+//   Fishing Nets + Industrial Fishing : any fishing net (NetTrap)
 // (The shark chase's goal coral is discovered by ChaseDirector when the SHELTER card shows.)
 // It stays quiet in the main menu aquarium and the intro.
 public class CatalogWatcher : MonoBehaviour
 {
-    // The microplastic dot's sprite file starts with this (Assets/1c69c72b-...png).
-    const string MicroplasticSpritePrefix = "1c69c72b";
 
     private static CatalogWatcher instance;
     private float timer;
@@ -63,11 +62,22 @@ public class CatalogWatcher : MonoBehaviour
 
         if (!Catalog.IsSaved("seaweed")) CheckTag("Food", cam, o => Catalog.Discover("seaweed", SpriteOf(o)));
         if (!Catalog.IsSaved("trash") || !Catalog.IsSaved("microplastics"))
-            CheckTag("Trash", cam, o => Catalog.Discover(IsMicroplastic(o) ? "microplastics" : "trash", SpriteOf(o)));
+            CheckTag("Trash", cam, o => Catalog.Discover(Microplastic.Is(o) ? "microplastics" : "trash", SpriteOf(o)));
         if (!Catalog.IsSaved("coral")) CheckTag("shelter", cam, o => Catalog.Discover("coral", SpriteOf(o)));
 
+        // Fishing nets (and the Industrial Fishing page they sit in): any net on screen. The Reef's net card
+        // is skipped once it was seen in the chase (tutorials show once), so the card alone can't be relied on.
+        if (!Catalog.IsSaved("net") || !Catalog.IsSaved("fishing"))
+            foreach (NetTrap n in NetTrap.All)
+                if (n != null && !n.IsTorn && OnScreen(cam, n.transform.position))
+                {
+                    if (!Catalog.IsSaved("net")) Catalog.Discover("net", SpriteOf(n.gameObject));
+                    if (!Catalog.IsSaved("fishing")) Catalog.Discover("fishing");
+                    break;
+                }
+
         if (!Catalog.IsSaved("predator"))
-            foreach (Pred p in FindObjectsByType<Pred>())
+            foreach (Pred p in Pred.All)
                 if (OnScreen(cam, p.transform.position)) { Catalog.Discover("predator", SpriteOf(p.gameObject)); break; }
     }
 
@@ -83,12 +93,6 @@ public class CatalogWatcher : MonoBehaviour
             found(o);
             // Keep going: trash and microplastics may both be on screen at once.
         }
-    }
-
-    static bool IsMicroplastic(GameObject o)
-    {
-        SpriteRenderer sr = o.GetComponent<SpriteRenderer>();
-        return sr != null && sr.sprite != null && sr.sprite.name.StartsWith(MicroplasticSpritePrefix);
     }
 
     // Inside the view, a little in from the edges so it's clearly visible.

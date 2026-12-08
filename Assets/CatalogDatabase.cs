@@ -15,6 +15,9 @@ public class CatalogItem
     public string pictureFile;
     [Tooltip("Empty = always shown. \"ending:0\" / \"ending:1\" = once that story ending has been reached. \"coral:staghorn\" = once that coral has been read with F in the Reef. (??? before.)")]
     public string unlock;
+    [Tooltip("Set on a real photograph: who took it and its licence, shown under the words (the CC licences require it).")]
+    public string credit;
+    [NonSerialized] public CatalogEntry from;     // set on a drawing made from a page, so it keeps that page's tint
 }
 
 // One page of the Catalog. A page with a Gallery is flipped through with < and >. A page whose Parent is set is not
@@ -37,8 +40,13 @@ public class CatalogEntry
     public string parent;
     [Tooltip("Pictures to flip through with < and > (predators, corals, endings). Empty = a normal page.")]
     public List<CatalogItem> gallery = new List<CatalogItem>();
+    [Tooltip("Real photographs of the thing, flipped to after the game's own drawing. pictureFile + credit.")]
+    public List<CatalogItem> photos = new List<CatalogItem>();
     [Tooltip("Where the underlined \"Learn more\" goes: a reputable source that is not Wikipedia. Empty = the built-in link for this id.")]
     public string url;
+    [Tooltip("Set on a form the main character took (fish, gannet, turtle): the pop-up then says ACHIEVEMENT and these words " +
+             "instead of ADDED TO CATALOG.")]
+    public string achievement;
 }
 
 // All Catalog pages, as an asset the whole team can edit in the Inspector (text, icons, order).

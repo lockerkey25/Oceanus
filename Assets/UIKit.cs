@@ -136,7 +136,7 @@ public static class UIKit
         Round(fill);
     }
 
-    static Sprite BubbleRing()
+    public static Sprite BubbleRing()
     {
         if (bubbleRing != null) return bubbleRing;
         const int N = 11;

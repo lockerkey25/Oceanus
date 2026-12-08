@@ -23,7 +23,7 @@ public class BirdController : MonoBehaviour, IDashCooldown
     [Tooltip("Where the water is entered, in world Y: the near edge of the water surface, seen in perspective.")]
     public float surfaceY = -1.9f;
     public float diveBottomY = -6.6f;      // deeper water: fish live at all depths now
-    public float diveTime = 1.35f;
+    public float diveTime = 1.55f;
     [Tooltip("How far forward the bird travels during a swoop (it arcs forward and back).")]
     public float forwardLunge = 1.3f;
     [Header("Stamina (shown as DIVES pips under the HP bar: one pip = one swoop)")]
@@ -44,8 +44,8 @@ public class BirdController : MonoBehaviour, IDashCooldown
     public float oilFadePerSecond = 2f;
     public Color oiledColor = new Color(0.16f, 0.14f, 0.18f, 1f);
     [Header("Death")]
-    [Tooltip("When it dies the bird plunges into the water, comes back up and floats. Height of the floating bird above the surface line.")]
-    public float deadFloatOffset = 0.12f;
+    [Tooltip("When it dies the bird plunges into the water, comes back up and floats. Where its middle comes to rest against the surface line (negative = under it).")]
+    public float deadFloatOffset = -0.6f;       // was 0.12 (sitting on top): now it lies in the sea, just under the waves
     [Tooltip("Angle the dead bird settles at while floating (degrees, negative = nose down).")]
     public float deadFloatAngle = -18f;
     [Header("Animation")]
@@ -254,7 +254,12 @@ public class BirdController : MonoBehaviour, IDashCooldown
         }
         Color c = Color.Lerp(Color.white, oiledColor, Oiled01 * 0.9f);
         if (flash > 0f) c = Color.Lerp(c, new Color(1f, 0.35f, 0.3f, 1f), flash * 0.7f);
-        if (IsDead) c = Color.Lerp(c, new Color(0.5f, 0.5f, 0.55f, 1f), 0.5f);
+        if (IsDead)
+        {
+            c = Color.Lerp(c, new Color(0.5f, 0.5f, 0.55f, 1f), 0.5f);
+            // Under the line it takes the water's blue, so it reads as in the sea and not laid over it.
+            c = Color.Lerp(c, new Color(0.2f, 0.4f, 0.68f, 1f), 0.45f * Mathf.Clamp01((surfaceY + 0.1f - transform.position.y) / 0.6f));
+        }
         sr.color = c;
     }
 

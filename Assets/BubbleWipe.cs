@@ -185,11 +185,14 @@ public class BubbleWipe : MonoBehaviour
         backdrop.color = backdropColor;
     }
 
+    // One frame of wipe time. Capped, so the long frame right after a scene loads can't jump past the bubbles.
+    static float Step() => Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+
     public IEnumerator Cover(float seconds)
     {
         AudioManager.Sfx("splash_in", 0.9f, 0.05f);
         float nextPop = 0f;
-        for (float t = 0f; t < seconds; t += Time.unscaledDeltaTime)
+        for (float t = 0f; t < seconds; t += Step())
         {
             float p = t / seconds;
             Apply(p);
@@ -205,7 +208,7 @@ public class BubbleWipe : MonoBehaviour
     {
         AudioManager.Sfx("splash_out", 0.8f, 0.05f);
         float nextPop = 0f;
-        for (float t = 0f; t < seconds; t += Time.unscaledDeltaTime)
+        for (float t = 0f; t < seconds; t += Step())
         {
             Apply(1f - t / seconds);
             if (!keepBars) ApplyBars(barHeight * (1f - Mathf.SmoothStep(0f, 1f, t / seconds)));

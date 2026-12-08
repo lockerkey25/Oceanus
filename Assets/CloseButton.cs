@@ -12,7 +12,12 @@ public class CloseButton : MonoBehaviour
     public static readonly Color Face = new Color(0.1f, 0.13f, 0.36f, 1f);
     public static readonly Color FaceHover = new Color(0.86f, 0.24f, 0.24f, 1f);
 
+    // For a card that keeps all input away from the rest of the game (NameEntry): read the old Input class,
+    // and act when the button is let go.
+    public bool ownInput;
+
     System.Action onClick;
+    bool pressedHere;
     RectTransform rect;
     Image face;
     bool hovered;
@@ -46,8 +51,8 @@ public class CloseButton : MonoBehaviour
     void Update()
     {
         Mouse mouse = Mouse.current;
-        if (mouse == null || rect == null) return;
-        Vector2 pos = mouse.position.ReadValue();
+        if (rect == null || (mouse == null && !ownInput)) return;
+        Vector2 pos = ownInput ? (Vector2)UnityEngine.Input.mousePosition : mouse.position.ReadValue();
         Canvas canvas = GetComponentInParent<Canvas>();
         Camera cam = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
         bool over = RectTransformUtility.RectangleContainsScreenPoint(rect, pos, cam);
@@ -56,7 +61,14 @@ public class CloseButton : MonoBehaviour
         pop = Mathf.MoveTowards(pop, 0f, 6f * Time.unscaledDeltaTime);
         face.color = Color.Lerp(Face, FaceHover, hovered ? 1f : 0f);
         rect.localScale = Vector3.one * (1f + (hovered ? 0.08f : 0f) + 0.15f * pop);
-        if (over && mouse.leftButton.wasPressedThisFrame && Time.frameCount != builtFrame)
+        bool clicked;
+        if (ownInput)
+        {
+            if (UnityEngine.Input.GetMouseButtonDown(0)) pressedHere = over && Time.frameCount != builtFrame;
+            clicked = over && pressedHere && UnityEngine.Input.GetMouseButtonUp(0);
+        }
+        else clicked = mouse.leftButton.wasPressedThisFrame;
+        if (over && clicked && Time.frameCount != builtFrame)
         {
             pop = 1f;
             AudioManager.Sfx("ui_select", 0.7f, 0.03f);

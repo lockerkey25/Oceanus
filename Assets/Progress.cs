@@ -4,6 +4,7 @@ using UnityEngine;
 //   Completed.<region> : the player finished that stage once in story mode.
 //                        That is what unlocks its Endless mode.
 //   Best.<region>      : best Endless distance in metres.
+//   Record.<region>.*  : the other Endless bests (see EndlessRun).
 // Regions use the scene names from SceneFlow (SharkChase, Reef, ...).
 public static class Progress
 {
@@ -47,6 +48,7 @@ public static class Progress
         {
             PlayerPrefs.DeleteKey(Prefix + "Completed." + r);
             PlayerPrefs.DeleteKey(Prefix + "Best." + r);
+            EndlessRun.Forget(r);
         }
         PlayerPrefs.Save();
     }

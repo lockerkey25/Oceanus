@@ -18,7 +18,8 @@ using UnityEngine.UI;
 //      (her eyes closed); TRY AGAIN comes straight back to this moment (OceanusStage.finaleRetry).
 //   5. The turtle coils, leaps, slows as it closes, and hits. The canister cracks and bursts and is gone. The turtle turns
 //      back into the spirit (the dive, in reverse), the camera goes in on her eye in the picture on screen, a warm light
-//      softens it, and it ends in black, where OceanusStage plays the ending.
+//      softens it, and it ends in black, where OceanusStage plays the ending. With too little karma it cuts to black
+//      right after the hit instead (BadEnding).
 //
 // Art: Resources/Oceanus/finale (a_B..a_E and b_B..b_E are the two frames' four layers, hair.png the covering strands,
 // canister.png), cut from the PSD by a script; the Overlay layers are baked in.
@@ -203,6 +204,8 @@ public class OceanusFinale : MonoBehaviour
         fade.raycastTarget = false;
         bool fromFight = !retry && turtle != null;                 // otherwise (TRY AGAIN, the dev menu) there is no fight to leave
         fade.color = new Color(Dark.r, Dark.g, Dark.b, fromFight ? 0f : 1f);
+        // The dark, her hair and the canister coming into view, up to the button press: SKIP once seen (over the fade, order 700).
+        CutsceneRun reveal = retry ? null : Cutscenes.Begin("oceanus.reveal", transform, 1f, 700);
 
         if (fromFight) yield return Transition();
         stage.ClearFight(turtle);
@@ -249,9 +252,18 @@ public class OceanusFinale : MonoBehaviour
             yield return Tween(1.3f, k => fade.color = new Color(Dark.r, Dark.g, Dark.b, 1f - Smooth(k)));
         }
 
+        if (reveal != null) reveal.End();
         yield return Qte(waitSpot);
-        yield return Culmination();
+        if (!BadPath)
+        {
+            CutsceneRun closing = Cutscenes.Begin("oceanus.culmination", transform, 1f, 700);    // the turtle becomes the spirit again, her eye softens
+            yield return Culmination();
+            closing.End();
+        }
     }
+
+    // Which ending is coming (the same rule as StoryEndings).
+    static bool BadPath => Karma.Value < StoryEndings.goodEndingKarma;
 
     // ------------------------------------------------------------------ 1. the last word, then the dark
     // The impact, one unbroken move. The word starts as it was typed (same place, size and colour) while the deep
@@ -1044,6 +1056,18 @@ public class OceanusFinale : MonoBehaviour
         for (float t = 0f; t < 0.18f; t += Time.deltaTime) { fade.color = new Color(1f, 1f, 1f, 0.95f * (1f - t / 0.18f)); yield return null; }
         fade.color = Color.clear;
 
+        // Too little karma (ENDING B): no burst and no light for it. The screen goes black right after the hit.
+        if (BadPath)
+        {
+            yield return Tween(0.3f, k => fade.color = new Color(0f, 0f, 0f, k));
+            ShowCinema(0f);
+            punch = 0f; shake = 0f; lean = 0f;
+            viewMove++;
+            viewFocus = Vector2.zero; viewZoom = 1f;              // the stage's own view again, under the black
+            yield return new WaitForSeconds(0.5f);
+            yield break;
+        }
+
         // the turtle is thrown back off it
         StartCoroutine(Recoil(contact, contact - dir * 1.7f, dir));
 
@@ -1286,7 +1310,8 @@ public class OceanusFinale : MonoBehaviour
         if (hair != null) hair.Rebuild();
 
         // the canister's heartbeat: quicker as the time runs out. One beat: the rings light from the widest in, then it thumps.
-        float lit = Mathf.Max(Mathf.Clamp01(sigil), 0.55f * Mathf.InverseLerp(0.6f, 1f, retreat));
+        // It glows from the very start, under the hair, so the light round her hair is noticed before the canister is shown.
+        float lit = Mathf.Max(Mathf.Clamp01(sigil), Mathf.Lerp(0.75f, 0.85f, Mathf.InverseLerp(0.6f, 1f, retreat)));
         beatPhase = Mathf.Repeat(beatPhase + Time.deltaTime * Mathf.Lerp(0.9f, 2.4f, urgency), 1f);
         beat = Mathf.Pow(1f - Mathf.Repeat(beatPhase - 0.75f, 1f), 3f);
         if (canister != null && canWash != null)
@@ -1305,7 +1330,7 @@ public class OceanusFinale : MonoBehaviour
         // the glow, its texture and the three rings in it
         if (rings[0] != null)
         {
-            float a = Mathf.Clamp01(sigil);
+            float a = Mathf.Clamp01(sigil);                               // the rings and ticks wake only when the QTE starts, and go out with it
             sigilOuter.transform.localScale = Vector3.one * 3.1f;
             sigilOuter.transform.rotation = Quaternion.Euler(0f, 0f, t * 6f);
             sigilInner.transform.localScale = Vector3.one * 2.4f * (1f + 0.04f * beat);

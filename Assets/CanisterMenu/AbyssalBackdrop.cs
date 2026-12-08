@@ -47,6 +47,7 @@ public class AbyssalBackdrop : MonoBehaviour
     [Tooltip("Lightens the water colour (0 = the original deep blue). The canister menu sets it.")]
     [Range(0f, 1f)] public float lighten = 0f;
     static readonly Color LightWater = new Color(0.28f, 0.72f, 0.90f);   // 48b8e6
+    static Color[] Bands = CoralBands;   // this menu version's water (MenuLook)
     public float raySpeed = 0.35f;
     [Range(0f, 1f)] public float rayStrength = 0.24f;
     [Range(0f, 1f)] public float causticStrength = 0.32f;
@@ -57,7 +58,7 @@ public class AbyssalBackdrop : MonoBehaviour
 
     // ------------------------------------------------------------------ palette (from the reference's water / grotto / sun colours)
     // Water bands from the surface down: the shark chase's ocean art, then the Reef's deep-water backdrop.
-    static readonly Color[] Bands =
+    static Color[] CoralBands => new[]
     {
         Hex(0x0c96cc), Hex(0x067ea8), Hex(0x0670a0), Hex(0x056192), Hex(0x055380),
         Hex(0x04466e), Hex(0x043a5e), Hex(0x032f4e), Hex(0x032641), Hex(0x021d33),
@@ -266,6 +267,9 @@ public class AbyssalBackdrop : MonoBehaviour
         if (can != null) { sortingLayer = can.sortingLayer; baseOrder = can.sortingOrder - 30; }   // everything behind the can
         if (can != null && can.aquarium) { debrisCount = 0; snowSpecks = 0; }
         if (can != null) lighten = can.backgroundLighten;   // the aquarium brings the game's own fish and trash
+        MenuLook.Palette look = can != null ? can.Palette : null;
+        Bands = look != null ? look.bands : CoralBands;
+        if (look != null) lighten = 0f;   // those bands are already the final colours
         // Not a child of this object: CanisterMenu clears its own children when it is switched off.
         root = new GameObject("Abyssal Backdrop").transform;
         dot = MakeSprite(new[] { new Color32(255, 255, 255, 255) }, 1, 1, new Vector2(0.5f, 0.5f));

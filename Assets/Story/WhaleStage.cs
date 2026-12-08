@@ -35,6 +35,11 @@ public class WhaleStage : MonoBehaviour
     DialogueUI dialogue;
     Image black;
     float shake, shakeLeft;
+    int green, red;                          // answers of each kind so far: they pick Tubby's goodbye (@ifgreen)
+    bool dropped, swamDown;                  // the spirit has been let down into the water (@drop); it swam there
+    Transform blur;                          // "my vision was blurring": a full-screen quad over the sea and the whale
+    Material blurMat;
+    float blurAmount, blurTarget;
     readonly Dictionary<string, string> names = new Dictionary<string, string>();
 
     struct Bubble { public Transform t; public float speed, rise, phase, size; }
@@ -56,7 +61,6 @@ public class WhaleStage : MonoBehaviour
     void Awake()
     {
         Time.timeScale = 1f;
-        names["MC"] = "YOU";
         cam = Camera.main != null ? Camera.main : new GameObject("Main Camera") { tag = "MainCamera" }.AddComponent<Camera>();
         cam.orthographic = true;
         cam.orthographicSize = 5f;
@@ -74,7 +78,7 @@ public class WhaleStage : MonoBehaviour
         black = UIKit.Image("Black", fade.transform, Color.black);
         UIKit.Stretch(black.rectTransform);
 
-        AudioManager.PlayAmbience();
+        Music("whale");           // the bird ending's music plays straight on into the talk (the ambience used to cut in)
         // A new play of this stage: its karma counts only if it is survived, and then replaces the last time's.
         Karma.BeginAttempt(SceneFlow.Whale);
         if (BubbleWipe.Exists) StartCoroutine(BubbleWipe.Get().Reveal(0.9f));
@@ -149,10 +153,40 @@ public class WhaleStage : MonoBehaviour
         if (shafts != null) shafts.SetFloat("_Vary", 1f);
     }
 
+    // @blur 1 / @blur 0: sight swims out of focus, and back, over a couple of seconds. The spirit stays sharp.
+    void Blur(float target)
+    {
+        blurTarget = Mathf.Clamp01(target);
+        if (blur != null || blurTarget <= 0f) return;
+        Shader shader = Resources.Load<Shader>("Shaders/ScreenBlur");
+        if (shader == null || !shader.isSupported) return;
+        blurMat = new Material(shader);
+        Mesh quad = new Mesh();
+        quad.vertices = new[] { new Vector3(-0.5f, -0.5f), new Vector3(-0.5f, 0.5f), new Vector3(0.5f, 0.5f), new Vector3(0.5f, -0.5f) };
+        quad.triangles = new[] { 0, 1, 2, 0, 2, 3 };
+        GameObject g = new GameObject("Blurred Sight", typeof(MeshFilter), typeof(MeshRenderer));
+        g.GetComponent<MeshFilter>().sharedMesh = quad;
+        MeshRenderer r = g.GetComponent<MeshRenderer>();
+        r.sharedMaterial = blurMat;
+        r.sortingLayerName = "overlay";
+        r.sortingOrder = 60;                 // under the spirit
+        blur = g.transform;
+        blur.SetParent(cam.transform, false);
+        blur.localPosition = new Vector3(0f, 0f, 10f);
+    }
+
     void LateUpdate()
     {
         float dt = Time.deltaTime;
         float halfH = cam.orthographicSize, halfW = halfH * cam.aspect;
+        if (blur != null)
+        {
+            blurAmount = Mathf.MoveTowards(blurAmount, blurTarget, dt / 2.2f);
+            float breathe = 0.85f + 0.15f * Mathf.Sin(Time.time * 2.6f);          // it swims in and out a little
+            blurMat.SetFloat("_Amount", blurAmount * breathe);
+            blur.localScale = new Vector3(halfW * 2f + 1f, halfH * 2f + 1f, 1f);
+            blur.gameObject.SetActive(blurAmount > 0.001f);
+        }
         if (water != null)
         {
             Vector2 size = water.GetComponent<SpriteRenderer>().sprite.bounds.size;
@@ -239,25 +273,31 @@ public class WhaleStage : MonoBehaviour
     public float StoryProgress { get; private set; }
 
     // ------------------------------------------------------------------ the conversation
+    CutsceneRun cutscene;
+
     IEnumerator Run()
     {
         bool fromBird = WhaleHandoff.Active;                 // came straight from the bird's ending, which has faded to black
-        WhaleHandoff.Active = false;
+        bool skipped = WhaleHandoff.Skipped;                 // the way here was skipped: on to the words
+        WhaleHandoff.Active = WhaleHandoff.Skipped = false;
         CanisterGoal.Hidden = true;                          // no quest marker anywhere in this scene
         BuildSpirit();
+        Music("whale");                                      // the relaxing music for the whole stage, from the first moment (no change if the bird's ending already brought it)
+        cutscene = Cutscenes.Begin("whale.talk", transform);       // SKIP once seen: the lines flick past, the choices still wait
         if (!fromBird)
         {
             WhaleCry.Play("whale_low", 0.95f, 0f);               // the whale is heard first, in the dark
             yield return new WaitForSecondsRealtime(1.6f);
         }
-        else yield return new WaitForSecondsRealtime(0.4f);   // (the whale was just heard, on the way out of the bird's ending)
-        yield return Fade(1f, 0f, 2.2f);
+        else if (!skipped) yield return new WaitForSecondsRealtime(0.4f);   // (the whale was just heard, on the way out of the bird's ending)
+        yield return Fade(1f, 0f, skipped ? 0.4f : 2.2f);
         CanisterGoal.Hidden = true;                          // no quest marker while they talk
-        yield return Hush(0.6f);
-        yield return SpiritSpeech.Speak(this, cam, spirit);
+        if (!skipped)
+        {
+            yield return Hush(0.6f);
+            yield return SpiritSpeech.Speak(this, cam, spirit);
+        }
         Catalog.Discover("whale", null, true);               // quietly: the Whales page
-        yield return StoryCard.Show(this, "whale.talk", "THE WHALE",
-            "SPACE or click to go on.\nW / S picks an answer.\nThe ocean remembers what you say.");
         DialogueScript script = DialogueScript.Load("whale");
         if (script == null) yield break;
         int at = 0, guard = 0;
@@ -281,6 +321,8 @@ public class WhaleStage : MonoBehaviour
                     int pick = 0;
                     yield return dialogue.Choose(labels, i => pick = i);
                     DialogueScript.Option chosen = step.options[pick];
+                    if (chosen.mood > 0) green++;
+                    else if (chosen.mood < 0) red++;
                     if (chosen.karma)
                     {
                         Karma.Add(1, KarmaReason);
@@ -291,6 +333,10 @@ public class WhaleStage : MonoBehaviour
                     break;
                 default:
                     if (step.speaker == "ending") { at = script.steps.Count; break; }
+                    if (step.speaker == "wait") { dialogue.Hide(); yield return new WaitForSeconds(Number(step.text, 1f)); break; }
+                    if (step.speaker == "ifgreen") { if (green > red) at = script.IndexOf(step.text.Trim()); break; }
+                    if (step.speaker == "drop") { yield return Drop(); break; }
+                    if (step.speaker == "achievement") { Catalog.Discover(step.text.Trim()); break; }      // the catalog page + its achievement toast
                     Command(step.speaker, step.text);
                     break;
             }
@@ -301,7 +347,8 @@ public class WhaleStage : MonoBehaviour
     string NameFor(string speaker)
     {
         if (speaker == "Narrator") return null;
-        return names.TryGetValue(speaker, out string shown) ? shown : speaker;
+        if (names.TryGetValue(speaker, out string shown)) return shown;
+        return speaker == "MC" ? PlayerName.Plate : speaker;
     }
 
     void Command(string name, string argument)
@@ -313,8 +360,10 @@ public class WhaleStage : MonoBehaviour
                 if (pair.Length == 2) names[pair[0].Trim()] = pair[1].Trim();
                 break;
             case "shake":
-                if (!float.TryParse(argument, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float seconds)) seconds = 1f;
-                shake = shakeLeft = seconds;
+                shake = shakeLeft = Number(argument, 1f);
+                break;
+            case "blur":
+                Blur(Number(argument, 1f));
                 break;
             case "sound":
                 // Calls go through the whale's single voice, so they never pile up.
@@ -330,27 +379,35 @@ public class WhaleStage : MonoBehaviour
         }
     }
 
-    // @music whale | ending | good | bad | ambience. "ending" picks the track for the way the story is
+    static float Number(string text, float otherwise) =>
+        float.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float n) ? n : otherwise;
+
+    // @music whale | ending | good | bad | ambience. "whale" is the journey's quiet track, carried on from the bird's
+    // ending (whale_theme sounded like nothing but whale calls). "ending" picks the track for the way the story is
     // heading, by the same rule as the ending itself: enough karma so far, or not.
     void Music(string which)
     {
         if (which == "ambience") { AudioManager.FadeToAmbience(1f, 1.5f); return; }
         if (which == "ending") which = Karma.Value >= StoryEndings.goodEndingKarma ? "good" : "bad";
-        string track = which == "whale" ? "whale_theme" : which == "good" ? "whale_ending_good" : which == "bad" ? "whale_ending_bad" : which;
+        string track = which == "whale" ? "whale_journey" : which == "good" ? "whale_ending_good" : which == "bad" ? "whale_ending_bad" : which;
         AudioClip clip = AudioManager.Track(track);
-        if (clip != null) AudioManager.EnsureMusic(clip, which == "whale" ? 0.35f : 0.7f, 0.2f);     // in at once
+        if (clip != null) AudioManager.EnsureMusic(clip, which == "whale" ? 0.35f : 0.7f, which == "whale" ? 1.5f : 0.2f);     // (nothing happens if it is already playing)
         else Debug.LogWarning("Dialogue: no music '" + which + "' in Resources/Music.");
     }
 
-    // The conversation is over: on to Oceanus (the endings play there).
-    IEnumerator Ending()
+    // The talk is over and Tubby lets the spirit down into the water (@drop). Lines after it in the file are
+    // said once it is there.
+    IEnumerator Drop()
     {
+        if (dropped) yield break;
+        dropped = true;
+        blurTarget = 0f;
         dialogue.Hide();
         PauseMenu.Block(true);
         Karma.Commit(SceneFlow.Whale);                        // the talk was lived through: its karma is kept
         Progress.Complete(SceneFlow.Whale);
         StoryProgress = 1f;                                  // it has carried you as far as it goes
-        AudioManager.FadeOutMusic(2.8f, false);
+        // (the music plays on through the lines said down there; Ending() takes it out as the stage ends)
         if (spirit != null && SceneFlow.CanLoad(SceneFlow.Oceanus))
         {
             // The spirit swims out round the whale's nose to the right, down, and back to the middle of the screen, where
@@ -392,9 +449,19 @@ public class WhaleStage : MonoBehaviour
             spirit.transform.position = middle;
             SpiritHandoff.At = Vector2.zero;
             SpiritHandoff.Active = true;
+            swamDown = true;
         }
-        else yield return Fade(0f, 1f, 1.8f);
+    }
+
+    // On to Oceanus (the endings play there).
+    IEnumerator Ending()
+    {
+        yield return Drop();                 // (unless the file already did it)
+        dialogue.Hide();
+        if (!swamDown) yield return Fade(0f, 1f, 1.8f);
+        if (cutscene != null) cutscene.End();
         PauseMenu.Block(false);
+        if (SceneFlow.CanLoad(SceneFlow.Oceanus)) AudioManager.FadeOutMusic(1.5f, false);      // out as the stage ends (the dive brings its own)
         if (SceneFlow.CanLoad(SceneFlow.Oceanus)) yield return SceneHold.Load(SceneFlow.Oceanus);   // the last picture is held over the load
         else yield return StoryEndings.Play(transform);
     }

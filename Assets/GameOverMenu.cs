@@ -87,17 +87,19 @@ public class GameOverMenu : MonoBehaviour
     }
 
     // GAME OVER on the left; on the right the main character lying dead, the options under him and the tip under
-    // those (the tip and the letterbox bars no longer crowd the buttons).
+    // those (the tip and the letterbox bars no longer crowd the buttons). After an Endless run (EndlessRun) the left
+    // holds the records (RecordsPanel) instead of GAME OVER, in every stage.
     bool laidOut;
     Vector2? tipAt;
     void ApplyDeathLayout()
     {
         if (laidOut || menuRoot == null) return;
         laidOut = true;
-        if (SceneManager.GetActiveScene().name == SceneFlow.Oceanus) return;     // the Oceanus fight keeps the original centred screen, no sprite
+        bool records = EndlessRun.Active, oceanus = SceneManager.GetActiveScene().name == SceneFlow.Oceanus;
+        if (oceanus && !records) return;     // the Oceanus fight keeps the original centred screen, no sprite
         RectTransform root = menuRoot.transform as RectTransform;
         if (root == null) return;
-        Sprite pic = Resources.Load<Sprite>("UI/death_mc");
+        Sprite pic = oceanus ? null : Resources.Load<Sprite>("UI/death_mc");     // (her fight is a turtle's, not the fish's)
         const float LeftX = -430f, RightX = 440f;
         const float TitleY = 20f, PictureY = 175f, OptionsTop = -75f, TipY = -310f;
 
@@ -112,19 +114,23 @@ public class GameOverMenu : MonoBehaviour
             }
             title.anchorMin = title.anchorMax = title.pivot = new Vector2(0.5f, 0.5f);
             title.anchoredPosition = pic == null ? new Vector2(0f, 150f) : new Vector2(LeftX, TitleY);
+            if (records) title.gameObject.SetActive(false);
         }
-        if (pic == null) return;
-        Image pi = UIKit.Image("Death MC", root, Color.white);
-        pi.sprite = pic; pi.preserveAspect = true;
-        UIKit.Center(pi.rectTransform, new Vector2(620f, 364f), new Vector2(RightX, PictureY));
+        if (pic == null && !records) return;
+        if (pic != null)
+        {
+            Image pi = UIKit.Image("Death MC", root, Color.white);
+            pi.sprite = pic; pi.preserveAspect = true;
+            UIKit.Center(pi.rectTransform, new Vector2(620f, 364f), new Vector2(RightX, PictureY));
+        }
         if (options != null && options.Length > 0)
         {
             float top = float.MinValue;
             foreach (RectTransform o in options) if (o != null) top = Mathf.Max(top, o.anchoredPosition.y);
             foreach (RectTransform o in options)
-                if (o != null) o.anchoredPosition = new Vector2(RightX, o.anchoredPosition.y - top + OptionsTop);
+                if (o != null) o.anchoredPosition = new Vector2(RightX, o.anchoredPosition.y - top + (pic != null ? OptionsTop : 60f));
         }
-        tipAt = new Vector2(RightX, TipY);
+        tipAt = new Vector2(RightX, pic != null ? TipY : -200f);
     }
 
     void OnEnable()
@@ -314,6 +320,7 @@ public class GameOverMenu : MonoBehaviour
 
         if (menuRoot != null) menuRoot.SetActive(true);
         if (menuRoot != null) GameTips.Show(menuRoot.transform, GameTips.Next(tipCondition), tipAt);
+        if (menuRoot != null && EndlessRun.Active) RecordsPanel.Show(menuRoot.transform, SceneManager.GetActiveScene().name);
         if (fade != null) fade.alpha = 0f;
         if (Mouse.current != null) lastMouse = Mouse.current.position.ReadValue();
 

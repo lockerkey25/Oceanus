@@ -16,7 +16,7 @@ using UnityEngine.Rendering.Universal;
 //   God rays         : light shafts from the surface, fading with depth.
 //   Caustics         : rippling light in world space near the surface.
 //   Depth tint       : the whole screen gets darker/bluer the deeper the camera goes.
-//   Marine snow      : drifting specks at two depths.
+//   Marine snow      : see-through bubbles drifting up at two depths (specks read as microplastics).
 //   Diver light      : a Light2D on the player that matters more the deeper you go (uses normal maps
 //                      on sprites that have them, see Oceanus > Art Tools > Normal Maps).
 [DisallowMultipleComponent]
@@ -54,8 +54,9 @@ public class DepthFX : MonoBehaviour
     public bool godRays = true;
     public bool caustics = true;
     public bool depthTint = true;
-    [Tooltip("Drifting white specks. Off by default: they read like microplastics.")]
+    [Tooltip("Small see-through bubbles drifting up. (Switched off everywhere for now: AmbientBubbles.)")]
     public bool marineSnow = false;
+    static readonly bool AmbientBubbles = false;     // the user: no drifting particles or bubbles
     public bool diverLight = true;
 
     [Header("Parallax ridges (far to near)")]
@@ -94,6 +95,10 @@ public class DepthFX : MonoBehaviour
     [Range(0f, 1f)] public float planeBelowFade = 0f;
     [Tooltip("The surface art slowly drifts, world units per second (0 = still).")]
     public float planeDrift = 0f;
+    [System.NonSerialized] public float planeAlpha = 1f;          // the layered sea faded out (the bird stage's ending)
+    [System.NonSerialized] public float planeBlur;                // far sea softened this much (world units); 0 = sharp
+    public const float StageBlur = 0.032f;                        // what the Reef and the bird stage use
+    [System.NonSerialized] public Color planeGrade = Color.clear;   // surface art pulled toward rgb by a (the menu's looks)
 
     [Header("Light")]
     [Range(0f, 2f)] public float raysIntensity = 0.25f;
@@ -122,6 +127,9 @@ public class DepthFX : MonoBehaviour
     [Range(0f, 20f)] public float rayShadowDensity = 7f;
     [Tooltip("Shadow mask height in pixels (low = chunkier, cheaper).")]
     public int shadowMaskHeight = 180;
+    public enum MaskFlip { Auto, Flip, NoFlip }
+    [Tooltip("The ray-shadow mask comes out upside down on Metal / Direct3D. Auto flips it there. If shadows or the floor glow ever show a mirrored copy of the rocks, try the other setting.")]
+    public MaskFlip maskFlip = MaskFlip.Auto;
     [Tooltip("GameObjects whose colliders block the light (the Reef's terrain is 'Rock Collider').")]
     public string[] occluderColliders = { "Rock Collider" };
     [Tooltip("Sprites (by object name) that block the light by their painted shape. When any is found the glow and shadows follow the art " +
@@ -183,6 +191,8 @@ public class DepthFX : MonoBehaviour
     readonly List<Layer> layers = new List<Layer>();
     Transform raysQuad, causticsQuad, tintQuad, planeQuad, distortQuad;
     Material distortMat;
+    Transform floorLightQuad;      // the rays' light on sand and rock, on its own quad behind the corals
+    Material floorLightMat;
     Material raysMat, causticsMat, tintMat, planeMat;
     ParticleSystem snowFar, snowNear;
     Light2D globalLight, diver, spot;
@@ -206,10 +216,13 @@ public class DepthFX : MonoBehaviour
 
     Vector2 mouseOffset;
 
+    float steadySize;     // the zoom the god rays' pattern is measured at
     void OnEnable()
     {
         if (!VisualSettings.DepthFXOn) return;   // switched off project-wide (Oceanus > Visual Effects)
+        if (gameObject.scene.name == SceneFlow.Game) planeBlur = StageBlur;     // the Reef's distance is soft
         cam = Camera.main;
+        steadySize = cam != null ? cam.orthographicSize : 0f;     // the scene's own zoom, before anything moves it
         if (WaterSurface.Active != null) surfaceY = WaterSurface.Active.restY;
         Build();
         RenderPipelineManager.beginCameraRendering += OnBeginCamera;
@@ -303,6 +316,15 @@ public class DepthFX : MonoBehaviour
             raysMat.SetFloat("_Intensity", raysIntensity);
             raysMat.SetColor("_Color", raysColor);
             raysQuad = MakeQuad("God Rays", raysMat, string.IsNullOrEmpty(raysSortingLayer) ? frontSortingLayer : raysSortingLayer, raysOrder);
+            // In the swimming stages the pool of light on the ground is drawn just above the ground's own
+            // art, so corals, plants and fish stand in front of it instead of being washed over.
+            floorLightMat = null; floorLightQuad = null;
+            bool hasGround = gameObject.scene.name == SceneFlow.Game || gameObject.scene.name == SceneFlow.Chase;
+            if (rayShadows && raysFloorGlow > 0f && hasGround && string.IsNullOrEmpty(raysSortingLayer))
+            {
+                floorLightMat = new Material(raysShader);
+                floorLightQuad = MakeQuad("God Rays Floor Light", floorLightMat, "terrain", 1);
+            }
             if (rayShadows)
             {
                 if (occluderShader == null) occluderShader = Shader.Find("Oceanus/DepthFX/Occluder");
@@ -335,10 +357,10 @@ public class DepthFX : MonoBehaviour
             tintQuad = MakeQuad("Depth Tint", tintMat, frontSortingLayer, 30);
         }
 
-        if (marineSnow && particleShader != null)
+        if (marineSnow && AmbientBubbles && particleShader != null)
         {
-            snowFar = MakeSnow("Marine Snow (far)", backSortingLayer, backSortingOrder + 10, 0.05f, 0.22f, 12);
-            snowNear = MakeSnow("Marine Snow (near)", frontSortingLayer, 3, 0.09f, 0.4f, 4);
+            snowFar = MakeBubbles("Bubbles (far)", backSortingLayer, backSortingOrder + 10, 0.1f, 0.3f, 4f);
+            snowNear = MakeBubbles("Bubbles (near)", frontSortingLayer, 3, 0.16f, 0.4f, 1.4f);
         }
 
         if (spotLight)
@@ -431,7 +453,7 @@ public class DepthFX : MonoBehaviour
         return quad;
     }
 
-    ParticleSystem MakeSnow(string name, string sortLayer, int order, float size, float alpha, float rate)
+    ParticleSystem MakeBubbles(string name, string sortLayer, int order, float size, float alpha, float rate)
     {
         GameObject g = new GameObject(name);
         g.transform.SetParent(transform, false);
@@ -449,7 +471,7 @@ public class DepthFX : MonoBehaviour
         var em = ps.emission; em.rateOverTime = rate;
         var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Box; sh.scale = new Vector3(30f, 20f, 0.1f);
         var vel = ps.velocityOverLifetime; vel.enabled = true; vel.space = ParticleSystemSimulationSpace.World;
-        vel.x = new ParticleSystem.MinMaxCurve(-0.08f, 0.08f); vel.y = new ParticleSystem.MinMaxCurve(-0.12f, -0.03f); vel.z = new ParticleSystem.MinMaxCurve(0f, 0f);
+        vel.x = new ParticleSystem.MinMaxCurve(-0.05f, 0.05f); vel.y = new ParticleSystem.MinMaxCurve(0.08f, 0.28f); vel.z = new ParticleSystem.MinMaxCurve(0f, 0f);
         var noise = ps.noise; noise.enabled = true; noise.strength = 0.15f; noise.frequency = 0.3f; noise.scrollSpeed = 0.2f;
         var col = ps.colorOverLifetime; col.enabled = true;
         Gradient gr = new Gradient();
@@ -458,10 +480,18 @@ public class DepthFX : MonoBehaviour
         col.color = gr;
         ParticleSystemRenderer r = g.GetComponent<ParticleSystemRenderer>();
         r.sharedMaterial = new Material(particleShader);
+        r.sharedMaterial.SetFloat("_Bubble", 1f);
         r.sortingLayerName = sortLayer;
         r.sortingOrder = order;
         ps.Play();
         return ps;
+    }
+
+    static void Follow(ParticleSystem bubbles, Vector3 cp, float surface)
+    {
+        if (bubbles == null) return;
+        bubbles.transform.position = new Vector3(cp.x, cp.y, 0f);
+        bubbles.GetComponent<ParticleSystemRenderer>().sharedMaterial.SetFloat("_SurfaceY", surface);
     }
 
     // ------------------------------------------------------------------ per frame
@@ -547,6 +577,8 @@ public class DepthFX : MonoBehaviour
             raysQuad.position = new Vector3(cp.x, top - rh * 0.5f, 0f);
             raysQuad.localScale = new Vector3(w * 1.2f, rh, 1f);
             raysMat.SetFloat("_ScrollX", 0f);
+            if (steadySize <= 0f) steadySize = cam.orthographicSize;
+            raysMat.SetFloat("_PatternWidth", steadySize * 2f * cam.aspect * 1.2f);     // the rays hold still through zooms
             raysMat.SetColor("_Color", raysColor);
             raysMat.SetFloat("_Intensity", raysIntensity * (1f - depth01 * raysDepthFade));
             raysMat.SetFloat("_Fan", raysFan ? 1f : 0f);
@@ -567,8 +599,19 @@ public class DepthFX : MonoBehaviour
             bool shadows = rayShadows && occMat != null && RenderShadowMask(w, h);
             raysMat.SetFloat("_ShadowOn", shadows ? 1f : 0f);
             if (shadows) raysMat.SetTexture("_ShadowMask", shadowRT);
+            raysMat.SetFloat("_MaskFlip", maskFlip == MaskFlip.Auto ? (SystemInfo.graphicsUVStartsAtTop ? 1f : 0f) : (maskFlip == MaskFlip.Flip ? 1f : 0f));
             raysMat.SetVector("_MaskRect", new Vector4(cp.x - w * 0.5f, cp.y - h * 0.5f, w, h));
             UpdateWaveTexture(cp.x - w * 1.5f, w * 3f);
+            if (floorLightMat != null)
+            {
+                // The same light, split in two: the ground pool only here, everything else in front.
+                floorLightMat.CopyPropertiesFromMaterial(raysMat);
+                floorLightMat.SetFloat("_Intensity", 0f);
+                floorLightMat.SetFloat("_SourceGlow", 0f);
+                raysMat.SetFloat("_FloorGlow", 0f);
+                floorLightQuad.position = raysQuad.position;
+                floorLightQuad.localScale = raysQuad.localScale;
+            }
             if (spot != null)
             {
                 // Sit at the ray source, pointing straight down (a point light shines along its up axis).
@@ -594,12 +637,15 @@ public class DepthFX : MonoBehaviour
             planeMat.SetColor("_UnderColor", planeUnderColor);
             planeMat.SetFloat("_Ripple", planeRippleSize);
             planeMat.SetFloat("_BelowFade", planeBelowFade);
+            planeMat.SetFloat("_Alpha", planeAlpha);
+            planeMat.SetFloat("_DepthBlur", planeBlur);
             planeMat.SetFloat("_Drift", planeDrift);
             // Use the ocean pixel art (WaterSurface's sprite) as the plane's texture when there is one.
             WaterSurface ws = WaterSurface.Active;
             planeMat.SetFloat("_Slices", surfaceSlices);
             planeMat.SetFloat("_LayerFog", surfaceLayerFog);
             planeMat.SetColor("_FogColor", waterColor);
+            planeMat.SetColor("_Grade", planeGrade);
             if (ws != null && ws.waterSprite != null)
                 planeMat.SetVector("_ArtSize", new Vector4(ws.waterSprite.textureRect.width, ws.waterSprite.textureRect.height, 0f, 0f));
             // The layered surface needs the ocean art; without it, hide it rather than draw white slices.
@@ -621,8 +667,9 @@ public class DepthFX : MonoBehaviour
             tintQuad.localScale = new Vector3(w * 1.05f, h * 1.05f, 1f);
             tintMat.SetFloat("_Amount", depth01 * maxTint);
         }
-        if (snowFar != null) snowFar.transform.position = new Vector3(cp.x, cp.y, 0f);
-        if (snowNear != null) snowNear.transform.position = new Vector3(cp.x, cp.y, 0f);
+        float bubbleTop = WaterSurface.Active != null ? surfaceY : 100000f;      // no bubbles in the air
+        Follow(snowFar, cp, bubbleTop);
+        Follow(snowNear, cp, bubbleTop);
 
         if (globalLight != null) globalLight.intensity = globalLightBase * globalLightScale * Mathf.Lerp(1f, globalLightAtFloor, depth01);
         if (diver != null && player != null)

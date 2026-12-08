@@ -24,7 +24,7 @@ public static class SceneFlow
     public const string Intro = "Intro";
     public const string Chase = "SharkChase";  // first level: the shark chase + tutorial
     public const string Game = "Reef";
-    public const string Bird = "Overfishing";  // stage 3: bird, overfishing + oil
+    public const string Bird = "Overfishing";  // stage 3: the bird, shown as OIL SPILL (the scene and saves keep this old name)
     public const string Whale = "Whale";       // after the bird: the whale conversation
     public const string Oceanus = "Oceanus";   // stage 4: the goddess, then the endings
 
